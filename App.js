@@ -1,5 +1,15 @@
-import React, { useState } from 'react';
-import { SafeAreaView, View, Text, TextInput, Pressable, ScrollView, StyleSheet, StatusBar } from 'react-native';
+import 'react-native-url-polyfill/auto';
+import React, { useState, useEffect, useCallback } from 'react';
+import { SafeAreaView, View, Text, TextInput, Pressable, ScrollView, StyleSheet, StatusBar, ActivityIndicator } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { createClient } from '@supabase/supabase-js';
+
+const VERSION = 'v0.0.1';
+const supabase = createClient(
+  'https://xysxvehorhzhcdvpwfhq.supabase.co',
+  'sb_publishable_JJzQJmTJjSoTWl4y209OWg_uwmXjYOl',
+  { auth: { storage: AsyncStorage, autoRefreshToken: true, persistSession: true, detectSessionInUrl: false } }
+);
 
 const TABS = ['Matrix', 'Routines', 'Inbox', 'AI'];
 const Q = [
@@ -8,14 +18,10 @@ const Q = [
   { id: 'limit', label: 'Urgent + Not important', action: 'Delegate / limit', color: '#ffd180' },
   { id: 'drop', label: 'Not urgent + Not important', action: 'Reconsider', color: '#b6afff' },
 ];
-const qOf = id => Q.find(q => q.id === id);
+const qOf = id => Q.find(q => q.id === id) || Q[1];
 let counter = 0;
 const uid = () => 'id' + Date.now() + '_' + counter++;
 
-const START = [
-  { id: 'a1', title: 'Review work follow-ups', q: 'do', area: 'Work', done: false },
-  { id: 'a2', title: 'Plan the week', q: 'schedule', area: 'Personal', done: false },
-];
 const ROUTINES = [
   {
     id: 'r1',
@@ -27,47 +33,125 @@ const ROUTINES = [
   },
 ];
 
-function Btn({ label, onPress, color, solid }) {
+function Btn({ label, onPress, color, solid, disabled }) {
   const c = color || '#78e2c3';
   return (
-    <Pressable onPress={onPress} style={[s.btn, { borderColor: c }, solid && { backgroundColor: c }]}>
+    <Pressable disabled={disabled} onPress={onPress} style={[s.btn, { borderColor: c }, solid && { backgroundColor: c }, disabled && { opacity: 0.5 }]}>
       <Text style={[s.btnText, { color: solid ? '#10241f' : c }]}>{label}</Text>
     </Pressable>
   );
 }
 
 export default function App() {
+  const [session, setSession] = useState(undefined);
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [authMsg, setAuthMsg] = useState('');
+
   const [tab, setTab] = useState('Matrix');
   const [sel, setSel] = useState(null);
-  const [tasks, setTasks] = useState(START);
+  const [tasks, setTasks] = useState([]);
+  const [notes, setNotes] = useState([]);
+  const [err, setErr] = useState('');
   const [text, setText] = useState('');
   const [area, setArea] = useState('Personal');
+  const [nText, setNText] = useState('');
+
   const [routines, setRoutines] = useState(ROUTINES);
   const [rText, setRText] = useState('');
   const [drafts, setDrafts] = useState({});
-  const [notes, setNotes] = useState([]);
-  const [nText, setNText] = useState('');
+
+  const [aiText, setAiText] = useState('');
+  const [aiBusy, setAiBusy] = useState(false);
+  const [aiErr, setAiErr] = useState('');
+  const [aiSummary, setAiSummary] = useState('');
+  const [aiOut, setAiOut] = useState([]);
+
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data }) => setSession(data.session || null));
+    const { data: sub } = supabase.auth.onAuthStateChange((_e, sess) => setSession(sess || null));
+    return () => sub.subscription.unsubscribe();
+  }, []);
+
+  const load = useCallback(async () => {
+    const t = await supabase.from('life_tasks').select('*').order('created_at');
+    const n = await supabase.from('life_inbox').select('*').order('created_at', { ascending: false });
+    const bad = t.error || n.error;
+    if (bad) setErr(bad.message);
+    else {
+      setTasks(t.data);
+      setNotes(n.data);
+      setErr('');
+    }
+  }, []);
+
+  useEffect(() => {
+    if (session) load();
+  }, [session, load]);
+
+  const run = async p => {
+    const r = await p;
+    if (r.error) setErr(r.error.message);
+    else await load();
+    return r;
+  };
+
+  const signIn = async () => {
+    setAuthMsg('');
+    const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+    if (error) setAuthMsg(error.message);
+  };
+  const signUp = async () => {
+    setAuthMsg('');
+    const { data, error } = await supabase.auth.signUp({ email: email.trim(), password });
+    if (error) setAuthMsg(error.message);
+    else if (!data.session) setAuthMsg('Account created. Check your email to confirm it, then sign in.');
+  };
 
   const add = qid => {
     const title = text.trim();
     if (!title) return;
-    setTasks(c => [...c, { id: uid(), title, q: qid, area, done: false }]);
     setText('');
+    run(supabase.from('life_tasks').insert({ title, quadrant: qid, area }));
   };
-  const toggle = id => setTasks(c => c.map(t => (t.id === id ? { ...t, done: !t.done } : t)));
-  const remove = id => setTasks(c => c.filter(t => t.id !== id));
-  const move = (id, qid) => setTasks(c => c.map(t => (t.id === id ? { ...t, q: qid } : t)));
+  const toggle = t => run(supabase.from('life_tasks').update({ done: !t.done }).eq('id', t.id));
+  const remove = id => run(supabase.from('life_tasks').delete().eq('id', id));
+  const move = (id, qid) => run(supabase.from('life_tasks').update({ quadrant: qid }).eq('id', id));
 
   const addNote = () => {
-    const v = nText.trim();
-    if (!v) return;
-    setNotes(c => [{ id: uid(), text: v }, ...c]);
+    const body = nText.trim();
+    if (!body) return;
     setNText('');
+    run(supabase.from('life_inbox').insert({ body }));
   };
-  const sortNote = (note, qid) => {
-    setTasks(c => [...c, { id: uid(), title: note.text, q: qid, area: 'Personal', done: false }]);
-    setNotes(c => c.filter(x => x.id !== note.id));
+  const sortNote = async (note, qid) => {
+    const r = await supabase.from('life_tasks').insert({ title: note.body, quadrant: qid, area: 'Personal' });
+    if (r.error) return setErr(r.error.message);
+    await run(supabase.from('life_inbox').delete().eq('id', note.id));
   };
+
+  const askAI = async mode => {
+    setAiBusy(true);
+    setAiErr('');
+    setAiOut([]);
+    setAiSummary('');
+    const body =
+      mode === 'sort'
+        ? { mode, text: aiText }
+        : { mode, tasks: tasks.filter(t => !t.done).map(t => ({ task_id: t.id, title: t.title, quadrant: t.quadrant, area: t.area })) };
+    const { data, error } = await supabase.functions.invoke('ai-sort', { body });
+    setAiBusy(false);
+    if (error) return setAiErr(error.message);
+    if (data && data.error) return setAiErr(data.error + (data.detail ? ': ' + data.detail : ''));
+    setAiSummary(data.summary || '');
+    setAiOut((data.suggestions || []).map((x, i) => ({ ...x, key: 'sg' + i })));
+  };
+  const approve = async sg => {
+    if (sg.task_id) await move(sg.task_id, sg.quadrant);
+    else await run(supabase.from('life_tasks').insert({ title: sg.title, quadrant: sg.quadrant, area: sg.area }));
+    setAiOut(c => c.filter(x => x.key !== sg.key));
+  };
+  const reject = sg => setAiOut(c => c.filter(x => x.key !== sg.key));
 
   const addRoutine = () => {
     const v = rText.trim();
@@ -86,8 +170,41 @@ export default function App() {
   const resetRoutine = rid =>
     setRoutines(c => c.map(r => (r.id === rid ? { ...r, steps: r.steps.map(x => ({ ...x, done: false })) } : r)));
 
+  if (session === undefined) {
+    return (
+      <SafeAreaView style={[s.app, { justifyContent: 'center' }]}>
+        <ActivityIndicator color='#78e2c3' />
+      </SafeAreaView>
+    );
+  }
+
+  if (!session) {
+    return (
+      <SafeAreaView style={s.app}>
+        <StatusBar barStyle='light-content' />
+        <View style={s.header}>
+          <Text style={s.brand}>LIFE / IN ORDER</Text>
+          <Text style={s.title}>Sign in</Text>
+          <Text style={s.muted}>Your tasks are private to your account.</Text>
+        </View>
+        <View style={s.inner}>
+          <View style={s.card}>
+            <TextInput style={s.input} placeholder='Email' placeholderTextColor='#8693a8' autoCapitalize='none' keyboardType='email-address' value={email} onChangeText={setEmail} />
+            <TextInput style={s.input} placeholder='Password' placeholderTextColor='#8693a8' secureTextEntry autoCapitalize='none' value={password} onChangeText={setPassword} />
+            <View style={s.row}>
+              <Btn solid label='Sign in' onPress={signIn} />
+              <Btn label='Create account' onPress={signUp} />
+            </View>
+            {!!authMsg && <Text style={[s.small, { marginTop: 8 }]}>{authMsg}</Text>}
+          </View>
+          <Text style={s.notice}>{VERSION}</Text>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
   const quad = sel ? qOf(sel) : null;
-  const inQuad = qid => tasks.filter(t => t.q === qid);
+  const inQuad = qid => tasks.filter(t => t.quadrant === qid);
   const openCount = tasks.filter(t => !t.done).length;
 
   const renderMatrix = () => (
@@ -128,13 +245,13 @@ export default function App() {
       {inQuad(quad.id).length === 0 && <Text style={s.muted}>Nothing here yet.</Text>}
       {inQuad(quad.id).map(t => (
         <View key={t.id} style={s.task}>
-          <Pressable onPress={() => toggle(t.id)}>
+          <Pressable onPress={() => toggle(t)}>
             <Text style={[s.body, t.done && s.done]}>{(t.done ? '[x] ' : '[ ] ') + t.title}</Text>
             <Text style={s.small}>{t.area}</Text>
           </Pressable>
           <View style={s.row}>
             <Text style={s.small}>Move to: </Text>
-            {Q.filter(x => x.id !== t.q).map(x => (
+            {Q.filter(x => x.id !== t.quadrant).map(x => (
               <Btn key={x.id} label={x.action} color={x.color} onPress={() => move(t.id, x.id)} />
             ))}
             <Btn label='Delete' color='#ff6b6b' onPress={() => remove(t.id)} />
@@ -148,15 +265,17 @@ export default function App() {
     <SafeAreaView style={s.app}>
       <StatusBar barStyle='light-content' />
       <View style={s.header}>
-        <Text style={s.brand}>LIFE / IN ORDER</Text>
+        <Text style={s.brand}>{'LIFE / IN ORDER  ' + VERSION}</Text>
         <Text style={s.title}>{tab}</Text>
         {tab === 'Matrix' && <Text style={s.muted}>{openCount + ' open tasks. Tap a box to open it.'}</Text>}
+        {!!err && <Text style={[s.small, { color: '#ff9797', marginTop: 6 }]}>{err}</Text>}
       </View>
       <ScrollView style={{ flex: 1 }} contentContainerStyle={s.inner} keyboardShouldPersistTaps='handled'>
         {tab === 'Matrix' && (quad ? renderQuadrant() : renderMatrix())}
 
         {tab === 'Routines' && (
           <View>
+            <Text style={s.muted}>Routines are not saved to your account yet.</Text>
             <View style={s.card}>
               <TextInput style={s.input} placeholder='Name a new routine' placeholderTextColor='#8693a8' value={rText} onChangeText={setRText} onSubmitEditing={addRoutine} />
               <Btn solid label='Create routine' onPress={addRoutine} />
@@ -188,7 +307,7 @@ export default function App() {
             </View>
             {notes.map(note => (
               <View key={note.id} style={s.card}>
-                <Text style={s.body}>{note.text}</Text>
+                <Text style={s.body}>{note.body}</Text>
                 <View style={s.row}>
                   <Text style={s.small}>Sort into: </Text>
                   {Q.map(x => (
@@ -201,13 +320,39 @@ export default function App() {
         )}
 
         {tab === 'AI' && (
-          <View style={s.card}>
-            <Text style={s.cardTitle}>Assistant: not connected yet</Text>
-            <Text style={s.muted}>Planned: suggest which box a task belongs in and explain why, turn a brain dump into tasks, and help rebuild a plan when the week goes sideways. You will approve every change.</Text>
+          <View>
+            <Text style={s.muted}>The assistant only suggests. Nothing changes until you approve it. Text you send here goes to Google Gemini, so keep sensitive details out.</Text>
+            <View style={s.card}>
+              <Text style={s.cardTitle}>Sort a brain dump</Text>
+              <TextInput style={[s.input, { minHeight: 100 }]} multiline placeholder='Type everything on your mind...' placeholderTextColor='#8693a8' value={aiText} onChangeText={setAiText} />
+              <View style={s.row}>
+                <Btn solid disabled={aiBusy || !aiText.trim()} label='Sort it' onPress={() => askAI('sort')} />
+                <Btn disabled={aiBusy || openCount === 0} label='Review my matrix' color='#b8c5d8' onPress={() => askAI('review')} />
+              </View>
+              {aiBusy && <ActivityIndicator color='#78e2c3' style={{ marginTop: 8 }} />}
+              {!!aiErr && <Text style={[s.small, { color: '#ff9797', marginTop: 8 }]}>{aiErr}</Text>}
+            </View>
+            {!!aiSummary && <Text style={[s.muted, { marginBottom: 8 }]}>{aiSummary}</Text>}
+            {aiOut.map(sg => {
+              const q = qOf(sg.quadrant);
+              return (
+                <View key={sg.key} style={[s.task, { borderLeftWidth: 4, borderLeftColor: q.color }]}>
+                  <Text style={s.body}>{sg.title}</Text>
+                  <Text style={[s.small, { color: q.color }]}>{q.action + ' - ' + sg.area + (sg.task_id ? ' - move existing task' : ' - new task')}</Text>
+                  <Text style={[s.small, { marginTop: 4 }]}>{sg.reason}</Text>
+                  <View style={[s.row, { marginTop: 8 }]}>
+                    <Btn solid color={q.color} label='Approve' onPress={() => approve(sg)} />
+                    <Btn color='#b8c5d8' label='Reject' onPress={() => reject(sg)} />
+                  </View>
+                </View>
+              );
+            })}
           </View>
         )}
 
-        <Text style={s.notice}>Prototype: data resets when the app closes. Saving comes next.</Text>
+        <View style={{ alignItems: 'center', marginTop: 20 }}>
+          <Btn label={'Sign out ' + (session.user.email || '')} color='#92a2b9' onPress={() => supabase.auth.signOut()} />
+        </View>
       </ScrollView>
       <View style={s.nav}>
         {TABS.map(t => (
