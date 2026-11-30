@@ -4,7 +4,7 @@ import { SafeAreaView, View, Text, TextInput, Pressable, ScrollView, StyleSheet,
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient } from '@supabase/supabase-js';
 
-const VERSION = 'v0.0.2';
+const VERSION = 'v0.0.3';
 const KEY_STORE = 'life_in_order_gemini_key';
 const supabase = createClient(
   'https://xysxvehorhzhcdvpwfhq.supabase.co',
@@ -20,19 +20,6 @@ const Q = [
   { id: 'drop', label: 'Not urgent + Not important', action: 'Reconsider', color: '#b6afff' },
 ];
 const qOf = id => Q.find(q => q.id === id) || Q[1];
-let counter = 0;
-const uid = () => 'id' + Date.now() + '_' + counter++;
-
-const ROUTINES = [
-  {
-    id: 'r1',
-    title: 'Morning reset',
-    steps: [
-      { id: 's1', title: 'Review the matrix', done: false },
-      { id: 's2', title: 'Pick one Do now task', done: false },
-    ],
-  },
-];
 
 function Btn({ label, onPress, color, solid, disabled }) {
   const c = color || '#78e2c3';
@@ -53,12 +40,11 @@ export default function App() {
   const [sel, setSel] = useState(null);
   const [tasks, setTasks] = useState([]);
   const [notes, setNotes] = useState([]);
+  const [routines, setRoutines] = useState([]);
   const [err, setErr] = useState('');
   const [text, setText] = useState('');
   const [area, setArea] = useState('Personal');
   const [nText, setNText] = useState('');
-
-  const [routines, setRoutines] = useState(ROUTINES);
   const [rText, setRText] = useState('');
   const [drafts, setDrafts] = useState({});
 
@@ -67,6 +53,8 @@ export default function App() {
   const [aiErr, setAiErr] = useState('');
   const [aiSummary, setAiSummary] = useState('');
   const [aiOut, setAiOut] = useState([]);
+  const [aiPlan, setAiPlan] = useState([]);
+  const [aiRoutines, setAiRoutines] = useState([]);
   const [geminiKey, setGeminiKey] = useState('');
   const [keyDraft, setKeyDraft] = useState('');
 
@@ -85,11 +73,18 @@ export default function App() {
   const load = useCallback(async () => {
     const t = await supabase.from('life_tasks').select('*').order('created_at');
     const n = await supabase.from('life_inbox').select('*').order('created_at', { ascending: false });
-    const bad = t.error || n.error;
+    const r = await supabase.from('life_routines').select('*, life_routine_steps(*)').order('created_at');
+    const bad = t.error || n.error || r.error;
     if (bad) setErr(bad.message);
     else {
       setTasks(t.data);
       setNotes(n.data);
+      setRoutines(
+        r.data.map(x => ({
+          ...x,
+          steps: (x.life_routine_steps || []).slice().sort((a, b) => a.position - b.position),
+        }))
+      );
       setErr('');
     }
   }, []);
@@ -139,6 +134,23 @@ export default function App() {
     await run(supabase.from('life_inbox').delete().eq('id', note.id));
   };
 
+  const addRoutine = () => {
+    const v = rText.trim();
+    if (!v) return;
+    setRText('');
+    run(supabase.from('life_routines').insert({ title: v }));
+  };
+  const addStep = r => {
+    const v = (drafts[r.id] || '').trim();
+    if (!v) return;
+    setDrafts(c => ({ ...c, [r.id]: '' }));
+    run(supabase.from('life_routine_steps').insert({ routine_id: r.id, title: v, position: r.steps.length }));
+  };
+  const toggleStep = st => run(supabase.from('life_routine_steps').update({ done: !st.done }).eq('id', st.id));
+  const removeStep = id => run(supabase.from('life_routine_steps').delete().eq('id', id));
+  const resetRoutine = r => run(supabase.from('life_routine_steps').update({ done: false }).eq('routine_id', r.id));
+  const removeRoutine = id => run(supabase.from('life_routines').delete().eq('id', id));
+
   const saveKey = async () => {
     const v = keyDraft.trim();
     if (!v) return;
@@ -156,11 +168,15 @@ export default function App() {
     setAiBusy(true);
     setAiErr('');
     setAiOut([]);
+    setAiPlan([]);
+    setAiRoutines([]);
     setAiSummary('');
-    const body =
-      mode === 'sort'
-        ? { mode, text: aiText }
-        : { mode, tasks: tasks.filter(t => !t.done).map(t => ({ task_id: t.id, title: t.title, quadrant: t.quadrant, area: t.area })) };
+    const open = tasks.filter(t => !t.done).map(t => ({ task_id: t.id, title: t.title, quadrant: t.quadrant, area: t.area }));
+    let body;
+    if (mode === 'sort') body = { mode, text: aiText };
+    else if (mode === 'review') body = { mode, tasks: open };
+    else if (mode === 'plan') body = { mode, text: aiText, tasks: open };
+    else body = { mode, text: aiText, routines: routines.map(r => ({ title: r.title, steps: r.steps.map(x => x.title) })) };
     const opts = { body };
     if (geminiKey) opts.headers = { 'x-gemini-key': geminiKey };
     const { data, error } = await supabase.functions.invoke('ai-sort', opts);
@@ -176,6 +192,8 @@ export default function App() {
     if (data && data.error) return setAiErr(data.error + (data.detail ? ': ' + data.detail : ''));
     setAiSummary(data.summary || '');
     setAiOut((data.suggestions || []).map((x, i) => ({ ...x, key: 'sg' + i })));
+    setAiPlan((data.plan || []).map((x, i) => ({ ...x, key: 'pl' + i })));
+    setAiRoutines((data.routines || []).map((x, i) => ({ ...x, key: 'rt' + i })));
   };
   const approve = async sg => {
     if (sg.task_id) await move(sg.task_id, sg.quadrant);
@@ -183,23 +201,18 @@ export default function App() {
     setAiOut(c => c.filter(x => x.key !== sg.key));
   };
   const reject = sg => setAiOut(c => c.filter(x => x.key !== sg.key));
-
-  const addRoutine = () => {
-    const v = rText.trim();
-    if (!v) return;
-    setRoutines(c => [...c, { id: uid(), title: v, steps: [] }]);
-    setRText('');
+  const approveRoutine = async rt => {
+    const r = await supabase.from('life_routines').insert({ title: rt.title }).select().single();
+    if (r.error) return setErr(r.error.message);
+    const rows = (rt.steps || []).map((title, i) => ({ routine_id: r.data.id, title, position: i }));
+    if (rows.length) {
+      const st = await supabase.from('life_routine_steps').insert(rows);
+      if (st.error) setErr(st.error.message);
+    }
+    await load();
+    setAiRoutines(c => c.filter(x => x.key !== rt.key));
   };
-  const addStep = rid => {
-    const v = (drafts[rid] || '').trim();
-    if (!v) return;
-    setRoutines(c => c.map(r => (r.id === rid ? { ...r, steps: [...r.steps, { id: uid(), title: v, done: false }] } : r)));
-    setDrafts(c => ({ ...c, [rid]: '' }));
-  };
-  const toggleStep = (rid, sid) =>
-    setRoutines(c => c.map(r => (r.id === rid ? { ...r, steps: r.steps.map(x => (x.id === sid ? { ...x, done: !x.done } : x)) } : r)));
-  const resetRoutine = rid =>
-    setRoutines(c => c.map(r => (r.id === rid ? { ...r, steps: r.steps.map(x => ({ ...x, done: false })) } : r)));
+  const rejectRoutine = rt => setAiRoutines(c => c.filter(x => x.key !== rt.key));
 
   if (session === undefined) {
     return (
@@ -237,6 +250,7 @@ export default function App() {
   const quad = sel ? qOf(sel) : null;
   const inQuad = qid => tasks.filter(t => t.quadrant === qid);
   const openCount = tasks.filter(t => !t.done).length;
+  const SLOT = { morning: 'Morning', afternoon: 'Afternoon', evening: 'Evening' };
 
   const renderMatrix = () => (
     <View style={s.grid}>
@@ -306,23 +320,30 @@ export default function App() {
 
         {tab === 'Routines' && (
           <View>
-            <Text style={s.muted}>Routines are not saved to your account yet.</Text>
+            <Text style={s.muted}>Routines are saved to your account. Tap a step to check it off.</Text>
             <View style={s.card}>
               <TextInput style={s.input} placeholder='Name a new routine' placeholderTextColor='#8693a8' value={rText} onChangeText={setRText} onSubmitEditing={addRoutine} />
               <Btn solid label='Create routine' onPress={addRoutine} />
             </View>
+            {routines.length === 0 && <Text style={s.muted}>No routines yet. Create one, or ask the AI tab to suggest some.</Text>}
             {routines.map(r => (
               <View key={r.id} style={s.card}>
                 <Text style={s.cardTitle}>{r.title}</Text>
                 {r.steps.map(x => (
-                  <Pressable key={x.id} onPress={() => toggleStep(r.id, x.id)} style={{ paddingVertical: 8 }}>
-                    <Text style={[s.body, x.done && s.done]}>{(x.done ? '[x] ' : '[ ] ') + x.title}</Text>
-                  </Pressable>
+                  <View key={x.id} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                    <Pressable onPress={() => toggleStep(x)} style={{ paddingVertical: 8, flex: 1 }}>
+                      <Text style={[s.body, x.done && s.done]}>{(x.done ? '[x] ' : '[ ] ') + x.title}</Text>
+                    </Pressable>
+                    <Pressable onPress={() => removeStep(x.id)}>
+                      <Text style={[s.small, { color: '#ff6b6b', padding: 8 }]}>Remove</Text>
+                    </Pressable>
+                  </View>
                 ))}
-                <TextInput style={[s.input, { marginTop: 10 }]} placeholder='Add a step' placeholderTextColor='#8693a8' value={drafts[r.id] || ''} onChangeText={v => setDrafts(c => ({ ...c, [r.id]: v }))} onSubmitEditing={() => addStep(r.id)} />
+                <TextInput style={[s.input, { marginTop: 10 }]} placeholder='Add a step' placeholderTextColor='#8693a8' value={drafts[r.id] || ''} onChangeText={v => setDrafts(c => ({ ...c, [r.id]: v }))} onSubmitEditing={() => addStep(r)} />
                 <View style={s.row}>
-                  <Btn label='Add step' onPress={() => addStep(r.id)} />
-                  <Btn label='Reset' color='#b8c5d8' onPress={() => resetRoutine(r.id)} />
+                  <Btn label='Add step' onPress={() => addStep(r)} />
+                  <Btn label='Reset' color='#b8c5d8' onPress={() => resetRoutine(r)} />
+                  <Btn label='Delete routine' color='#ff6b6b' onPress={() => removeRoutine(r.id)} />
                 </View>
               </View>
             ))}
@@ -354,16 +375,19 @@ export default function App() {
           <View>
             <Text style={s.muted}>The assistant only suggests. Nothing changes until you approve it. Text you send here goes to Google Gemini, so keep sensitive details out.</Text>
             <View style={s.card}>
-              <Text style={s.cardTitle}>Sort a brain dump</Text>
-              <TextInput style={[s.input, { minHeight: 100 }]} multiline placeholder='Type everything on your mind...' placeholderTextColor='#8693a8' value={aiText} onChangeText={setAiText} />
+              <Text style={s.cardTitle}>Ask the assistant</Text>
+              <TextInput style={[s.input, { minHeight: 100 }]} multiline placeholder='A brain dump to sort, a routine goal, or notes about your day...' placeholderTextColor='#8693a8' value={aiText} onChangeText={setAiText} />
               <View style={s.row}>
                 <Btn solid disabled={aiBusy || !aiText.trim()} label='Sort it' onPress={() => askAI('sort')} />
                 <Btn disabled={aiBusy || openCount === 0} label='Review my matrix' color='#b8c5d8' onPress={() => askAI('review')} />
+                <Btn disabled={aiBusy || openCount === 0} label='Plan my day' color='#ffd180' onPress={() => askAI('plan')} />
+                <Btn disabled={aiBusy || !aiText.trim()} label='Suggest a routine' color='#b6afff' onPress={() => askAI('routine')} />
               </View>
               {aiBusy && <ActivityIndicator color='#78e2c3' style={{ marginTop: 8 }} />}
               {!!aiErr && <Text style={[s.small, { color: '#ff9797', marginTop: 8 }]}>{aiErr}</Text>}
             </View>
             {!!aiSummary && <Text style={[s.muted, { marginBottom: 8 }]}>{aiSummary}</Text>}
+
             {aiOut.map(sg => {
               const q = qOf(sg.quadrant);
               return (
@@ -378,6 +402,35 @@ export default function App() {
                 </View>
               );
             })}
+
+            {aiPlan.length > 0 && (
+              <View style={s.card}>
+                <Text style={s.cardTitle}>Suggested plan for today</Text>
+                {aiPlan.map(p => (
+                  <View key={p.key} style={{ marginBottom: 10 }}>
+                    <Text style={[s.small, { color: '#ffd180' }]}>{SLOT[p.slot] || p.slot}</Text>
+                    <Text style={s.body}>{p.title}</Text>
+                    <Text style={s.small}>{p.reason}</Text>
+                  </View>
+                ))}
+                <Btn label='Clear plan' color='#b8c5d8' onPress={() => setAiPlan([])} />
+              </View>
+            )}
+
+            {aiRoutines.map(rt => (
+              <View key={rt.key} style={[s.task, { borderLeftWidth: 4, borderLeftColor: '#b6afff' }]}>
+                <Text style={s.body}>{rt.title}</Text>
+                {(rt.steps || []).map((st, i) => (
+                  <Text key={i} style={s.small}>{(i + 1) + '. ' + st}</Text>
+                ))}
+                <Text style={[s.small, { marginTop: 4 }]}>{rt.reason}</Text>
+                <View style={[s.row, { marginTop: 8 }]}>
+                  <Btn solid color='#b6afff' label='Add routine' onPress={() => approveRoutine(rt)} />
+                  <Btn color='#b8c5d8' label='Reject' onPress={() => rejectRoutine(rt)} />
+                </View>
+              </View>
+            ))}
+
             <View style={s.card}>
               <Text style={s.cardTitle}>Your own Gemini key</Text>
               <Text style={s.small}>{geminiKey ? 'A personal key is saved on this phone and used for your AI requests.' : 'Optional for the owner. Required for everyone else. Get a free key at aistudio.google.com/apikey. It stays on this phone and is never saved on the server.'}</Text>
