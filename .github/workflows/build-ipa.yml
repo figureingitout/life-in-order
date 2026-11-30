@@ -1,10 +1,13 @@
 name: Build unsigned iOS IPA
 
+run-name: Build IPA - ${{ github.event.head_commit.message || 'manual run' }}
+
 on:
   workflow_dispatch:
   push:
     branches: [main]
     paths:
+      - 'App.js'
       - '.github/workflows/build-ipa.yml'
 
 concurrency:
@@ -22,6 +25,13 @@ jobs:
         with:
           node-version: 22
 
+      - name: Read app version from App.js
+        run: |
+          VER=$(sed -n "s/.*VERSION = 'v\([0-9.]*\)'.*/\1/p" App.js | head -n 1)
+          if [ -z "$VER" ]; then echo "Could not read VERSION from App.js"; exit 1; fi
+          echo "APP_VERSION=$VER" >> "$GITHUB_ENV"
+          echo "Building version $VER, build ${{ github.run_number }}"
+
       - name: Show tool versions
         run: |
           node --version
@@ -32,7 +42,7 @@ jobs:
           npx create-expo-app@latest app --template blank --no-install
           cp App.js app/App.js
           cd app
-          node -e "const fs=require('fs');const c=JSON.parse(fs.readFileSync('app.json'));c.expo.name='LifeInOrder';c.expo.slug='life-in-order';c.expo.version='0.0.1';c.expo.ios=Object.assign({},c.expo.ios,{bundleIdentifier:'com.figureingitout.lifeinorder',buildNumber:'1'});fs.writeFileSync('app.json',JSON.stringify(c,null,2));"
+          node -e "const fs=require('fs');const c=JSON.parse(fs.readFileSync('app.json'));c.expo.name='LifeInOrder';c.expo.slug='life-in-order';c.expo.version=process.env.APP_VERSION;c.expo.ios=Object.assign({},c.expo.ios,{bundleIdentifier:'com.figureingitout.lifeinorder',buildNumber:'${{ github.run_number }}'});fs.writeFileSync('app.json',JSON.stringify(c,null,2));"
           npm install
           npx expo install @supabase/supabase-js @react-native-async-storage/async-storage react-native-url-polyfill
 
@@ -59,9 +69,9 @@ jobs:
         run: |
           mkdir -p Payload
           cp -R build/Build/Products/Release-iphoneos/LifeInOrder.app Payload/
-          zip -r LifeInOrder.ipa Payload
+          zip -r "LifeInOrder-v${APP_VERSION}.ipa" Payload
 
       - uses: actions/upload-artifact@v4
         with:
-          name: LifeInOrder-unsigned-ipa
-          path: app/ios/LifeInOrder.ipa
+          name: LifeInOrder-v${{ env.APP_VERSION }}-unsigned-ipa
+          path: app/ios/LifeInOrder-v${{ env.APP_VERSION }}.ipa
