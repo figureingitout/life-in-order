@@ -4,7 +4,8 @@ import { SafeAreaView, View, Text, TextInput, Pressable, ScrollView, StyleSheet,
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient } from '@supabase/supabase-js';
 
-const VERSION = 'v0.0.1';
+const VERSION = 'v0.0.2';
+const KEY_STORE = 'life_in_order_gemini_key';
 const supabase = createClient(
   'https://xysxvehorhzhcdvpwfhq.supabase.co',
   'sb_publishable_JJzQJmTJjSoTWl4y209OWg_uwmXjYOl',
@@ -66,11 +67,19 @@ export default function App() {
   const [aiErr, setAiErr] = useState('');
   const [aiSummary, setAiSummary] = useState('');
   const [aiOut, setAiOut] = useState([]);
+  const [geminiKey, setGeminiKey] = useState('');
+  const [keyDraft, setKeyDraft] = useState('');
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => setSession(data.session || null));
     const { data: sub } = supabase.auth.onAuthStateChange((_e, sess) => setSession(sess || null));
     return () => sub.subscription.unsubscribe();
+  }, []);
+
+  useEffect(() => {
+    AsyncStorage.getItem(KEY_STORE).then(v => {
+      if (v) setGeminiKey(v);
+    });
   }, []);
 
   const load = useCallback(async () => {
@@ -130,6 +139,19 @@ export default function App() {
     await run(supabase.from('life_inbox').delete().eq('id', note.id));
   };
 
+  const saveKey = async () => {
+    const v = keyDraft.trim();
+    if (!v) return;
+    await AsyncStorage.setItem(KEY_STORE, v);
+    setGeminiKey(v);
+    setKeyDraft('');
+    setAiErr('');
+  };
+  const clearKey = async () => {
+    await AsyncStorage.removeItem(KEY_STORE);
+    setGeminiKey('');
+  };
+
   const askAI = async mode => {
     setAiBusy(true);
     setAiErr('');
@@ -139,9 +161,18 @@ export default function App() {
       mode === 'sort'
         ? { mode, text: aiText }
         : { mode, tasks: tasks.filter(t => !t.done).map(t => ({ task_id: t.id, title: t.title, quadrant: t.quadrant, area: t.area })) };
-    const { data, error } = await supabase.functions.invoke('ai-sort', { body });
+    const opts = { body };
+    if (geminiKey) opts.headers = { 'x-gemini-key': geminiKey };
+    const { data, error } = await supabase.functions.invoke('ai-sort', opts);
     setAiBusy(false);
-    if (error) return setAiErr(error.message);
+    if (error) {
+      let msg = error.message;
+      try {
+        const j = await error.context.json();
+        if (j && j.error) msg = j.error + (j.detail ? ': ' + j.detail : '');
+      } catch (e) {}
+      return setAiErr(msg);
+    }
     if (data && data.error) return setAiErr(data.error + (data.detail ? ': ' + data.detail : ''));
     setAiSummary(data.summary || '');
     setAiOut((data.suggestions || []).map((x, i) => ({ ...x, key: 'sg' + i })));
@@ -347,6 +378,17 @@ export default function App() {
                 </View>
               );
             })}
+            <View style={s.card}>
+              <Text style={s.cardTitle}>Your own Gemini key</Text>
+              <Text style={s.small}>{geminiKey ? 'A personal key is saved on this phone and used for your AI requests.' : 'Optional for the owner. Required for everyone else. Get a free key at aistudio.google.com/apikey. It stays on this phone and is never saved on the server.'}</Text>
+              {!geminiKey && (
+                <TextInput style={[s.input, { marginTop: 10 }]} placeholder='Paste your Gemini API key' placeholderTextColor='#8693a8' autoCapitalize='none' autoCorrect={false} secureTextEntry value={keyDraft} onChangeText={setKeyDraft} />
+              )}
+              <View style={s.row}>
+                {!geminiKey && <Btn solid disabled={!keyDraft.trim()} label='Save key' onPress={saveKey} />}
+                {!!geminiKey && <Btn color='#ff6b6b' label='Remove key' onPress={clearKey} />}
+              </View>
+            </View>
           </View>
         )}
 
