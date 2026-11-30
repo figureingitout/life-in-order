@@ -1,10 +1,10 @@
 import 'react-native-url-polyfill/auto';
-import React, { useState, useEffect, useCallback } from 'react';
-import { SafeAreaView, View, Text, TextInput, Pressable, ScrollView, StyleSheet, StatusBar, ActivityIndicator } from 'react-native';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { SafeAreaView, View, Text, TextInput, Pressable, ScrollView, StyleSheet, StatusBar, ActivityIndicator, KeyboardAvoidingView, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient } from '@supabase/supabase-js';
 
-const VERSION = 'v0.0.3';
+const VERSION = 'v0.0.4';
 const KEY_STORE = 'life_in_order_gemini_key';
 const supabase = createClient(
   'https://xysxvehorhzhcdvpwfhq.supabase.co',
@@ -31,6 +31,7 @@ function Btn({ label, onPress, color, solid, disabled }) {
 }
 
 export default function App() {
+  const scrollRef = useRef(null);
   const [session, setSession] = useState(undefined);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -69,6 +70,11 @@ export default function App() {
       if (v) setGeminiKey(v);
     });
   }, []);
+
+  useEffect(() => {
+    const t = setTimeout(() => scrollRef.current && scrollRef.current.scrollToEnd({ animated: false }), 80);
+    return () => clearTimeout(t);
+  }, [tab, sel]);
 
   const load = useCallback(async () => {
     const t = await supabase.from('life_tasks').select('*').order('created_at');
@@ -226,23 +232,25 @@ export default function App() {
     return (
       <SafeAreaView style={s.app}>
         <StatusBar barStyle='light-content' />
-        <View style={s.header}>
-          <Text style={s.brand}>LIFE / IN ORDER</Text>
-          <Text style={s.title}>Sign in</Text>
-          <Text style={s.muted}>Your tasks are private to your account.</Text>
-        </View>
-        <View style={s.inner}>
-          <View style={s.card}>
-            <TextInput style={s.input} placeholder='Email' placeholderTextColor='#8693a8' autoCapitalize='none' keyboardType='email-address' value={email} onChangeText={setEmail} />
-            <TextInput style={s.input} placeholder='Password' placeholderTextColor='#8693a8' secureTextEntry autoCapitalize='none' value={password} onChangeText={setPassword} />
-            <View style={s.row}>
-              <Btn solid label='Sign in' onPress={signIn} />
-              <Btn label='Create account' onPress={signUp} />
-            </View>
-            {!!authMsg && <Text style={[s.small, { marginTop: 8 }]}>{authMsg}</Text>}
+        <KeyboardAvoidingView style={{ flex: 1, justifyContent: 'flex-end' }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+          <View style={s.header}>
+            <Text style={s.brand}>LIFE / IN ORDER</Text>
+            <Text style={s.title}>Sign in</Text>
+            <Text style={s.muted}>Your tasks are private to your account.</Text>
           </View>
-          <Text style={s.notice}>{VERSION}</Text>
-        </View>
+          <View style={s.inner}>
+            <View style={s.card}>
+              <TextInput style={s.input} placeholder='Email' placeholderTextColor='#8693a8' autoCapitalize='none' keyboardType='email-address' value={email} onChangeText={setEmail} />
+              <TextInput style={s.input} placeholder='Password' placeholderTextColor='#8693a8' secureTextEntry autoCapitalize='none' value={password} onChangeText={setPassword} />
+              <View style={s.row}>
+                <Btn solid label='Sign in' onPress={signIn} />
+                <Btn label='Create account' onPress={signUp} />
+              </View>
+              {!!authMsg && <Text style={[s.small, { marginTop: 8 }]}>{authMsg}</Text>}
+            </View>
+            <Text style={s.notice}>{VERSION}</Text>
+          </View>
+        </KeyboardAvoidingView>
       </SafeAreaView>
     );
   }
@@ -251,6 +259,7 @@ export default function App() {
   const inQuad = qid => tasks.filter(t => t.quadrant === qid);
   const openCount = tasks.filter(t => !t.done).length;
   const SLOT = { morning: 'Morning', afternoon: 'Afternoon', evening: 'Evening' };
+  const showCapture = tab === 'Matrix' && !quad;
 
   const renderMatrix = () => (
     <View style={s.grid}>
@@ -273,23 +282,11 @@ export default function App() {
 
   const renderQuadrant = () => (
     <View>
-      <Pressable onPress={() => setSel(null)}>
-        <Text style={s.back}>{'< Back to matrix'}</Text>
-      </Pressable>
       <Text style={[s.qTitle, { color: quad.color }]}>{quad.action}</Text>
       <Text style={s.muted}>{quad.label}</Text>
-      <View style={s.card}>
-        <TextInput style={s.input} placeholder={'Add to ' + quad.action} placeholderTextColor='#8693a8' value={text} onChangeText={setText} onSubmitEditing={() => add(quad.id)} />
-        <View style={s.row}>
-          {['Personal', 'Work'].map(a => (
-            <Btn key={a} label={a} color='#b8c5d8' solid={area === a} onPress={() => setArea(a)} />
-          ))}
-          <Btn label='Add' solid color={quad.color} onPress={() => add(quad.id)} />
-        </View>
-      </View>
-      {inQuad(quad.id).length === 0 && <Text style={s.muted}>Nothing here yet.</Text>}
+      {inQuad(quad.id).length === 0 && <Text style={[s.muted, { marginTop: 12 }]}>Nothing here yet.</Text>}
       {inQuad(quad.id).map(t => (
-        <View key={t.id} style={s.task}>
+        <View key={t.id} style={[s.task, { marginTop: 10 }]}>
           <Pressable onPress={() => toggle(t)}>
             <Text style={[s.body, t.done && s.done]}>{(t.done ? '[x] ' : '[ ] ') + t.title}</Text>
             <Text style={s.small}>{t.area}</Text>
@@ -303,191 +300,224 @@ export default function App() {
           </View>
         </View>
       ))}
+      <View style={s.card}>
+        <TextInput style={s.input} placeholder={'Add to ' + quad.action} placeholderTextColor='#8693a8' value={text} onChangeText={setText} onSubmitEditing={() => add(quad.id)} />
+        <View style={s.row}>
+          {['Personal', 'Work'].map(a => (
+            <Btn key={a} label={a} color='#b8c5d8' solid={area === a} onPress={() => setArea(a)} />
+          ))}
+          <Btn label='Add' solid color={quad.color} onPress={() => add(quad.id)} />
+        </View>
+      </View>
+      <Pressable onPress={() => setSel(null)} style={s.backBtn}>
+        <Text style={s.backText}>{'< Back to matrix'}</Text>
+      </Pressable>
     </View>
   );
 
   return (
     <SafeAreaView style={s.app}>
       <StatusBar barStyle='light-content' />
-      <View style={s.header}>
-        <Text style={s.brand}>{'LIFE / IN ORDER  ' + VERSION}</Text>
-        <Text style={s.title}>{tab}</Text>
-        {tab === 'Matrix' && <Text style={s.muted}>{openCount + ' open tasks. Tap a box to open it.'}</Text>}
-        {!!err && <Text style={[s.small, { color: '#ff9797', marginTop: 6 }]}>{err}</Text>}
-      </View>
-      <ScrollView style={{ flex: 1 }} contentContainerStyle={s.inner} keyboardShouldPersistTaps='handled'>
-        {tab === 'Matrix' && (quad ? renderQuadrant() : renderMatrix())}
-
-        {tab === 'Routines' && (
-          <View>
-            <Text style={s.muted}>Routines are saved to your account. Tap a step to check it off.</Text>
-            <View style={s.card}>
-              <TextInput style={s.input} placeholder='Name a new routine' placeholderTextColor='#8693a8' value={rText} onChangeText={setRText} onSubmitEditing={addRoutine} />
-              <Btn solid label='Create routine' onPress={addRoutine} />
-            </View>
-            {routines.length === 0 && <Text style={s.muted}>No routines yet. Create one, or ask the AI tab to suggest some.</Text>}
-            {routines.map(r => (
-              <View key={r.id} style={s.card}>
-                <Text style={s.cardTitle}>{r.title}</Text>
-                {r.steps.map(x => (
-                  <View key={x.id} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-                    <Pressable onPress={() => toggleStep(x)} style={{ paddingVertical: 8, flex: 1 }}>
-                      <Text style={[s.body, x.done && s.done]}>{(x.done ? '[x] ' : '[ ] ') + x.title}</Text>
-                    </Pressable>
-                    <Pressable onPress={() => removeStep(x.id)}>
-                      <Text style={[s.small, { color: '#ff6b6b', padding: 8 }]}>Remove</Text>
-                    </Pressable>
-                  </View>
-                ))}
-                <TextInput style={[s.input, { marginTop: 10 }]} placeholder='Add a step' placeholderTextColor='#8693a8' value={drafts[r.id] || ''} onChangeText={v => setDrafts(c => ({ ...c, [r.id]: v }))} onSubmitEditing={() => addStep(r)} />
-                <View style={s.row}>
-                  <Btn label='Add step' onPress={() => addStep(r)} />
-                  <Btn label='Reset' color='#b8c5d8' onPress={() => resetRoutine(r)} />
-                  <Btn label='Delete routine' color='#ff6b6b' onPress={() => removeRoutine(r.id)} />
-                </View>
-              </View>
-            ))}
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <ScrollView
+          ref={scrollRef}
+          style={{ flex: 1 }}
+          contentContainerStyle={[s.inner, { flexGrow: 1, justifyContent: 'flex-end' }]}
+          keyboardShouldPersistTaps='handled'
+        >
+          <View style={{ alignItems: 'flex-start', marginTop: 4 }}>
+            <Btn label={'Sign out ' + (session.user.email || '')} color='#92a2b9' onPress={() => supabase.auth.signOut()} />
           </View>
-        )}
+          {!!err && <Text style={[s.small, { color: '#ff9797', marginBottom: 6 }]}>{err}</Text>}
 
-        {tab === 'Inbox' && (
-          <View>
-            <Text style={s.muted}>Capture now, then sort each note into a box.</Text>
-            <View style={s.card}>
-              <TextInput style={[s.input, { minHeight: 90 }]} multiline placeholder='An idea, reminder, or brain dump...' placeholderTextColor='#8693a8' value={nText} onChangeText={setNText} />
-              <Btn solid label='Capture' onPress={addNote} />
-            </View>
-            {notes.map(note => (
-              <View key={note.id} style={s.card}>
-                <Text style={s.body}>{note.body}</Text>
-                <View style={s.row}>
-                  <Text style={s.small}>Sort into: </Text>
-                  {Q.map(x => (
-                    <Btn key={x.id} label={x.action} color={x.color} onPress={() => sortNote(note, x.id)} />
+          {tab === 'Matrix' && (quad ? renderQuadrant() : renderMatrix())}
+
+          {tab === 'Routines' && (
+            <View>
+              <Text style={s.muted}>Routines are saved to your account. Tap a step to check it off.</Text>
+              {routines.length === 0 && <Text style={[s.muted, { marginTop: 12 }]}>No routines yet. Create one below, or ask the AI tab to suggest some.</Text>}
+              {routines.map(r => (
+                <View key={r.id} style={s.card}>
+                  <Text style={s.cardTitle}>{r.title}</Text>
+                  {r.steps.map(x => (
+                    <View key={x.id} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                      <Pressable onPress={() => toggleStep(x)} style={{ paddingVertical: 12, flex: 1 }}>
+                        <Text style={[s.body, x.done && s.done]}>{(x.done ? '[x] ' : '[ ] ') + x.title}</Text>
+                      </Pressable>
+                      <Pressable onPress={() => removeStep(x.id)}>
+                        <Text style={[s.small, { color: '#ff6b6b', padding: 10 }]}>Remove</Text>
+                      </Pressable>
+                    </View>
                   ))}
-                </View>
-              </View>
-            ))}
-          </View>
-        )}
-
-        {tab === 'AI' && (
-          <View>
-            <Text style={s.muted}>The assistant only suggests. Nothing changes until you approve it. Text you send here goes to Google Gemini, so keep sensitive details out.</Text>
-            <View style={s.card}>
-              <Text style={s.cardTitle}>Ask the assistant</Text>
-              <TextInput style={[s.input, { minHeight: 100 }]} multiline placeholder='A brain dump to sort, a routine goal, or notes about your day...' placeholderTextColor='#8693a8' value={aiText} onChangeText={setAiText} />
-              <View style={s.row}>
-                <Btn solid disabled={aiBusy || !aiText.trim()} label='Sort it' onPress={() => askAI('sort')} />
-                <Btn disabled={aiBusy || openCount === 0} label='Review my matrix' color='#b8c5d8' onPress={() => askAI('review')} />
-                <Btn disabled={aiBusy || openCount === 0} label='Plan my day' color='#ffd180' onPress={() => askAI('plan')} />
-                <Btn disabled={aiBusy || !aiText.trim()} label='Suggest a routine' color='#b6afff' onPress={() => askAI('routine')} />
-              </View>
-              {aiBusy && <ActivityIndicator color='#78e2c3' style={{ marginTop: 8 }} />}
-              {!!aiErr && <Text style={[s.small, { color: '#ff9797', marginTop: 8 }]}>{aiErr}</Text>}
-            </View>
-            {!!aiSummary && <Text style={[s.muted, { marginBottom: 8 }]}>{aiSummary}</Text>}
-
-            {aiOut.map(sg => {
-              const q = qOf(sg.quadrant);
-              return (
-                <View key={sg.key} style={[s.task, { borderLeftWidth: 4, borderLeftColor: q.color }]}>
-                  <Text style={s.body}>{sg.title}</Text>
-                  <Text style={[s.small, { color: q.color }]}>{q.action + ' - ' + sg.area + (sg.task_id ? ' - move existing task' : ' - new task')}</Text>
-                  <Text style={[s.small, { marginTop: 4 }]}>{sg.reason}</Text>
-                  <View style={[s.row, { marginTop: 8 }]}>
-                    <Btn solid color={q.color} label='Approve' onPress={() => approve(sg)} />
-                    <Btn color='#b8c5d8' label='Reject' onPress={() => reject(sg)} />
+                  <TextInput style={[s.input, { marginTop: 10 }]} placeholder='Add a step' placeholderTextColor='#8693a8' value={drafts[r.id] || ''} onChangeText={v => setDrafts(c => ({ ...c, [r.id]: v }))} onSubmitEditing={() => addStep(r)} />
+                  <View style={s.row}>
+                    <Btn label='Add step' onPress={() => addStep(r)} />
+                    <Btn label='Reset' color='#b8c5d8' onPress={() => resetRoutine(r)} />
+                    <Btn label='Delete routine' color='#ff6b6b' onPress={() => removeRoutine(r.id)} />
                   </View>
                 </View>
-              );
-            })}
-
-            {aiPlan.length > 0 && (
+              ))}
               <View style={s.card}>
-                <Text style={s.cardTitle}>Suggested plan for today</Text>
-                {aiPlan.map(p => (
-                  <View key={p.key} style={{ marginBottom: 10 }}>
-                    <Text style={[s.small, { color: '#ffd180' }]}>{SLOT[p.slot] || p.slot}</Text>
-                    <Text style={s.body}>{p.title}</Text>
-                    <Text style={s.small}>{p.reason}</Text>
-                  </View>
-                ))}
-                <Btn label='Clear plan' color='#b8c5d8' onPress={() => setAiPlan([])} />
-              </View>
-            )}
-
-            {aiRoutines.map(rt => (
-              <View key={rt.key} style={[s.task, { borderLeftWidth: 4, borderLeftColor: '#b6afff' }]}>
-                <Text style={s.body}>{rt.title}</Text>
-                {(rt.steps || []).map((st, i) => (
-                  <Text key={i} style={s.small}>{(i + 1) + '. ' + st}</Text>
-                ))}
-                <Text style={[s.small, { marginTop: 4 }]}>{rt.reason}</Text>
-                <View style={[s.row, { marginTop: 8 }]}>
-                  <Btn solid color='#b6afff' label='Add routine' onPress={() => approveRoutine(rt)} />
-                  <Btn color='#b8c5d8' label='Reject' onPress={() => rejectRoutine(rt)} />
-                </View>
-              </View>
-            ))}
-
-            <View style={s.card}>
-              <Text style={s.cardTitle}>Your own Gemini key</Text>
-              <Text style={s.small}>{geminiKey ? 'A personal key is saved on this phone and used for your AI requests.' : 'Optional for the owner. Required for everyone else. Get a free key at aistudio.google.com/apikey. It stays on this phone and is never saved on the server.'}</Text>
-              {!geminiKey && (
-                <TextInput style={[s.input, { marginTop: 10 }]} placeholder='Paste your Gemini API key' placeholderTextColor='#8693a8' autoCapitalize='none' autoCorrect={false} secureTextEntry value={keyDraft} onChangeText={setKeyDraft} />
-              )}
-              <View style={s.row}>
-                {!geminiKey && <Btn solid disabled={!keyDraft.trim()} label='Save key' onPress={saveKey} />}
-                {!!geminiKey && <Btn color='#ff6b6b' label='Remove key' onPress={clearKey} />}
+                <TextInput style={s.input} placeholder='Name a new routine' placeholderTextColor='#8693a8' value={rText} onChangeText={setRText} onSubmitEditing={addRoutine} />
+                <Btn solid label='Create routine' onPress={addRoutine} />
               </View>
             </View>
+          )}
+
+          {tab === 'Inbox' && (
+            <View>
+              <Text style={s.muted}>Capture now, then sort each note into a box.</Text>
+              {notes.map(note => (
+                <View key={note.id} style={s.card}>
+                  <Text style={s.body}>{note.body}</Text>
+                  <View style={s.row}>
+                    <Text style={s.small}>Sort into: </Text>
+                    {Q.map(x => (
+                      <Btn key={x.id} label={x.action} color={x.color} onPress={() => sortNote(note, x.id)} />
+                    ))}
+                  </View>
+                </View>
+              ))}
+              <View style={s.card}>
+                <TextInput style={[s.input, { minHeight: 90 }]} multiline placeholder='An idea, reminder, or brain dump...' placeholderTextColor='#8693a8' value={nText} onChangeText={setNText} />
+                <Btn solid label='Capture' onPress={addNote} />
+              </View>
+            </View>
+          )}
+
+          {tab === 'AI' && (
+            <View>
+              <Text style={s.muted}>The assistant only suggests. Nothing changes until you approve it. Text you send here goes to Google Gemini, so keep sensitive details out.</Text>
+
+              <View style={s.card}>
+                <Text style={s.cardTitle}>Your own Gemini key</Text>
+                <Text style={s.small}>{geminiKey ? 'A personal key is saved on this phone and used for your AI requests.' : 'Optional for the owner. Required for everyone else. Get a free key at aistudio.google.com/apikey. It stays on this phone and is never saved on the server.'}</Text>
+                {!geminiKey && (
+                  <TextInput style={[s.input, { marginTop: 10 }]} placeholder='Paste your Gemini API key' placeholderTextColor='#8693a8' autoCapitalize='none' autoCorrect={false} secureTextEntry value={keyDraft} onChangeText={setKeyDraft} />
+                )}
+                <View style={s.row}>
+                  {!geminiKey && <Btn solid disabled={!keyDraft.trim()} label='Save key' onPress={saveKey} />}
+                  {!!geminiKey && <Btn color='#ff6b6b' label='Remove key' onPress={clearKey} />}
+                </View>
+              </View>
+
+              {!!aiSummary && <Text style={[s.muted, { marginBottom: 8 }]}>{aiSummary}</Text>}
+
+              {aiOut.map(sg => {
+                const q = qOf(sg.quadrant);
+                return (
+                  <View key={sg.key} style={[s.task, { borderLeftWidth: 4, borderLeftColor: q.color }]}>
+                    <Text style={s.body}>{sg.title}</Text>
+                    <Text style={[s.small, { color: q.color }]}>{q.action + ' - ' + sg.area + (sg.task_id ? ' - move existing task' : ' - new task')}</Text>
+                    <Text style={[s.small, { marginTop: 4 }]}>{sg.reason}</Text>
+                    <View style={[s.row, { marginTop: 8 }]}>
+                      <Btn solid color={q.color} label='Approve' onPress={() => approve(sg)} />
+                      <Btn color='#b8c5d8' label='Reject' onPress={() => reject(sg)} />
+                    </View>
+                  </View>
+                );
+              })}
+
+              {aiPlan.length > 0 && (
+                <View style={s.card}>
+                  <Text style={s.cardTitle}>Suggested plan for today</Text>
+                  {aiPlan.map(p => (
+                    <View key={p.key} style={{ marginBottom: 10 }}>
+                      <Text style={[s.small, { color: '#ffd180' }]}>{SLOT[p.slot] || p.slot}</Text>
+                      <Text style={s.body}>{p.title}</Text>
+                      <Text style={s.small}>{p.reason}</Text>
+                    </View>
+                  ))}
+                  <Btn label='Clear plan' color='#b8c5d8' onPress={() => setAiPlan([])} />
+                </View>
+              )}
+
+              {aiRoutines.map(rt => (
+                <View key={rt.key} style={[s.task, { borderLeftWidth: 4, borderLeftColor: '#b6afff' }]}>
+                  <Text style={s.body}>{rt.title}</Text>
+                  {(rt.steps || []).map((st, i) => (
+                    <Text key={i} style={s.small}>{(i + 1) + '. ' + st}</Text>
+                  ))}
+                  <Text style={[s.small, { marginTop: 4 }]}>{rt.reason}</Text>
+                  <View style={[s.row, { marginTop: 8 }]}>
+                    <Btn solid color='#b6afff' label='Add routine' onPress={() => approveRoutine(rt)} />
+                    <Btn color='#b8c5d8' label='Reject' onPress={() => rejectRoutine(rt)} />
+                  </View>
+                </View>
+              ))}
+
+              <View style={s.card}>
+                <Text style={s.cardTitle}>Ask the assistant</Text>
+                {!!aiErr && <Text style={[s.small, { color: '#ff9797', marginBottom: 8 }]}>{aiErr}</Text>}
+                {aiBusy && <ActivityIndicator color='#78e2c3' style={{ marginBottom: 8 }} />}
+                <TextInput style={[s.input, { minHeight: 100 }]} multiline placeholder='A brain dump to sort, a routine goal, or notes about your day...' placeholderTextColor='#8693a8' value={aiText} onChangeText={setAiText} />
+                <View style={s.row}>
+                  <Btn solid disabled={aiBusy || !aiText.trim()} label='Sort it' onPress={() => askAI('sort')} />
+                  <Btn disabled={aiBusy || openCount === 0} label='Review my matrix' color='#b8c5d8' onPress={() => askAI('review')} />
+                  <Btn disabled={aiBusy || openCount === 0} label='Plan my day' color='#ffd180' onPress={() => askAI('plan')} />
+                  <Btn disabled={aiBusy || !aiText.trim()} label='Suggest a routine' color='#b6afff' onPress={() => askAI('routine')} />
+                </View>
+              </View>
+            </View>
+          )}
+
+          <View style={s.titleRow}>
+            <Text style={s.brand}>{'LIFE / IN ORDER  ' + VERSION}</Text>
+            <Text style={s.title}>{tab}</Text>
+            {tab === 'Matrix' && !quad && <Text style={s.muted}>{openCount + ' open tasks. Tap a box to open it.'}</Text>}
+          </View>
+        </ScrollView>
+
+        {showCapture && (
+          <View style={s.capture}>
+            <TextInput style={[s.input, { flex: 1, marginBottom: 0, marginRight: 8 }]} placeholder='Quick capture to Inbox' placeholderTextColor='#8693a8' value={nText} onChangeText={setNText} onSubmitEditing={addNote} returnKeyType='done' />
+            <Btn solid label='Capture' onPress={addNote} />
           </View>
         )}
 
-        <View style={{ alignItems: 'center', marginTop: 20 }}>
-          <Btn label={'Sign out ' + (session.user.email || '')} color='#92a2b9' onPress={() => supabase.auth.signOut()} />
+        <View style={s.nav}>
+          {TABS.map(t => (
+            <Pressable key={t} onPress={() => { setTab(t); setSel(null); }} style={[s.navItem, tab === t && s.navActive]}>
+              <Text style={[s.navText, tab === t && { color: '#78e2c3' }]}>{t}</Text>
+            </Pressable>
+          ))}
         </View>
-      </ScrollView>
-      <View style={s.nav}>
-        {TABS.map(t => (
-          <Pressable key={t} onPress={() => { setTab(t); setSel(null); }} style={[s.navItem, tab === t && s.navActive]}>
-            <Text style={[s.navText, tab === t && { color: '#78e2c3' }]}>{t}</Text>
-          </Pressable>
-        ))}
-      </View>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
 
 const s = StyleSheet.create({
   app: { flex: 1, backgroundColor: '#0c1220' },
-  header: { paddingHorizontal: 24, paddingTop: 20, paddingBottom: 12 },
-  brand: { color: '#78e2c3', fontSize: 11, fontWeight: '800', letterSpacing: 3, marginBottom: 10 },
-  title: { color: '#f5f7fb', fontSize: 32, fontWeight: '800', marginBottom: 6 },
-  inner: { paddingHorizontal: 20, paddingBottom: 28, width: '100%', maxWidth: 700, alignSelf: 'center' },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' },
+  header: { paddingHorizontal: 24, paddingTop: 12, paddingBottom: 8 },
+  titleRow: { marginTop: 12, marginBottom: 6 },
+  brand: { color: '#78e2c3', fontSize: 11, fontWeight: '800', letterSpacing: 3, marginBottom: 6 },
+  title: { color: '#f5f7fb', fontSize: 28, fontWeight: '800', marginBottom: 4 },
+  inner: { paddingHorizontal: 20, paddingBottom: 12, width: '100%', maxWidth: 700, alignSelf: 'center' },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', marginTop: 12 },
   tile: { width: '48%', minHeight: 190, backgroundColor: '#172133', borderRadius: 16, borderTopWidth: 5, padding: 12, marginBottom: 14 },
   tileAction: { fontSize: 18, fontWeight: '800' },
-  tileLabel: { color: '#b8c5d8', fontSize: 11, marginTop: 3 },
+  tileLabel: { color: '#b8c5d8', fontSize: 12, marginTop: 3 },
   tileCount: { color: '#f5f7fb', fontSize: 30, fontWeight: '800', marginVertical: 8 },
-  tileTask: { color: '#d8e2f1', fontSize: 12, lineHeight: 18 },
-  back: { color: '#78e2c3', fontWeight: '700', marginBottom: 14 },
+  tileTask: { color: '#d8e2f1', fontSize: 13, lineHeight: 19 },
+  backBtn: { paddingVertical: 14 },
+  backText: { color: '#78e2c3', fontWeight: '700', fontSize: 16 },
   qTitle: { fontSize: 28, fontWeight: '800' },
-  card: { backgroundColor: '#172133', borderRadius: 18, padding: 16, marginVertical: 12 },
+  card: { backgroundColor: '#172133', borderRadius: 18, padding: 16, marginVertical: 10 },
   cardTitle: { color: '#f5f7fb', fontSize: 19, fontWeight: '700', marginBottom: 8 },
-  input: { backgroundColor: '#0c1423', color: '#f5f7fb', padding: 14, borderRadius: 12, fontSize: 16, marginBottom: 12 },
+  input: { backgroundColor: '#0c1423', color: '#f5f7fb', padding: 16, borderRadius: 14, fontSize: 17, marginBottom: 12 },
   row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', marginTop: 6 },
-  btn: { borderWidth: 1, borderRadius: 18, paddingHorizontal: 12, paddingVertical: 7, marginRight: 8, marginBottom: 8 },
-  btnText: { fontSize: 12, fontWeight: '700' },
+  btn: { borderWidth: 1, borderRadius: 22, paddingHorizontal: 16, paddingVertical: 12, marginRight: 8, marginBottom: 8, minHeight: 44, justifyContent: 'center' },
+  btnText: { fontSize: 14, fontWeight: '700' },
   task: { backgroundColor: '#172133', borderRadius: 14, padding: 14, marginBottom: 10 },
-  body: { color: '#edf1f8', fontSize: 16, lineHeight: 23 },
+  body: { color: '#edf1f8', fontSize: 17, lineHeight: 24 },
   done: { textDecorationLine: 'line-through', color: '#7e8ca1' },
-  muted: { color: '#a7b5c8', fontSize: 14, lineHeight: 21 },
-  small: { color: '#95a5bc', fontSize: 12 },
+  muted: { color: '#a7b5c8', fontSize: 15, lineHeight: 22 },
+  small: { color: '#95a5bc', fontSize: 13 },
   notice: { color: '#7e8ca1', fontSize: 12, textAlign: 'center', marginTop: 20 },
+  capture: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingTop: 8, paddingBottom: 4, backgroundColor: '#0c1220' },
   nav: { flexDirection: 'row', padding: 10, backgroundColor: '#111a2b' },
-  navItem: { flex: 1, paddingVertical: 14, borderRadius: 12 },
+  navItem: { flex: 1, paddingVertical: 18, borderRadius: 14 },
   navActive: { backgroundColor: '#243b39' },
-  navText: { color: '#92a2b9', textAlign: 'center', fontSize: 13, fontWeight: '600' },
+  navText: { color: '#92a2b9', textAlign: 'center', fontSize: 15, fontWeight: '600' },
 });
