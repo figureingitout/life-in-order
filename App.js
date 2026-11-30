@@ -4,7 +4,7 @@ import { SafeAreaView, View, Text, TextInput, Pressable, ScrollView, StyleSheet,
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient } from '@supabase/supabase-js';
 
-const VERSION = 'v0.0.4';
+const VERSION = 'v0.0.5';
 const KEY_STORE = 'life_in_order_gemini_key';
 const supabase = createClient(
   'https://xysxvehorhzhcdvpwfhq.supabase.co',
@@ -12,7 +12,7 @@ const supabase = createClient(
   { auth: { storage: AsyncStorage, autoRefreshToken: true, persistSession: true, detectSessionInUrl: false } }
 );
 
-const TABS = ['Matrix', 'Routines', 'Inbox', 'AI'];
+const TABS = ['Matrix', 'Routines', 'AI'];
 const Q = [
   { id: 'do', label: 'Urgent + Important', action: 'Do now', color: '#ff9797' },
   { id: 'schedule', label: 'Not urgent + Important', action: 'Schedule', color: '#78e2c3' },
@@ -32,6 +32,7 @@ function Btn({ label, onPress, color, solid, disabled }) {
 
 export default function App() {
   const scrollRef = useRef(null);
+  const legacyRef = useRef(false);
   const [session, setSession] = useState(undefined);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -42,12 +43,18 @@ export default function App() {
   const [tasks, setTasks] = useState([]);
   const [notes, setNotes] = useState([]);
   const [routines, setRoutines] = useState([]);
+  const [corrections, setCorrections] = useState([]);
   const [err, setErr] = useState('');
   const [text, setText] = useState('');
   const [area, setArea] = useState('Personal');
   const [nText, setNText] = useState('');
   const [rText, setRText] = useState('');
   const [drafts, setDrafts] = useState({});
+
+  const [capBusy, setCapBusy] = useState(false);
+  const [placed, setPlaced] = useState(null);
+  const [pending, setPending] = useState(null);
+  const [capMsg, setCapMsg] = useState('');
 
   const [aiText, setAiText] = useState('');
   const [aiBusy, setAiBusy] = useState(false);
@@ -78,13 +85,15 @@ export default function App() {
 
   const load = useCallback(async () => {
     const t = await supabase.from('life_tasks').select('*').order('created_at');
-    const n = await supabase.from('life_inbox').select('*').order('created_at', { ascending: false });
+    const n = await supabase.from('life_inbox').select('*').order('created_at');
     const r = await supabase.from('life_routines').select('*, life_routine_steps(*)').order('created_at');
-    const bad = t.error || n.error || r.error;
+    const c = await supabase.from('life_corrections').select('*').order('created_at', { ascending: false }).limit(30);
+    const bad = t.error || n.error || r.error || c.error;
     if (bad) setErr(bad.message);
     else {
       setTasks(t.data);
       setNotes(n.data);
+      setCorrections(c.data);
       setRoutines(
         r.data.map(x => ({
           ...x,
@@ -126,19 +135,124 @@ export default function App() {
   };
   const toggle = t => run(supabase.from('life_tasks').update({ done: !t.done }).eq('id', t.id));
   const remove = id => run(supabase.from('life_tasks').delete().eq('id', id));
-  const move = (id, qid) => run(supabase.from('life_tasks').update({ quadrant: qid }).eq('id', id));
 
-  const addNote = () => {
-    const body = nText.trim();
-    if (!body) return;
+  const logCorrection = async (t, q, a) => {
+    if (!t.ai_quadrant || (q === t.ai_quadrant && a === t.ai_area)) return;
+    await supabase.from('life_corrections').insert({
+      title: t.title,
+      ai_quadrant: t.ai_quadrant,
+      ai_area: t.ai_area || 'Personal',
+      final_quadrant: q,
+      final_area: a,
+    });
+  };
+  const adjust = async (t, q, a) => {
+    await logCorrection(t, q, a);
+    await run(supabase.from('life_tasks').update({ quadrant: q, area: a, ai_quadrant: null, ai_area: null }).eq('id', t.id));
+  };
+
+  const captureNote = async (raw, silent) => {
+    const body = (raw || '').trim();
+    if (!body) return false;
+    setCapBusy(true);
+    setPending(null);
+    setCapMsg('');
+    const opts = {
+      body: {
+        mode: 'capture',
+        text: body,
+        corrections: corrections.map(c => ({
+          title: c.title,
+          ai_quadrant: c.ai_quadrant,
+          ai_area: c.ai_area,
+          final_quadrant: c.final_quadrant,
+          final_area: c.final_area,
+        })),
+      },
+    };
+    if (geminiKey) opts.headers = { 'x-gemini-key': geminiKey };
+    const { data, error } = await supabase.functions.invoke('ai-sort', opts);
+    if (error || !data || data.error || !data.quadrant) {
+      setCapBusy(false);
+      let msg = 'The AI could not sort that right now.';
+      if (data && data.detail) msg = data.detail;
+      if (!silent) {
+        setPending(body);
+        setCapMsg(msg + ' Pick a box yourself.');
+      }
+      return false;
+    }
+    const ins = await supabase
+      .from('life_tasks')
+      .insert({ title: data.title || body, quadrant: data.quadrant, area: data.area, ai_quadrant: data.quadrant, ai_area: data.area })
+      .select()
+      .single();
+    setCapBusy(false);
+    if (ins.error) {
+      setErr(ins.error.message);
+      return false;
+    }
+    setPlaced({ id: ins.data.id, title: ins.data.title, q: data.quadrant, a: data.area, aiQ: data.quadrant, aiA: data.area, reason: data.reason || '', corrId: null });
+    await load();
+    return true;
+  };
+
+  const submitCapture = () => {
+    const v = nText;
+    if (!v.trim() || capBusy) return;
     setNText('');
-    run(supabase.from('life_inbox').insert({ body }));
+    captureNote(v, false);
   };
-  const sortNote = async (note, qid) => {
-    const r = await supabase.from('life_tasks').insert({ title: note.body, quadrant: qid, area: 'Personal' });
-    if (r.error) return setErr(r.error.message);
-    await run(supabase.from('life_inbox').delete().eq('id', note.id));
+
+  const placePending = async qid => {
+    const title = pending;
+    setPending(null);
+    setCapMsg('');
+    await run(supabase.from('life_tasks').insert({ title, quadrant: qid, area: 'Personal' }));
   };
+
+  const adjustPlaced = async (q, a) => {
+    const p = placed;
+    if (!p) return;
+    const upd = await supabase.from('life_tasks').update({ quadrant: q, area: a, ai_quadrant: null, ai_area: null }).eq('id', p.id);
+    if (upd.error) return setErr(upd.error.message);
+    let corrId = p.corrId;
+    if (q === p.aiQ && a === p.aiA) {
+      if (corrId) await supabase.from('life_corrections').delete().eq('id', corrId);
+      corrId = null;
+    } else if (corrId) {
+      await supabase.from('life_corrections').update({ final_quadrant: q, final_area: a }).eq('id', corrId);
+    } else {
+      const ins = await supabase
+        .from('life_corrections')
+        .insert({ title: p.title, ai_quadrant: p.aiQ, ai_area: p.aiA, final_quadrant: q, final_area: a })
+        .select()
+        .single();
+      if (!ins.error) corrId = ins.data.id;
+    }
+    setPlaced({ ...p, q, a, corrId });
+    await load();
+  };
+  const undoPlaced = async () => {
+    const p = placed;
+    if (!p) return;
+    if (p.corrId) await supabase.from('life_corrections').delete().eq('id', p.corrId);
+    setPlaced(null);
+    await run(supabase.from('life_tasks').delete().eq('id', p.id));
+  };
+
+  useEffect(() => {
+    if (!session || legacyRef.current || notes.length === 0) return;
+    legacyRef.current = true;
+    (async () => {
+      for (const n of notes) {
+        const ok = await captureNote(n.body, true);
+        if (!ok) break;
+        await supabase.from('life_inbox').delete().eq('id', n.id);
+      }
+      await load();
+    })();
+  }, [session, notes]);
 
   const addRoutine = () => {
     const v = rText.trim();
@@ -202,7 +316,7 @@ export default function App() {
     setAiRoutines((data.routines || []).map((x, i) => ({ ...x, key: 'rt' + i })));
   };
   const approve = async sg => {
-    if (sg.task_id) await move(sg.task_id, sg.quadrant);
+    if (sg.task_id) await adjust(tasks.find(t => t.id === sg.task_id) || { id: sg.task_id }, sg.quadrant, sg.area);
     else await run(supabase.from('life_tasks').insert({ title: sg.title, quadrant: sg.quadrant, area: sg.area }));
     setAiOut(c => c.filter(x => x.key !== sg.key));
   };
@@ -259,7 +373,8 @@ export default function App() {
   const inQuad = qid => tasks.filter(t => t.quadrant === qid);
   const openCount = tasks.filter(t => !t.done).length;
   const SLOT = { morning: 'Morning', afternoon: 'Afternoon', evening: 'Evening' };
-  const showCapture = tab === 'Matrix' && !quad;
+  const showCapture = tab === 'Matrix';
+  const otherArea = a => (a === 'Work' ? 'Personal' : 'Work');
 
   const renderMatrix = () => (
     <View style={s.grid}>
@@ -289,13 +404,14 @@ export default function App() {
         <View key={t.id} style={[s.task, { marginTop: 10 }]}>
           <Pressable onPress={() => toggle(t)}>
             <Text style={[s.body, t.done && s.done]}>{(t.done ? '[x] ' : '[ ] ') + t.title}</Text>
-            <Text style={s.small}>{t.area}</Text>
+            <Text style={s.small}>{t.area + (t.ai_quadrant ? ' - placed by AI' : '')}</Text>
           </Pressable>
           <View style={s.row}>
             <Text style={s.small}>Move to: </Text>
             {Q.filter(x => x.id !== t.quadrant).map(x => (
-              <Btn key={x.id} label={x.action} color={x.color} onPress={() => move(t.id, x.id)} />
+              <Btn key={x.id} label={x.action} color={x.color} onPress={() => adjust(t, x.id, t.area)} />
             ))}
+            <Btn label={'Make ' + otherArea(t.area)} color='#b8c5d8' onPress={() => adjust(t, t.quadrant, otherArea(t.area))} />
             <Btn label='Delete' color='#ff6b6b' onPress={() => remove(t.id)} />
           </View>
         </View>
@@ -314,6 +430,8 @@ export default function App() {
       </Pressable>
     </View>
   );
+
+  const pq = placed ? qOf(placed.q) : null;
 
   return (
     <SafeAreaView style={s.app}>
@@ -364,30 +482,9 @@ export default function App() {
             </View>
           )}
 
-          {tab === 'Inbox' && (
-            <View>
-              <Text style={s.muted}>Capture now, then sort each note into a box.</Text>
-              {notes.map(note => (
-                <View key={note.id} style={s.card}>
-                  <Text style={s.body}>{note.body}</Text>
-                  <View style={s.row}>
-                    <Text style={s.small}>Sort into: </Text>
-                    {Q.map(x => (
-                      <Btn key={x.id} label={x.action} color={x.color} onPress={() => sortNote(note, x.id)} />
-                    ))}
-                  </View>
-                </View>
-              ))}
-              <View style={s.card}>
-                <TextInput style={[s.input, { minHeight: 90 }]} multiline placeholder='An idea, reminder, or brain dump...' placeholderTextColor='#8693a8' value={nText} onChangeText={setNText} />
-                <Btn solid label='Capture' onPress={addNote} />
-              </View>
-            </View>
-          )}
-
           {tab === 'AI' && (
             <View>
-              <Text style={s.muted}>The assistant only suggests. Nothing changes until you approve it. Text you send here goes to Google Gemini, so keep sensitive details out.</Text>
+              <Text style={s.muted}>Quick notes from the Matrix screen are sorted by the AI automatically. Here you can sort a longer brain dump, review the matrix, plan your day, or get routine ideas. Text you send goes to Google Gemini, so keep sensitive details out.</Text>
 
               <View style={s.card}>
                 <Text style={s.cardTitle}>Your own Gemini key</Text>
@@ -468,10 +565,39 @@ export default function App() {
           </View>
         </ScrollView>
 
+        {!!pending && (
+          <View style={s.banner}>
+            <Text style={s.body}>{pending}</Text>
+            {!!capMsg && <Text style={[s.small, { color: '#ffd180', marginTop: 4 }]}>{capMsg}</Text>}
+            <View style={s.row}>
+              {Q.map(x => (
+                <Btn key={x.id} label={x.action} color={x.color} onPress={() => placePending(x.id)} />
+              ))}
+              <Btn label='Cancel' color='#b8c5d8' onPress={() => { setPending(null); setCapMsg(''); }} />
+            </View>
+          </View>
+        )}
+
+        {!!placed && !pending && (
+          <View style={[s.banner, { borderLeftWidth: 5, borderLeftColor: pq.color }]}>
+            <Text style={s.body} numberOfLines={2}>{placed.title}</Text>
+            <Text style={[s.small, { color: pq.color }]}>{'Added to ' + pq.action + ' - ' + placed.a}</Text>
+            {!!placed.reason && <Text style={s.small}>{placed.reason}</Text>}
+            <View style={s.row}>
+              {Q.filter(x => x.id !== placed.q).map(x => (
+                <Btn key={x.id} label={'Move: ' + x.action} color={x.color} onPress={() => adjustPlaced(x.id, placed.a)} />
+              ))}
+              <Btn label={'Make ' + otherArea(placed.a)} color='#b8c5d8' onPress={() => adjustPlaced(placed.q, otherArea(placed.a))} />
+              <Btn label='Undo' color='#ff6b6b' onPress={undoPlaced} />
+              <Btn solid label='Done' onPress={() => setPlaced(null)} />
+            </View>
+          </View>
+        )}
+
         {showCapture && (
           <View style={s.capture}>
-            <TextInput style={[s.input, { flex: 1, marginBottom: 0, marginRight: 8 }]} placeholder='Quick capture to Inbox' placeholderTextColor='#8693a8' value={nText} onChangeText={setNText} onSubmitEditing={addNote} returnKeyType='done' />
-            <Btn solid label='Capture' onPress={addNote} />
+            <TextInput style={[s.input, { flex: 1, marginBottom: 0, marginRight: 8 }]} placeholder={capBusy ? 'Sorting...' : 'Quick capture (AI sorts it)'} placeholderTextColor='#8693a8' value={nText} onChangeText={setNText} onSubmitEditing={submitCapture} returnKeyType='done' editable={!capBusy} />
+            {capBusy ? <ActivityIndicator color='#78e2c3' /> : <Btn solid label='Capture' onPress={submitCapture} />}
           </View>
         )}
 
@@ -510,6 +636,7 @@ const s = StyleSheet.create({
   btn: { borderWidth: 1, borderRadius: 22, paddingHorizontal: 16, paddingVertical: 12, marginRight: 8, marginBottom: 8, minHeight: 44, justifyContent: 'center' },
   btnText: { fontSize: 14, fontWeight: '700' },
   task: { backgroundColor: '#172133', borderRadius: 14, padding: 14, marginBottom: 10 },
+  banner: { backgroundColor: '#172133', marginHorizontal: 12, marginTop: 6, borderRadius: 16, padding: 14 },
   body: { color: '#edf1f8', fontSize: 17, lineHeight: 24 },
   done: { textDecorationLine: 'line-through', color: '#7e8ca1' },
   muted: { color: '#a7b5c8', fontSize: 15, lineHeight: 22 },
