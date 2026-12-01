@@ -4,7 +4,7 @@ import { SafeAreaView, View, Text, TextInput, Pressable, ScrollView, StyleSheet,
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient } from '@supabase/supabase-js';
 
-const VERSION = 'v0.0.5';
+const VERSION = 'v0.0.6';
 const KEY_STORE = 'life_in_order_gemini_key';
 const supabase = createClient(
   'https://xysxvehorhzhcdvpwfhq.supabase.co',
@@ -12,7 +12,7 @@ const supabase = createClient(
   { auth: { storage: AsyncStorage, autoRefreshToken: true, persistSession: true, detectSessionInUrl: false } }
 );
 
-const TABS = ['Matrix', 'Routines', 'AI'];
+const TABS = ['Matrix', 'Routines', 'Report', 'AI'];
 const Q = [
   { id: 'do', label: 'Urgent + Important', action: 'Do now', color: '#ff9797' },
   { id: 'schedule', label: 'Not urgent + Important', action: 'Schedule', color: '#78e2c3' },
@@ -20,6 +20,8 @@ const Q = [
   { id: 'drop', label: 'Not urgent + Not important', action: 'Reconsider', color: '#b6afff' },
 ];
 const qOf = id => Q.find(q => q.id === id) || Q[1];
+const dayKey = d => d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate();
+const shortDate = d => (d.getMonth() + 1) + '/' + d.getDate();
 
 function Btn({ label, onPress, color, solid, disabled }) {
   const c = color || '#78e2c3';
@@ -27,6 +29,30 @@ function Btn({ label, onPress, color, solid, disabled }) {
     <Pressable disabled={disabled} onPress={onPress} style={[s.btn, { borderColor: c }, solid && { backgroundColor: c }, disabled && { opacity: 0.5 }]}>
       <Text style={[s.btnText, { color: solid ? '#10241f' : c }]}>{label}</Text>
     </Pressable>
+  );
+}
+
+function Stat({ label, value }) {
+  return (
+    <View style={s.stat}>
+      <Text style={s.statValue}>{value}</Text>
+      <Text style={s.statLabel}>{label}</Text>
+    </View>
+  );
+}
+
+function BarRow({ label, value, max, color }) {
+  const pct = max > 0 ? Math.round((value / max) * 100) : 0;
+  return (
+    <View style={{ marginBottom: 10 }}>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+        <Text style={s.small}>{label}</Text>
+        <Text style={s.small}>{value}</Text>
+      </View>
+      <View style={s.barTrack}>
+        <View style={{ width: pct + '%', height: 10, borderRadius: 5, backgroundColor: color }} />
+      </View>
+    </View>
   );
 }
 
@@ -240,6 +266,12 @@ export default function App() {
     setPlaced(null);
     await run(supabase.from('life_tasks').delete().eq('id', p.id));
   };
+  const completePlaced = async () => {
+    const p = placed;
+    if (!p) return;
+    setPlaced(null);
+    await run(supabase.from('life_tasks').update({ done: true }).eq('id', p.id));
+  };
 
   useEffect(() => {
     if (!session || legacyRef.current || notes.length === 0) return;
@@ -395,41 +427,141 @@ export default function App() {
     </View>
   );
 
-  const renderQuadrant = () => (
-    <View>
-      <Text style={[s.qTitle, { color: quad.color }]}>{quad.action}</Text>
-      <Text style={s.muted}>{quad.label}</Text>
-      {inQuad(quad.id).length === 0 && <Text style={[s.muted, { marginTop: 12 }]}>Nothing here yet.</Text>}
-      {inQuad(quad.id).map(t => (
-        <View key={t.id} style={[s.task, { marginTop: 10 }]}>
-          <Pressable onPress={() => toggle(t)}>
-            <Text style={[s.body, t.done && s.done]}>{(t.done ? '[x] ' : '[ ] ') + t.title}</Text>
+  const renderQuadrant = () => {
+    const list = inQuad(quad.id);
+    const openL = list.filter(t => !t.done);
+    const doneL = list.filter(t => t.done);
+    return (
+      <View>
+        <Text style={[s.qTitle, { color: quad.color }]}>{quad.action}</Text>
+        <Text style={s.muted}>{quad.label}</Text>
+        {doneL.length > 0 && <Text style={[s.small, { marginTop: 14 }]}>{'Completed (' + doneL.length + ')'}</Text>}
+        {doneL.map(t => (
+          <View key={t.id} style={[s.task, { marginTop: 8, opacity: 0.75 }]}>
+            <Text style={[s.body, s.done]}>{t.title}</Text>
+            <Text style={s.small}>{t.area + (t.completed_at ? ' - done ' + shortDate(new Date(t.completed_at)) : '')}</Text>
+            <View style={s.row}>
+              <Btn label='Reopen' color='#b8c5d8' onPress={() => toggle(t)} />
+              <Btn label='Delete' color='#ff6b6b' onPress={() => remove(t.id)} />
+            </View>
+          </View>
+        ))}
+        {openL.length === 0 && <Text style={[s.muted, { marginTop: 12 }]}>{doneL.length > 0 ? 'All done here.' : 'Nothing here yet.'}</Text>}
+        {openL.map(t => (
+          <View key={t.id} style={[s.task, { marginTop: 10 }]}>
+            <Text style={s.body}>{t.title}</Text>
             <Text style={s.small}>{t.area + (t.ai_quadrant ? ' - placed by AI' : '')}</Text>
-          </Pressable>
+            <View style={s.row}>
+              <Btn solid label='Done' onPress={() => toggle(t)} />
+              {Q.filter(x => x.id !== t.quadrant).map(x => (
+                <Btn key={x.id} label={'Move: ' + x.action} color={x.color} onPress={() => adjust(t, x.id, t.area)} />
+              ))}
+              <Btn label={'Make ' + otherArea(t.area)} color='#b8c5d8' onPress={() => adjust(t, t.quadrant, otherArea(t.area))} />
+              <Btn label='Delete' color='#ff6b6b' onPress={() => remove(t.id)} />
+            </View>
+          </View>
+        ))}
+        <View style={s.card}>
+          <TextInput style={s.input} placeholder={'Add to ' + quad.action} placeholderTextColor='#8693a8' value={text} onChangeText={setText} onSubmitEditing={() => add(quad.id)} />
           <View style={s.row}>
-            <Text style={s.small}>Move to: </Text>
-            {Q.filter(x => x.id !== t.quadrant).map(x => (
-              <Btn key={x.id} label={x.action} color={x.color} onPress={() => adjust(t, x.id, t.area)} />
+            {['Personal', 'Work'].map(a => (
+              <Btn key={a} label={a} color='#b8c5d8' solid={area === a} onPress={() => setArea(a)} />
             ))}
-            <Btn label={'Make ' + otherArea(t.area)} color='#b8c5d8' onPress={() => adjust(t, t.quadrant, otherArea(t.area))} />
-            <Btn label='Delete' color='#ff6b6b' onPress={() => remove(t.id)} />
+            <Btn label='Add' solid color={quad.color} onPress={() => add(quad.id)} />
           </View>
         </View>
-      ))}
-      <View style={s.card}>
-        <TextInput style={s.input} placeholder={'Add to ' + quad.action} placeholderTextColor='#8693a8' value={text} onChangeText={setText} onSubmitEditing={() => add(quad.id)} />
-        <View style={s.row}>
-          {['Personal', 'Work'].map(a => (
-            <Btn key={a} label={a} color='#b8c5d8' solid={area === a} onPress={() => setArea(a)} />
+        <Pressable onPress={() => setSel(null)} style={s.backBtn}>
+          <Text style={s.backText}>{'< Back to matrix'}</Text>
+        </Pressable>
+      </View>
+    );
+  };
+
+  const renderReport = () => {
+    const now = new Date();
+    const sod = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const daysAgo = n => new Date(sod.getFullYear(), sod.getMonth(), sod.getDate() - n);
+    const doneT = tasks.filter(t => t.done && t.completed_at).map(t => ({ ...t, when: new Date(t.completed_at) }));
+    const countSince = d => doneT.filter(t => t.when >= d).length;
+    const today = countSince(sod);
+    const week = countSince(daysAgo(6));
+    const month = countSince(new Date(now.getFullYear(), now.getMonth(), 1));
+    const series = [];
+    for (let i = 13; i >= 0; i--) {
+      const start = daysAgo(i);
+      const end = daysAgo(i - 1);
+      series.push({ label: shortDate(start), count: doneT.filter(t => t.when >= start && t.when < end).length });
+    }
+    const maxDay = Math.max(1, ...series.map(x => x.count));
+    const avg = (series.reduce((a, x) => a + x.count, 0) / 14).toFixed(1);
+    const keys = new Set(doneT.map(t => dayKey(t.when)));
+    let i = keys.has(dayKey(sod)) ? 0 : 1;
+    let streak = 0;
+    while (keys.has(dayKey(daysAgo(i)))) {
+      streak++;
+      i++;
+    }
+    const last30 = doneT.filter(t => t.when >= daysAgo(29));
+    const byQ = Q.map(q => ({ q, n: last30.filter(t => t.quadrant === q.id).length }));
+    const maxQ = Math.max(1, ...byQ.map(x => x.n));
+    const byA = ['Work', 'Personal'].map(a => ({ a, n: last30.filter(t => t.area === a).length }));
+    const maxA = Math.max(1, ...byA.map(x => x.n));
+    const addedWeek = tasks.filter(t => new Date(t.created_at) >= daysAgo(6)).length;
+    const recent = doneT.slice().sort((a, b) => b.when - a.when).slice(0, 8);
+    const undated = tasks.filter(t => t.done && !t.completed_at).length;
+    return (
+      <View>
+        <Text style={s.muted}>What you have finished. Counts start from when tasks are checked off in this version.</Text>
+        <View style={s.statRow}>
+          <Stat label='Today' value={today} />
+          <Stat label='Last 7 days' value={week} />
+          <Stat label='This month' value={month} />
+        </View>
+        <View style={s.statRow}>
+          <Stat label='Day streak' value={streak} />
+          <Stat label='Avg / day (14d)' value={avg} />
+          <Stat label='Open now' value={openCount} />
+        </View>
+        <View style={s.card}>
+          <Text style={s.cardTitle}>Last 14 days</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'flex-end', height: 110 }}>
+            {series.map((x, idx) => (
+              <View key={idx} style={{ flex: 1, alignItems: 'center', justifyContent: 'flex-end' }}>
+                <Text style={s.barNum}>{x.count > 0 ? x.count : ''}</Text>
+                <View style={{ width: 12, height: Math.max(3, Math.round((x.count / maxDay) * 80)), borderRadius: 4, backgroundColor: x.count > 0 ? '#78e2c3' : '#2a3a52' }} />
+              </View>
+            ))}
+          </View>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 6 }}>
+            <Text style={s.small}>{series[0].label}</Text>
+            <Text style={s.small}>{series[13].label}</Text>
+          </View>
+        </View>
+        <View style={s.card}>
+          <Text style={s.cardTitle}>By box (last 30 days)</Text>
+          {byQ.map(x => (
+            <BarRow key={x.q.id} label={x.q.action} value={x.n} max={maxQ} color={x.q.color} />
           ))}
-          <Btn label='Add' solid color={quad.color} onPress={() => add(quad.id)} />
+          <Text style={[s.cardTitle, { marginTop: 8 }]}>Work vs Personal (last 30 days)</Text>
+          {byA.map(x => (
+            <BarRow key={x.a} label={x.a} value={x.n} max={maxA} color={x.a === 'Work' ? '#ffd180' : '#b6afff'} />
+          ))}
+        </View>
+        <View style={s.card}>
+          <Text style={s.cardTitle}>This week</Text>
+          <Text style={s.body}>{'Added ' + addedWeek + ', finished ' + week + '.'}</Text>
+          {undated > 0 && <Text style={[s.small, { marginTop: 6 }]}>{undated + ' older done task(s) have no completion date and are not counted above.'}</Text>}
+        </View>
+        <View style={s.card}>
+          <Text style={s.cardTitle}>Recently finished</Text>
+          {recent.length === 0 && <Text style={s.muted}>Nothing finished yet. Tap Done on a task.</Text>}
+          {recent.map(t => (
+            <Text key={t.id} style={[s.body, { marginBottom: 6 }]}>{shortDate(t.when) + '  ' + t.title}</Text>
+          ))}
         </View>
       </View>
-      <Pressable onPress={() => setSel(null)} style={s.backBtn}>
-        <Text style={s.backText}>{'< Back to matrix'}</Text>
-      </Pressable>
-    </View>
-  );
+    );
+  };
 
   const pq = placed ? qOf(placed.q) : null;
 
@@ -449,6 +581,8 @@ export default function App() {
           {!!err && <Text style={[s.small, { color: '#ff9797', marginBottom: 6 }]}>{err}</Text>}
 
           {tab === 'Matrix' && (quad ? renderQuadrant() : renderMatrix())}
+
+          {tab === 'Report' && renderReport()}
 
           {tab === 'Routines' && (
             <View>
@@ -532,8 +666,8 @@ export default function App() {
               {aiRoutines.map(rt => (
                 <View key={rt.key} style={[s.task, { borderLeftWidth: 4, borderLeftColor: '#b6afff' }]}>
                   <Text style={s.body}>{rt.title}</Text>
-                  {(rt.steps || []).map((st, i) => (
-                    <Text key={i} style={s.small}>{(i + 1) + '. ' + st}</Text>
+                  {(rt.steps || []).map((st, i2) => (
+                    <Text key={i2} style={s.small}>{(i2 + 1) + '. ' + st}</Text>
                   ))}
                   <Text style={[s.small, { marginTop: 4 }]}>{rt.reason}</Text>
                   <View style={[s.row, { marginTop: 8 }]}>
@@ -589,7 +723,8 @@ export default function App() {
               ))}
               <Btn label={'Make ' + otherArea(placed.a)} color='#b8c5d8' onPress={() => adjustPlaced(placed.q, otherArea(placed.a))} />
               <Btn label='Undo' color='#ff6b6b' onPress={undoPlaced} />
-              <Btn solid label='Done' onPress={() => setPlaced(null)} />
+              <Btn label='Already done' color='#78e2c3' onPress={completePlaced} />
+              <Btn solid label='OK' onPress={() => setPlaced(null)} />
             </View>
           </View>
         )}
@@ -642,6 +777,12 @@ const s = StyleSheet.create({
   muted: { color: '#a7b5c8', fontSize: 15, lineHeight: 22 },
   small: { color: '#95a5bc', fontSize: 13 },
   notice: { color: '#7e8ca1', fontSize: 12, textAlign: 'center', marginTop: 20 },
+  statRow: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 10 },
+  stat: { width: '31.5%', backgroundColor: '#172133', borderRadius: 14, paddingVertical: 14, paddingHorizontal: 8, alignItems: 'center' },
+  statValue: { color: '#78e2c3', fontSize: 28, fontWeight: '800' },
+  statLabel: { color: '#a7b5c8', fontSize: 11, marginTop: 4, textAlign: 'center' },
+  barTrack: { height: 10, borderRadius: 5, backgroundColor: '#2a3a52', marginTop: 4, overflow: 'hidden' },
+  barNum: { color: '#a7b5c8', fontSize: 10, marginBottom: 2 },
   capture: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingTop: 8, paddingBottom: 4, backgroundColor: '#0c1220' },
   nav: { flexDirection: 'row', padding: 10, backgroundColor: '#111a2b' },
   navItem: { flex: 1, paddingVertical: 18, borderRadius: 14 },
