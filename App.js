@@ -1,10 +1,10 @@
 import 'react-native-url-polyfill/auto';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { SafeAreaView, View, Text, TextInput, Pressable, ScrollView, StyleSheet, StatusBar, ActivityIndicator, KeyboardAvoidingView, Platform, Linking, Modal, Animated, PanResponder, AppState, Vibration, useWindowDimensions } from 'react-native';
+import { SafeAreaView, View, Text, TextInput, Pressable, ScrollView, StyleSheet, StatusBar, ActivityIndicator, KeyboardAvoidingView, Platform, Linking, Modal, Animated, PanResponder, AppState, Vibration, Share, useWindowDimensions } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient } from '@supabase/supabase-js';
 
-const VERSION = 'v0.0.9';
+const VERSION = 'v0.0.10';
 const KEY_STORE = 'life_in_order_gemini_key';
 const SUPABASE_URL = 'https://xysxvehorhzhcdvpwfhq.supabase.co';
 const supabase = createClient(
@@ -67,6 +67,10 @@ const DURS = [15, 30, 45, 60, 90, 120, 180, 240];
 const BUB = 56;
 const SNAP = 80;
 
+function Input(props) {
+  return <TextInput keyboardAppearance='dark' {...props} />;
+}
+
 function Btn({ label, onPress, color, solid, disabled }) {
   const c = color || '#78e2c3';
   return (
@@ -117,6 +121,7 @@ export default function App() {
   const [routines, setRoutines] = useState([]);
   const [corrections, setCorrections] = useState([]);
   const [feedToken, setFeedToken] = useState(null);
+  const [siriToken, setSiriToken] = useState(null);
   const [err, setErr] = useState('');
   const [text, setText] = useState('');
   const [area, setArea] = useState('Personal');
@@ -156,6 +161,7 @@ export default function App() {
   const [keyDraft, setKeyDraft] = useState('');
 
   const pos = useRef(new Animated.ValueXY({ x: 0, y: 0 })).current;
+  const barTop = useRef(pos.y.interpolate({ inputRange: [0, 3000], outputRange: [-72, 2928] })).current;
   const posRef = useRef({ x: 0, y: 0 });
   const homeRef = useRef({ x: 0, y: 0 });
   const dimsRef = useRef({ width: winW, height: winH });
@@ -277,8 +283,9 @@ export default function App() {
     const r = await supabase.from('life_routines').select('*, life_routine_steps(*)').order('created_at');
     const c = await supabase.from('life_corrections').select('*').order('created_at', { ascending: false }).limit(30);
     const f = await supabase.from('life_feed_tokens').select('token').maybeSingle();
+    const sr = await supabase.from('life_siri_tokens').select('token').maybeSingle();
     const ev = await supabase.from('life_events').select('*').order('event_date');
-    const bad = t.error || n.error || r.error || c.error || f.error || ev.error;
+    const bad = t.error || n.error || r.error || c.error || f.error || sr.error || ev.error;
     if (bad) setErr(bad.message);
     else {
       setTasks(t.data);
@@ -286,6 +293,7 @@ export default function App() {
       setCorrections(c.data);
       setEvents(ev.data);
       setFeedToken(f.data ? f.data.token : null);
+      setSiriToken(sr.data ? sr.data.token : null);
       setRoutines(
         r.data.map(x => ({
           ...x,
@@ -298,6 +306,13 @@ export default function App() {
 
   useEffect(() => {
     if (session) load();
+  }, [session, load]);
+
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', st => {
+      if (st === 'active' && session) load();
+    });
+    return () => sub.remove();
   }, [session, load]);
 
   const run = async p => {
@@ -485,6 +500,17 @@ export default function App() {
     setFeedToken(null);
     await createFeed();
   };
+  const createSiri = async () => {
+    const r = await supabase.from('life_siri_tokens').insert({}).select('token').single();
+    if (r.error) return setErr(r.error.message);
+    setSiriToken(r.data.token);
+  };
+  const resetSiri = async () => {
+    const d = await supabase.from('life_siri_tokens').delete().not('token', 'is', null);
+    if (d.error) return setErr(d.error.message);
+    setSiriToken(null);
+    await createSiri();
+  };
 
   const addRoutine = () => {
     const v = rText.trim();
@@ -633,8 +659,8 @@ export default function App() {
           </View>
           <View style={s.inner}>
             <View style={s.card}>
-              <TextInput style={s.input} placeholder='Email' placeholderTextColor='#8693a8' autoCapitalize='none' keyboardType='email-address' value={email} onChangeText={setEmail} />
-              <TextInput style={s.input} placeholder='Password' placeholderTextColor='#8693a8' secureTextEntry autoCapitalize='none' value={password} onChangeText={setPassword} />
+              <Input style={s.input} placeholder='Email' placeholderTextColor='#8693a8' autoCapitalize='none' keyboardType='email-address' value={email} onChangeText={setEmail} />
+              <Input style={s.input} placeholder='Password' placeholderTextColor='#8693a8' secureTextEntry autoCapitalize='none' value={password} onChangeText={setPassword} />
               <View style={s.row}>
                 <Btn solid label='Sign in' onPress={signIn} />
                 <Btn label='Create account' onPress={signUp} />
@@ -655,6 +681,7 @@ export default function App() {
   const showCapture = tab === 'Matrix';
   const otherArea = a => (a === 'Work' ? 'Personal' : 'Work');
   const feedUrl = feedToken ? SUPABASE_URL + '/functions/v1/calendar-feed?t=' + feedToken : '';
+  const siriUrl = SUPABASE_URL + '/functions/v1/siri-capture';
   const nextHour = () => clamp(new Date().getHours() + 1, 6, 22);
 
   const openTaskTime = t => {
@@ -726,7 +753,7 @@ export default function App() {
       <View style={s.editor}>
         <Text style={s.small}>{(te.kind === 'event' ? (te.isNew ? 'New appointment' : 'Edit appointment') : 'Set time') + ' - ' + niceDate(te.date)}</Text>
         {te.kind === 'event' && (
-          <TextInput style={[s.input, { marginTop: 8 }]} placeholder='Appointment (for example, Dentist)' placeholderTextColor='#8693a8' value={te.title} onChangeText={v => upd({ title: v })} />
+          <Input style={[s.input, { marginTop: 8 }]} placeholder='Appointment (for example, Dentist)' placeholderTextColor='#8693a8' value={te.title} onChangeText={v => upd({ title: v })} />
         )}
         {te.kind === 'event' && (
           <View style={s.row}>
@@ -851,7 +878,7 @@ export default function App() {
         {openL.length === 0 && <Text style={[s.muted, { marginTop: 12 }]}>{doneL.length > 0 ? 'All done here.' : 'Nothing here yet.'}</Text>}
         {openL.map(t => taskCard(t, true))}
         <View style={s.card}>
-          <TextInput style={s.input} placeholder={'Add to ' + quad.action} placeholderTextColor='#8693a8' value={text} onChangeText={setText} onSubmitEditing={() => add(quad.id)} />
+          <Input style={s.input} placeholder={'Add to ' + quad.action} placeholderTextColor='#8693a8' value={text} onChangeText={setText} onSubmitEditing={() => add(quad.id)} />
           <View style={s.row}>
             {['Personal', 'Work'].map(a => (
               <Btn key={a} label={a} color='#b8c5d8' solid={area === a} onPress={() => setArea(a)} />
@@ -991,7 +1018,7 @@ export default function App() {
         )}
 
         <View style={s.card}>
-          <TextInput style={s.input} placeholder={'Add a task for ' + niceDate(calSel) + ' (AI sorts it)'} placeholderTextColor='#8693a8' value={calText} onChangeText={setCalText} onSubmitEditing={submitCalendarAdd} returnKeyType='done' editable={!capBusy} />
+          <Input style={s.input} placeholder={'Add a task for ' + niceDate(calSel) + ' (AI sorts it)'} placeholderTextColor='#8693a8' value={calText} onChangeText={setCalText} onSubmitEditing={submitCalendarAdd} returnKeyType='done' editable={!capBusy} />
           {capBusy ? <ActivityIndicator color='#78e2c3' /> : <Btn solid label='Add task to this day' onPress={submitCalendarAdd} />}
         </View>
 
@@ -1114,7 +1141,7 @@ export default function App() {
         <Text style={s.cardTitle}>Ask the assistant</Text>
         {!!aiErr && <Text style={[s.small, { color: '#ff9797', marginBottom: 8 }]}>{aiErr}</Text>}
         {aiBusy && <ActivityIndicator color='#78e2c3' style={{ marginBottom: 8 }} />}
-        <TextInput style={[s.input, { minHeight: 100 }]} multiline placeholder='A brain dump to sort, a routine goal, or notes about your day...' placeholderTextColor='#8693a8' value={aiText} onChangeText={setAiText} />
+        <Input style={[s.input, { minHeight: 100 }]} multiline placeholder='A brain dump to sort, a routine goal, or notes about your day...' placeholderTextColor='#8693a8' value={aiText} onChangeText={setAiText} />
         <View style={s.row}>
           <Btn solid disabled={aiBusy || !aiText.trim()} label='Sort it' onPress={() => askAI('sort')} />
           <Btn disabled={aiBusy || openCount === 0} label='Review my matrix' color='#b8c5d8' onPress={() => askAI('review')} />
@@ -1179,7 +1206,7 @@ export default function App() {
         <Text style={s.cardTitle}>Your own Gemini key</Text>
         <Text style={s.small}>{geminiKey ? 'A personal key is saved on this phone and used for your AI requests.' : 'Optional for the owner. Required for everyone else. Get a free key at aistudio.google.com/apikey. It stays on this phone and is never saved on the server.'}</Text>
         {!geminiKey && (
-          <TextInput style={[s.input, { marginTop: 10 }]} placeholder='Paste your Gemini API key' placeholderTextColor='#8693a8' autoCapitalize='none' autoCorrect={false} secureTextEntry value={keyDraft} onChangeText={setKeyDraft} />
+          <Input style={[s.input, { marginTop: 10 }]} placeholder='Paste your Gemini API key' placeholderTextColor='#8693a8' autoCapitalize='none' autoCorrect={false} secureTextEntry value={keyDraft} onChangeText={setKeyDraft} />
         )}
         <View style={s.row}>
           {!geminiKey && <Btn solid disabled={!keyDraft.trim()} label='Save key' onPress={saveKey} />}
@@ -1198,9 +1225,48 @@ export default function App() {
           <Btn key={k.id} label={k.label} color='#b8c5d8' solid={fbKind === k.id} onPress={() => setFbKind(k.id)} />
         ))}
       </View>
-      <TextInput style={[s.input, { minHeight: 120, marginTop: 8 }]} multiline placeholder='What would make this better, or what went wrong?' placeholderTextColor='#8693a8' value={fbText} onChangeText={setFbText} />
+      <Input style={[s.input, { minHeight: 120, marginTop: 8 }]} multiline placeholder='What would make this better, or what went wrong?' placeholderTextColor='#8693a8' value={fbText} onChangeText={setFbText} />
       {!!fbMsg && <Text style={[s.small, { marginBottom: 8, color: fbMsg.indexOf('Thanks') === 0 ? '#78e2c3' : '#ff9797' }]}>{fbMsg}</Text>}
       {fbBusy ? <ActivityIndicator color='#78e2c3' /> : <Btn solid disabled={!fbText.trim()} label='Send' onPress={sendFeedback} />}
+    </View>
+  );
+
+  const renderSiri = () => (
+    <View>
+      <Text style={s.cardTitle}>Siri and Shortcuts</Text>
+      <Text style={s.muted}>Say "Hey Siri, Add to Life In Order", then speak. The AI files it as a task in your matrix, or as an appointment on your calendar if it has a clock time. You set this up once in the Shortcuts app.</Text>
+
+      {!siriToken && (
+        <View style={s.row}>
+          <Btn solid label='Create my Siri key' onPress={createSiri} />
+        </View>
+      )}
+
+      {!!siriToken && (
+        <View style={s.card}>
+          <Text style={s.small}>Web address (for the Shortcut)</Text>
+          <Text selectable style={[s.small, { color: '#78e2c3', marginTop: 4, marginBottom: 8 }]}>{siriUrl}</Text>
+          <Text style={s.small}>Your Siri key</Text>
+          <Text selectable style={[s.small, { color: '#ffd180', marginTop: 4 }]}>{siriToken}</Text>
+          <View style={s.row}>
+            <Btn label='Copy address' color='#78e2c3' onPress={() => Share.share({ message: siriUrl })} />
+            <Btn label='Copy key' color='#ffd180' onPress={() => Share.share({ message: siriToken })} />
+            <Btn label='Open Shortcuts' color='#7ab8ff' onPress={() => Linking.openURL('shortcuts://')} />
+            <Btn label='Reset key' color='#ff6b6b' onPress={resetSiri} />
+          </View>
+          <Text style={[s.small, { marginTop: 6, color: '#ffd180' }]}>The key can only add items. It cannot read, edit or delete anything. Keep it private, and reset it if it leaks.</Text>
+        </View>
+      )}
+
+      <View style={s.card}>
+        <Text style={s.cardTitle}>Set it up (about 3 minutes)</Text>
+        <Text style={s.body}>1. Open Shortcuts, tap +, and name the shortcut Add to Life In Order. That name is what you say to Siri.</Text>
+        <Text style={[s.body, { marginTop: 8 }]}>2. Add the action Dictate Text.</Text>
+        <Text style={[s.body, { marginTop: 8 }]}>3. Add Get Contents of URL. Paste the web address above. Tap Show More, set Method to POST, add the header x-siri-token with your key as the value, set Request Body to JSON, and add a Text field named text whose value is the Dictated Text variable.</Text>
+        <Text style={[s.body, { marginTop: 8 }]}>4. Add Get Dictionary Value, set to get the value for message from Contents of URL.</Text>
+        <Text style={[s.body, { marginTop: 8 }]}>5. Add Speak Text (or Show Result) with that value so Siri tells you what it added.</Text>
+        <Text style={[s.small, { marginTop: 10 }]}>Tip: you can also put this shortcut on your Action Button or Lock Screen. Items added by Siri show up here the next time you open the app. Times are read in Central time unless you add a Date field to the JSON. If you use someone else's account, also add the header x-gemini-key with that account's own Gemini key.</Text>
+      </View>
     </View>
   );
 
@@ -1244,7 +1310,7 @@ export default function App() {
                       </Pressable>
                     </View>
                   ))}
-                  <TextInput style={[s.input, { marginTop: 10 }]} placeholder='Add a step' placeholderTextColor='#8693a8' value={drafts[r.id] || ''} onChangeText={v => setDrafts(c => ({ ...c, [r.id]: v }))} onSubmitEditing={() => addStep(r)} />
+                  <Input style={[s.input, { marginTop: 10 }]} placeholder='Add a step' placeholderTextColor='#8693a8' value={drafts[r.id] || ''} onChangeText={v => setDrafts(c => ({ ...c, [r.id]: v }))} onSubmitEditing={() => addStep(r)} />
                   <View style={s.row}>
                     <Btn label='Add step' onPress={() => addStep(r)} />
                     <Btn label='Reset' color='#b8c5d8' onPress={() => resetRoutine(r)} />
@@ -1253,7 +1319,7 @@ export default function App() {
                 </View>
               ))}
               <View style={s.card}>
-                <TextInput style={s.input} placeholder='Name a new routine' placeholderTextColor='#8693a8' value={rText} onChangeText={setRText} onSubmitEditing={addRoutine} />
+                <Input style={s.input} placeholder='Name a new routine' placeholderTextColor='#8693a8' value={rText} onChangeText={setRText} onSubmitEditing={addRoutine} />
                 <Btn solid label='Create routine' onPress={addRoutine} />
               </View>
             </View>
@@ -1300,7 +1366,7 @@ export default function App() {
 
         {showCapture && (
           <View style={s.capture}>
-            <TextInput style={[s.input, { flex: 1, marginBottom: 0, marginRight: 8 }]} placeholder={capBusy ? 'Sorting...' : 'Quick capture (AI sorts it)'} placeholderTextColor='#8693a8' value={nText} onChangeText={setNText} onSubmitEditing={submitCapture} returnKeyType='done' editable={!capBusy} />
+            <Input style={[s.input, { flex: 1, marginBottom: 0, marginRight: 8 }]} placeholder={capBusy ? 'Sorting...' : 'Quick capture (AI sorts it)'} placeholderTextColor='#8693a8' value={nText} onChangeText={setNText} onSubmitEditing={submitCapture} returnKeyType='done' editable={!capBusy} />
             {capBusy ? <ActivityIndicator color='#78e2c3' /> : <Btn solid label='Capture' onPress={submitCapture} />}
           </View>
         )}
@@ -1315,11 +1381,11 @@ export default function App() {
       </KeyboardAvoidingView>
 
       {barOpen && (
-        <View style={s.bubbleBar}>
-          <Btn solid label='Ask AI' onPress={() => openSheet('ai')} />
-          <Btn label='Feedback' color='#ffd180' onPress={() => openSheet('feedback')} />
+        <Animated.View style={[s.bubbleBar, { top: barTop }]}>
           <Btn label='Close' color='#b8c5d8' onPress={() => setBarOpen(false)} />
-        </View>
+          <Btn label='Feedback' color='#ffd180' onPress={() => openSheet('feedback')} />
+          <Btn solid label='Ask AI' onPress={() => openSheet('ai')} />
+        </Animated.View>
       )}
 
       <Animated.View {...pan.panHandlers} style={[s.bubble, { transform: pos.getTranslateTransform() }]}>
@@ -1331,17 +1397,20 @@ export default function App() {
           <KeyboardAvoidingView style={{ flex: 1, justifyContent: 'flex-end' }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
             <View style={s.sheet}>
               <ScrollView style={{ flexShrink: 1 }} contentContainerStyle={{ padding: 16 }} keyboardShouldPersistTaps='handled'>
-                {sheet === 'ai' ? renderAI() : renderFeedback()}
+                {sheet === 'ai' ? renderAI() : sheet === 'siri' ? renderSiri() : renderFeedback()}
               </ScrollView>
               <View style={s.sheetSwitch}>
                 <Pressable onPress={() => setSheet('ai')} style={[s.switchBtn, sheet === 'ai' && s.navActive]}>
-                  <Text style={[s.navText, { fontSize: 15 }, sheet === 'ai' && { color: '#78e2c3' }]}>Ask AI</Text>
+                  <Text style={[s.navText, sheet === 'ai' && { color: '#78e2c3' }]}>Ask AI</Text>
                 </Pressable>
                 <Pressable onPress={() => setSheet('feedback')} style={[s.switchBtn, sheet === 'feedback' && s.navActive]}>
-                  <Text style={[s.navText, { fontSize: 15 }, sheet === 'feedback' && { color: '#78e2c3' }]}>Feedback</Text>
+                  <Text style={[s.navText, sheet === 'feedback' && { color: '#78e2c3' }]}>Feedback</Text>
+                </Pressable>
+                <Pressable onPress={() => setSheet('siri')} style={[s.switchBtn, sheet === 'siri' && s.navActive]}>
+                  <Text style={[s.navText, sheet === 'siri' && { color: '#78e2c3' }]}>Siri</Text>
                 </Pressable>
                 <Pressable onPress={() => setSheet(null)} style={s.switchBtn}>
-                  <Text style={[s.navText, { fontSize: 15 }]}>Close</Text>
+                  <Text style={s.navText}>Close</Text>
                 </Pressable>
               </View>
             </View>
@@ -1405,7 +1474,7 @@ const s = StyleSheet.create({
   navText: { color: '#92a2b9', textAlign: 'center', fontSize: 14, fontWeight: '600' },
   bubble: { position: 'absolute', left: 0, top: 0, width: BUB, height: BUB, borderRadius: BUB / 2, backgroundColor: '#78e2c3', alignItems: 'center', justifyContent: 'center', zIndex: 50, elevation: 8, shadowColor: '#000', shadowOpacity: 0.35, shadowRadius: 8, shadowOffset: { width: 0, height: 4 } },
   bubbleText: { color: '#10241f', fontSize: 17, fontWeight: '900' },
-  bubbleBar: { position: 'absolute', left: 12, right: 12, bottom: 100, backgroundColor: '#172133', borderRadius: 24, padding: 12, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', zIndex: 40, elevation: 6 },
+  bubbleBar: { position: 'absolute', right: 12, backgroundColor: '#172133', borderRadius: 24, paddingTop: 12, paddingLeft: 12, paddingRight: 4, paddingBottom: 4, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', zIndex: 40, elevation: 6 },
   backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)' },
   sheet: { backgroundColor: '#0f1828', borderTopLeftRadius: 24, borderTopRightRadius: 24, maxHeight: '88%' },
   sheetSwitch: { flexDirection: 'row', padding: 8, paddingBottom: 24, backgroundColor: '#111a2b' },
