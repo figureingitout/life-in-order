@@ -4,7 +4,7 @@ import { SafeAreaView, View, Text, TextInput, Pressable, ScrollView, StyleSheet,
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient } from '@supabase/supabase-js';
 
-const VERSION = 'v0.0.8';
+const VERSION = 'v0.0.9';
 const KEY_STORE = 'life_in_order_gemini_key';
 const SUPABASE_URL = 'https://xysxvehorhzhcdvpwfhq.supabase.co';
 const supabase = createClient(
@@ -46,6 +46,24 @@ const niceDate = s => {
 const dayKey = d => d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate();
 const shortDate = d => (d.getMonth() + 1) + '/' + d.getDate();
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const hhmm = (h, m) => pad(h) + ':' + pad(m);
+const fmtTime = t => {
+  const h = Number(t.slice(0, 2));
+  const m = t.slice(3, 5);
+  const ap = h >= 12 ? 'PM' : 'AM';
+  const h12 = h % 12 === 0 ? 12 : h % 12;
+  return h12 + (m === '00' ? '' : ':' + m) + ' ' + ap;
+};
+const fmtHour = h => fmtTime(hhmm(h, 0));
+const endOf = (t, dur) => {
+  const tot = Math.min(Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5)) + dur, 1439);
+  return hhmm(Math.floor(tot / 60), tot % 60);
+};
+const rangeStr = (t, dur) => fmtTime(t) + ' - ' + fmtTime(endOf(t, dur || 60));
+const durLabel = d => (d % 60 === 0 ? d / 60 + 'h' : d < 60 ? d + 'm' : (d / 60).toFixed(1) + 'h');
+const HOURS = [6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22];
+const HOURS_ALL = [5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23];
+const DURS = [15, 30, 45, 60, 90, 120, 180, 240];
 const BUB = 56;
 const SNAP = 80;
 
@@ -94,6 +112,7 @@ export default function App() {
   const [tab, setTab] = useState('Matrix');
   const [sel, setSel] = useState(null);
   const [tasks, setTasks] = useState([]);
+  const [events, setEvents] = useState([]);
   const [notes, setNotes] = useState([]);
   const [routines, setRoutines] = useState([]);
   const [corrections, setCorrections] = useState([]);
@@ -105,6 +124,7 @@ export default function App() {
   const [rText, setRText] = useState('');
   const [drafts, setDrafts] = useState({});
   const [dateFor, setDateFor] = useState(null);
+  const [timeEdit, setTimeEdit] = useState(null);
   const [calText, setCalText] = useState('');
   const [calM, setCalM] = useState(() => {
     const n = new Date();
@@ -243,7 +263,11 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    const t = setTimeout(() => scrollRef.current && scrollRef.current.scrollToEnd({ animated: false }), 80);
+    const t = setTimeout(() => {
+      if (!scrollRef.current) return;
+      if (tab === 'Calendar') scrollRef.current.scrollTo({ y: 0, animated: false });
+      else scrollRef.current.scrollToEnd({ animated: false });
+    }, 80);
     return () => clearTimeout(t);
   }, [tab, sel]);
 
@@ -253,12 +277,14 @@ export default function App() {
     const r = await supabase.from('life_routines').select('*, life_routine_steps(*)').order('created_at');
     const c = await supabase.from('life_corrections').select('*').order('created_at', { ascending: false }).limit(30);
     const f = await supabase.from('life_feed_tokens').select('token').maybeSingle();
-    const bad = t.error || n.error || r.error || c.error || f.error;
+    const ev = await supabase.from('life_events').select('*').order('event_date');
+    const bad = t.error || n.error || r.error || c.error || f.error || ev.error;
     if (bad) setErr(bad.message);
     else {
       setTasks(t.data);
       setNotes(n.data);
       setCorrections(c.data);
+      setEvents(ev.data);
       setFeedToken(f.data ? f.data.token : null);
       setRoutines(
         r.data.map(x => ({
@@ -303,7 +329,7 @@ export default function App() {
   const remove = id => run(supabase.from('life_tasks').delete().eq('id', id));
   const setDue = (id, str) => {
     setDateFor(null);
-    return run(supabase.from('life_tasks').update({ due_date: str }).eq('id', id));
+    return run(supabase.from('life_tasks').update({ due_date: str, ...(str ? {} : { start_time: null, duration_min: null }) }).eq('id', id));
   };
 
   const logCorrection = async (t, q, a) => {
@@ -498,13 +524,15 @@ export default function App() {
     setAiRoutines([]);
     setAiSummary('');
     const now = new Date();
-    const open = tasks.filter(t => !t.done).map(t => ({ task_id: t.id, title: t.title, quadrant: t.quadrant, area: t.area, due_date: t.due_date || null }));
+    const todayS = toStr(now);
+    const open = tasks.filter(t => !t.done).map(t => ({ task_id: t.id, title: t.title, quadrant: t.quadrant, area: t.area, due_date: t.due_date || null, start_time: t.start_time || null, duration_min: t.duration_min || null }));
+    const todayEvents = events.filter(e => e.event_date === todayS).map(e => ({ title: e.title, start_time: e.start_time || null, duration_min: e.duration_min }));
     let body;
     if (mode === 'sort') body = { mode, text: aiText };
     else if (mode === 'review') body = { mode, tasks: open };
-    else if (mode === 'plan') body = { mode, text: aiText, tasks: open };
+    else if (mode === 'plan') body = { mode, text: aiText, tasks: open, events: todayEvents };
     else body = { mode, text: aiText, routines: routines.map(r => ({ title: r.title, steps: r.steps.map(x => x.title) })) };
-    body.today = toStr(now);
+    body.today = todayS;
     body.weekday = WEEKDAYS[now.getDay()];
     const opts = { body };
     if (geminiKey) opts.headers = { 'x-gemini-key': geminiKey };
@@ -530,6 +558,24 @@ export default function App() {
     setAiOut(c => c.filter(x => x.key !== sg.key));
   };
   const reject = sg => setAiOut(c => c.filter(x => x.key !== sg.key));
+  const approvePlan = async p => {
+    const r = await supabase.from('life_tasks').update({ start_time: p.start_time, duration_min: p.duration_min, due_date: toStr(new Date()) }).eq('id', p.task_id);
+    if (r.error) return setErr(r.error.message);
+    setAiPlan(c => c.filter(x => x.key !== p.key));
+    await load();
+  };
+  const approveAllPlan = async () => {
+    const day = toStr(new Date());
+    for (const p of aiPlan) {
+      const r = await supabase.from('life_tasks').update({ start_time: p.start_time, duration_min: p.duration_min, due_date: day }).eq('id', p.task_id);
+      if (r.error) {
+        setErr(r.error.message);
+        break;
+      }
+    }
+    setAiPlan([]);
+    await load();
+  };
   const approveRoutine = async rt => {
     const r = await supabase.from('life_routines').insert({ title: rt.title }).select().single();
     if (r.error) return setErr(r.error.message);
@@ -606,10 +652,120 @@ export default function App() {
   const quad = sel ? qOf(sel) : null;
   const inQuad = qid => tasks.filter(t => t.quadrant === qid);
   const openCount = tasks.filter(t => !t.done).length;
-  const SLOT = { morning: 'Morning', afternoon: 'Afternoon', evening: 'Evening' };
   const showCapture = tab === 'Matrix';
   const otherArea = a => (a === 'Work' ? 'Personal' : 'Work');
   const feedUrl = feedToken ? SUPABASE_URL + '/functions/v1/calendar-feed?t=' + feedToken : '';
+  const nextHour = () => clamp(new Date().getHours() + 1, 6, 22);
+
+  const openTaskTime = t => {
+    setTimeEdit({
+      key: 't' + t.id,
+      kind: 'task',
+      id: t.id,
+      date: t.due_date || (tab === 'Calendar' ? calSel : today),
+      title: t.title,
+      h: t.start_time ? Number(t.start_time.slice(0, 2)) : nextHour(),
+      m: t.start_time ? Number(t.start_time.slice(3, 5)) : 0,
+      dur: t.duration_min || 60,
+      allDay: false,
+      hadTime: !!t.start_time,
+      isNew: false,
+    });
+  };
+  const openNewEvent = h => {
+    setTimeEdit({ key: 'new', kind: 'event', id: null, date: calSel, title: '', h: h == null ? nextHour() : h, m: 0, dur: 60, allDay: false, hadTime: false, isNew: true });
+  };
+  const openEditEvent = e => {
+    setTimeEdit({
+      key: 'e' + e.id,
+      kind: 'event',
+      id: e.id,
+      date: e.event_date,
+      title: e.title,
+      h: e.start_time ? Number(e.start_time.slice(0, 2)) : nextHour(),
+      m: e.start_time ? Number(e.start_time.slice(3, 5)) : 0,
+      dur: e.duration_min || 60,
+      allDay: !e.start_time,
+      hadTime: !!e.start_time,
+      isNew: false,
+    });
+  };
+  const saveTimeEdit = async () => {
+    const te = timeEdit;
+    if (!te) return;
+    const start = te.allDay ? null : hhmm(te.h, te.m);
+    let r;
+    if (te.kind === 'task') {
+      r = await supabase.from('life_tasks').update({ start_time: start, duration_min: start ? te.dur : null, due_date: te.date }).eq('id', te.id);
+    } else {
+      if (!te.title.trim()) return setErr('Give the appointment a title.');
+      const row = { title: te.title.trim(), event_date: te.date, start_time: start, duration_min: te.dur };
+      r = te.isNew ? await supabase.from('life_events').insert(row) : await supabase.from('life_events').update(row).eq('id', te.id);
+    }
+    if (r.error) return setErr(r.error.message);
+    setTimeEdit(null);
+    await load();
+  };
+  const clearTaskTime = async () => {
+    const te = timeEdit;
+    if (!te) return;
+    setTimeEdit(null);
+    await run(supabase.from('life_tasks').update({ start_time: null, duration_min: null }).eq('id', te.id));
+  };
+  const deleteEvent = async () => {
+    const te = timeEdit;
+    if (!te || !te.id) return;
+    setTimeEdit(null);
+    await run(supabase.from('life_events').delete().eq('id', te.id));
+  };
+
+  const renderTimeEditor = () => {
+    const te = timeEdit;
+    const upd = p => setTimeEdit(c => ({ ...c, ...p }));
+    return (
+      <View style={s.editor}>
+        <Text style={s.small}>{(te.kind === 'event' ? (te.isNew ? 'New appointment' : 'Edit appointment') : 'Set time') + ' - ' + niceDate(te.date)}</Text>
+        {te.kind === 'event' && (
+          <TextInput style={[s.input, { marginTop: 8 }]} placeholder='Appointment (for example, Dentist)' placeholderTextColor='#8693a8' value={te.title} onChangeText={v => upd({ title: v })} />
+        )}
+        {te.kind === 'event' && (
+          <View style={s.row}>
+            <Btn label='Specific time' color='#b8c5d8' solid={!te.allDay} onPress={() => upd({ allDay: false })} />
+            <Btn label='All day' color='#b8c5d8' solid={te.allDay} onPress={() => upd({ allDay: true })} />
+          </View>
+        )}
+        {!te.allDay && (
+          <View>
+            <Text style={[s.small, { marginTop: 6, marginBottom: 6 }]}>Hour</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+              {HOURS_ALL.map(h => (
+                <Btn key={h} label={fmtHour(h)} color='#ffd180' solid={te.h === h} onPress={() => upd({ h })} />
+              ))}
+            </ScrollView>
+            <Text style={[s.small, { marginBottom: 6 }]}>Minute</Text>
+            <View style={s.row}>
+              {[0, 15, 30, 45].map(m => (
+                <Btn key={m} label={':' + pad(m)} color='#ffd180' solid={te.m === m} onPress={() => upd({ m })} />
+              ))}
+            </View>
+            <Text style={[s.small, { marginBottom: 6 }]}>Length</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+              {DURS.map(d => (
+                <Btn key={d} label={durLabel(d)} color='#7ab8ff' solid={te.dur === d} onPress={() => upd({ dur: d })} />
+              ))}
+            </ScrollView>
+            <Text style={[s.body, { marginTop: 4 }]}>{rangeStr(hhmm(te.h, te.m), te.dur)}</Text>
+          </View>
+        )}
+        <View style={s.row}>
+          <Btn solid label='Save' onPress={saveTimeEdit} />
+          <Btn label='Cancel' color='#b8c5d8' onPress={() => setTimeEdit(null)} />
+          {te.kind === 'task' && te.hadTime && <Btn label='Clear time' color='#ff6b6b' onPress={clearTaskTime} />}
+          {te.kind === 'event' && !te.isNew && <Btn label='Delete' color='#ff6b6b' onPress={deleteEvent} />}
+        </View>
+      </View>
+    );
+  };
 
   const dateOptions = onPick => (
     <View style={s.row}>
@@ -622,12 +778,14 @@ export default function App() {
 
   const taskCard = (t, showMove) => {
     const overdue = t.due_date && t.due_date < today && !t.done;
+    const q = qOf(t.quadrant);
     return (
-      <View key={t.id} style={[s.task, { marginTop: 10 }]}>
+      <View key={t.id} style={[s.task, { marginTop: 10, borderLeftWidth: t.start_time ? 4 : 0, borderLeftColor: q.color }]}>
         <Text style={s.body}>{t.title}</Text>
-        <Text style={[s.small, overdue && { color: '#ff9797' }]}>{t.area + (t.due_date ? ' - due ' + niceDate(t.due_date) + (overdue ? ' (overdue)' : '') : '') + (t.ai_quadrant ? ' - placed by AI' : '')}</Text>
+        <Text style={[s.small, overdue && { color: '#ff9797' }]}>{t.area + (t.start_time ? ' - ' + rangeStr(t.start_time, t.duration_min) : '') + (t.due_date ? ' - due ' + niceDate(t.due_date) + (overdue ? ' (overdue)' : '') : '') + (t.ai_quadrant ? ' - placed by AI' : '')}</Text>
         <View style={s.row}>
           <Btn solid label='Done' onPress={() => toggle(t)} />
+          <Btn label='Time' color='#7ab8ff' onPress={() => openTaskTime(t)} />
           <Btn label='Date' color='#ffd180' onPress={() => setDateFor(dateFor === t.id ? null : t.id)} />
           {showMove && Q.filter(x => x.id !== t.quadrant).map(x => (
             <Btn key={x.id} label={'Move: ' + x.action} color={x.color} onPress={() => adjust(t, x.id, t.area)} />
@@ -636,9 +794,21 @@ export default function App() {
           <Btn label='Delete' color='#ff6b6b' onPress={() => remove(t.id)} />
         </View>
         {dateFor === t.id && dateOptions(str => setDue(t.id, str))}
+        {timeEdit && timeEdit.key === 't' + t.id && renderTimeEditor()}
       </View>
     );
   };
+
+  const eventCard = e => (
+    <View key={e.id} style={s.event}>
+      <Text style={s.body}>{e.title}</Text>
+      <Text style={s.small}>{'Appointment - ' + (e.start_time ? rangeStr(e.start_time, e.duration_min) : 'All day')}</Text>
+      <View style={s.row}>
+        <Btn label='Edit' color='#7ab8ff' onPress={() => openEditEvent(e)} />
+      </View>
+      {timeEdit && timeEdit.key === 'e' + e.id && renderTimeEditor()}
+    </View>
+  );
 
   const renderMatrix = () => (
     <View style={s.grid}>
@@ -705,11 +875,20 @@ export default function App() {
     for (let d = 1; d <= dim; d++) cells.push(toStr(new Date(calM.y, calM.m, d)));
     while (cells.length % 7 !== 0) cells.push(null);
     const openDue = tasks.filter(t => !t.done && t.due_date);
-    const countOn = ds => openDue.filter(t => t.due_date === ds).length;
+    const countOn = ds => openDue.filter(t => t.due_date === ds).length + events.filter(e => e.event_date === ds).length;
     const dayTasks = tasks.filter(t => t.due_date === calSel);
     const dayOpen = dayTasks.filter(t => !t.done);
     const dayDone = dayTasks.filter(t => t.done);
+    const dayEvents = events.filter(e => e.event_date === calSel);
     const overdue = openDue.filter(t => t.due_date < today);
+    const unsched = dayOpen.filter(t => !t.start_time);
+    const allDayEv = dayEvents.filter(e => !e.start_time);
+    const items = dayOpen
+      .filter(t => t.start_time)
+      .map(t => ({ kind: 'task', start: t.start_time, obj: t }))
+      .concat(dayEvents.filter(e => e.start_time).map(e => ({ kind: 'event', start: e.start_time, obj: e })))
+      .sort((a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : 0));
+    const inHour = h => items.filter(x => clamp(Number(x.start.slice(0, 2)), 6, 22) === h);
     const prev = () => setCalM(c => (c.m === 0 ? { y: c.y - 1, m: 11 } : { y: c.y, m: c.m - 1 }));
     const next = () => setCalM(c => (c.m === 11 ? { y: c.y + 1, m: 0 } : { y: c.y, m: c.m + 1 }));
     const goToday = () => {
@@ -717,36 +896,14 @@ export default function App() {
       setCalM({ y: n.getFullYear(), m: n.getMonth() });
       setCalSel(toStr(n));
     };
+    const shiftDay = n => {
+      const nd = addDays(calSel, n);
+      const d = fromStr(nd);
+      setCalSel(nd);
+      setCalM({ y: d.getFullYear(), m: d.getMonth() });
+    };
     return (
       <View>
-        <View style={s.card}>
-          <Text style={s.cardTitle}>See it in your phone calendar</Text>
-          <Text style={s.small}>Tasks with a due date show up as all-day events in the Calendar app. It is one-way: changes in Calendar do not come back here.</Text>
-          {!feedToken && (
-            <View style={s.row}>
-              <Btn solid label='Create my calendar link' onPress={createFeed} />
-            </View>
-          )}
-          {!!feedToken && (
-            <View>
-              <View style={s.row}>
-                <Btn solid label='Subscribe on this iPhone' onPress={() => Linking.openURL(feedUrl.replace('https://', 'webcal://'))} />
-                <Btn label='Reset link' color='#ff6b6b' onPress={resetFeed} />
-              </View>
-              <Text style={[s.small, { marginTop: 4 }]}>For Google Calendar, add this web address under Other calendars, From URL. Press and hold to copy.</Text>
-              <Text selectable style={[s.small, { color: '#78e2c3', marginTop: 6 }]}>{feedUrl}</Text>
-              <Text style={[s.small, { marginTop: 6, color: '#ffd180' }]}>Anyone with this link can see your dated task titles. Reset it if it leaks. Apple Calendar refreshes about hourly and Google Calendar can take many hours.</Text>
-            </View>
-          )}
-        </View>
-
-        {overdue.length > 0 && (
-          <View>
-            <Text style={[s.small, { color: '#ff9797', marginTop: 8 }]}>{'Overdue (' + overdue.length + ')'}</Text>
-            {overdue.map(t => taskCard(t, false))}
-          </View>
-        )}
-
         <View style={s.card}>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
             <Btn label='<' onPress={prev} />
@@ -779,9 +936,44 @@ export default function App() {
           </View>
         </View>
 
-        <Text style={s.cardTitle}>{(calSel === today ? 'Today, ' : '') + niceDate(calSel)}</Text>
-        {dayTasks.length === 0 && <Text style={s.muted}>Nothing due this day.</Text>}
-        {dayOpen.map(t => taskCard(t, false))}
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+          <Btn label='<' onPress={() => shiftDay(-1)} />
+          <Text style={s.cardTitle}>{(calSel === today ? 'Today, ' : WEEKDAYS[fromStr(calSel).getDay()] + ', ') + niceDate(calSel)}</Text>
+          <Btn label='>' onPress={() => shiftDay(1)} />
+        </View>
+        <View style={s.row}>
+          <Btn solid color='#7ab8ff' label='Add appointment' onPress={() => openNewEvent(null)} />
+        </View>
+        {timeEdit && timeEdit.key === 'new' && renderTimeEditor()}
+
+        {(unsched.length > 0 || allDayEv.length > 0) && (
+          <View>
+            <Text style={[s.small, { marginTop: 8 }]}>Unscheduled and all day</Text>
+            {allDayEv.map(e => eventCard(e))}
+            {unsched.map(t => taskCard(t, false))}
+          </View>
+        )}
+
+        <View style={{ marginTop: 10 }}>
+          {HOURS.map(h => {
+            const list = inHour(h);
+            return (
+              <View key={h} style={s.hourRow}>
+                <Text style={s.hourLabel}>{fmtHour(h)}</Text>
+                <View style={s.hourBody}>
+                  {list.length === 0 && (
+                    <Pressable style={s.hourEmpty} onPress={() => openNewEvent(h)}>
+                      <Text style={s.hourPlus}>+</Text>
+                    </Pressable>
+                  )}
+                  {list.map(x => (x.kind === 'task' ? taskCard(x.obj, false) : eventCard(x.obj)))}
+                </View>
+              </View>
+            );
+          })}
+        </View>
+
+        {dayDone.length > 0 && <Text style={[s.small, { marginTop: 10 }]}>{'Done (' + dayDone.length + ')'}</Text>}
         {dayDone.map(t => (
           <View key={t.id} style={[s.task, { marginTop: 8, opacity: 0.75 }]}>
             <Text style={[s.body, s.done]}>{t.title}</Text>
@@ -791,9 +983,37 @@ export default function App() {
           </View>
         ))}
 
+        {overdue.length > 0 && (
+          <View>
+            <Text style={[s.small, { color: '#ff9797', marginTop: 12 }]}>{'Overdue (' + overdue.length + ')'}</Text>
+            {overdue.map(t => taskCard(t, false))}
+          </View>
+        )}
+
         <View style={s.card}>
-          <TextInput style={s.input} placeholder={'Add for ' + niceDate(calSel) + ' (AI sorts it)'} placeholderTextColor='#8693a8' value={calText} onChangeText={setCalText} onSubmitEditing={submitCalendarAdd} returnKeyType='done' editable={!capBusy} />
-          {capBusy ? <ActivityIndicator color='#78e2c3' /> : <Btn solid label='Add to this day' onPress={submitCalendarAdd} />}
+          <TextInput style={s.input} placeholder={'Add a task for ' + niceDate(calSel) + ' (AI sorts it)'} placeholderTextColor='#8693a8' value={calText} onChangeText={setCalText} onSubmitEditing={submitCalendarAdd} returnKeyType='done' editable={!capBusy} />
+          {capBusy ? <ActivityIndicator color='#78e2c3' /> : <Btn solid label='Add task to this day' onPress={submitCalendarAdd} />}
+        </View>
+
+        <View style={s.card}>
+          <Text style={s.cardTitle}>See it in your phone calendar</Text>
+          <Text style={s.small}>Tasks with a due date and your appointments show up in the Calendar app, at their times when they have one. It is one-way: changes in Calendar do not come back here.</Text>
+          {!feedToken && (
+            <View style={s.row}>
+              <Btn solid label='Create my calendar link' onPress={createFeed} />
+            </View>
+          )}
+          {!!feedToken && (
+            <View>
+              <View style={s.row}>
+                <Btn solid label='Subscribe on this iPhone' onPress={() => Linking.openURL(feedUrl.replace('https://', 'webcal://'))} />
+                <Btn label='Reset link' color='#ff6b6b' onPress={resetFeed} />
+              </View>
+              <Text style={[s.small, { marginTop: 4 }]}>For Google Calendar, add this web address under Other calendars, From URL. Press and hold to copy.</Text>
+              <Text selectable style={[s.small, { color: '#78e2c3', marginTop: 6 }]}>{feedUrl}</Text>
+              <Text style={[s.small, { marginTop: 6, color: '#ffd180' }]}>Anyone with this link can see your dated task and appointment titles. Reset it if it leaks. Apple Calendar refreshes about hourly and Google Calendar can take many hours.</Text>
+            </View>
+          )}
         </View>
       </View>
     );
@@ -888,7 +1108,7 @@ export default function App() {
   const renderAI = () => (
     <View>
       <Text style={s.cardTitle}>Ask AI</Text>
-      <Text style={s.muted}>Quick notes from the Matrix screen are sorted by the AI automatically. Here you can sort a longer brain dump, review the matrix, plan your day, or get routine ideas. The assistant only suggests, and nothing changes until you approve it. Text you send goes to Google Gemini, so keep sensitive details out.</Text>
+      <Text style={s.muted}>Quick notes from the Matrix screen are sorted by the AI automatically. Here you can sort a longer brain dump, review the matrix, plan your day hour by hour, or get routine ideas. The assistant only suggests, and nothing changes until you approve it. Text you send goes to Google Gemini, so keep sensitive details out.</Text>
 
       <View style={s.card}>
         <Text style={s.cardTitle}>Ask the assistant</Text>
@@ -922,15 +1142,22 @@ export default function App() {
 
       {aiPlan.length > 0 && (
         <View style={s.card}>
-          <Text style={s.cardTitle}>Suggested plan for today</Text>
+          <Text style={s.cardTitle}>Suggested schedule for today</Text>
           {aiPlan.map(p => (
-            <View key={p.key} style={{ marginBottom: 10 }}>
-              <Text style={[s.small, { color: '#ffd180' }]}>{SLOT[p.slot] || p.slot}</Text>
+            <View key={p.key} style={{ marginBottom: 12 }}>
+              <Text style={[s.small, { color: '#ffd180' }]}>{rangeStr(p.start_time, p.duration_min)}</Text>
               <Text style={s.body}>{p.title}</Text>
               <Text style={s.small}>{p.reason}</Text>
+              <View style={s.row}>
+                <Btn solid label='Add to schedule' onPress={() => approvePlan(p)} />
+                <Btn label='Skip' color='#b8c5d8' onPress={() => setAiPlan(c => c.filter(x => x.key !== p.key))} />
+              </View>
             </View>
           ))}
-          <Btn label='Clear plan' color='#b8c5d8' onPress={() => setAiPlan([])} />
+          <View style={s.row}>
+            <Btn solid color='#ffd180' label='Add all' onPress={approveAllPlan} />
+            <Btn label='Clear' color='#b8c5d8' onPress={() => setAiPlan([])} />
+          </View>
         </View>
       )}
 
@@ -1148,6 +1375,13 @@ const s = StyleSheet.create({
   btn: { borderWidth: 1, borderRadius: 22, paddingHorizontal: 16, paddingVertical: 12, marginRight: 8, marginBottom: 8, minHeight: 44, justifyContent: 'center' },
   btnText: { fontSize: 14, fontWeight: '700' },
   task: { backgroundColor: '#172133', borderRadius: 14, padding: 14, marginBottom: 10 },
+  event: { backgroundColor: '#172133', borderRadius: 14, padding: 14, marginTop: 10, borderLeftWidth: 4, borderLeftColor: '#7ab8ff' },
+  editor: { backgroundColor: '#0f1828', borderRadius: 14, padding: 12, marginTop: 10 },
+  hourRow: { flexDirection: 'row', borderTopWidth: 1, borderTopColor: '#1d2a40', minHeight: 48 },
+  hourLabel: { width: 64, color: '#7e8ca1', fontSize: 12, paddingTop: 10 },
+  hourBody: { flex: 1 },
+  hourEmpty: { height: 48, justifyContent: 'center', alignItems: 'flex-end', paddingRight: 12 },
+  hourPlus: { color: '#2a3a52', fontSize: 22 },
   banner: { backgroundColor: '#172133', marginHorizontal: 12, marginTop: 6, borderRadius: 16, padding: 14 },
   body: { color: '#edf1f8', fontSize: 17, lineHeight: 24 },
   done: { textDecorationLine: 'line-through', color: '#7e8ca1' },
@@ -1174,6 +1408,6 @@ const s = StyleSheet.create({
   bubbleBar: { position: 'absolute', left: 12, right: 12, bottom: 100, backgroundColor: '#172133', borderRadius: 24, padding: 12, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', zIndex: 40, elevation: 6 },
   backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)' },
   sheet: { backgroundColor: '#0f1828', borderTopLeftRadius: 24, borderTopRightRadius: 24, maxHeight: '88%' },
-  sheetSwitch: { flexDirection: 'row', padding: 8, paddingBottom: 24, backgroundColor: '#111a2b', borderBottomLeftRadius: 0 },
+  sheetSwitch: { flexDirection: 'row', padding: 8, paddingBottom: 24, backgroundColor: '#111a2b' },
   switchBtn: { flex: 1, paddingVertical: 18, borderRadius: 14 },
 });
