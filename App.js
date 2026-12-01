@@ -1,18 +1,19 @@
 import 'react-native-url-polyfill/auto';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { SafeAreaView, View, Text, TextInput, Pressable, ScrollView, StyleSheet, StatusBar, ActivityIndicator, KeyboardAvoidingView, Platform } from 'react-native';
+import { SafeAreaView, View, Text, TextInput, Pressable, ScrollView, StyleSheet, StatusBar, ActivityIndicator, KeyboardAvoidingView, Platform, Linking } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient } from '@supabase/supabase-js';
 
-const VERSION = 'v0.0.6';
+const VERSION = 'v0.0.7';
 const KEY_STORE = 'life_in_order_gemini_key';
+const SUPABASE_URL = 'https://xysxvehorhzhcdvpwfhq.supabase.co';
 const supabase = createClient(
-  'https://xysxvehorhzhcdvpwfhq.supabase.co',
+  SUPABASE_URL,
   'sb_publishable_JJzQJmTJjSoTWl4y209OWg_uwmXjYOl',
   { auth: { storage: AsyncStorage, autoRefreshToken: true, persistSession: true, detectSessionInUrl: false } }
 );
 
-const TABS = ['Matrix', 'Routines', 'Report', 'AI'];
+const TABS = ['Matrix', 'Calendar', 'Routines', 'Report', 'AI'];
 const Q = [
   { id: 'do', label: 'Urgent + Important', action: 'Do now', color: '#ff9797' },
   { id: 'schedule', label: 'Not urgent + Important', action: 'Schedule', color: '#78e2c3' },
@@ -20,6 +21,23 @@ const Q = [
   { id: 'drop', label: 'Not urgent + Not important', action: 'Reconsider', color: '#b6afff' },
 ];
 const qOf = id => Q.find(q => q.id === id) || Q[1];
+const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const pad = n => String(n).padStart(2, '0');
+const toStr = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+const fromStr = s => {
+  const p = s.split('-').map(Number);
+  return new Date(p[0], p[1] - 1, p[2]);
+};
+const addDays = (s, n) => {
+  const d = fromStr(s);
+  d.setDate(d.getDate() + n);
+  return toStr(d);
+};
+const niceDate = s => {
+  const d = fromStr(s);
+  return MONTHS[d.getMonth()].slice(0, 3) + ' ' + d.getDate();
+};
 const dayKey = d => d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate();
 const shortDate = d => (d.getMonth() + 1) + '/' + d.getDate();
 
@@ -70,15 +88,24 @@ export default function App() {
   const [notes, setNotes] = useState([]);
   const [routines, setRoutines] = useState([]);
   const [corrections, setCorrections] = useState([]);
+  const [feedToken, setFeedToken] = useState(null);
   const [err, setErr] = useState('');
   const [text, setText] = useState('');
   const [area, setArea] = useState('Personal');
   const [nText, setNText] = useState('');
   const [rText, setRText] = useState('');
   const [drafts, setDrafts] = useState({});
+  const [dateFor, setDateFor] = useState(null);
+  const [calText, setCalText] = useState('');
+  const [calM, setCalM] = useState(() => {
+    const n = new Date();
+    return { y: n.getFullYear(), m: n.getMonth() };
+  });
+  const [calSel, setCalSel] = useState(() => toStr(new Date()));
 
   const [capBusy, setCapBusy] = useState(false);
   const [placed, setPlaced] = useState(null);
+  const [placedDateOpen, setPlacedDateOpen] = useState(false);
   const [pending, setPending] = useState(null);
   const [capMsg, setCapMsg] = useState('');
 
@@ -114,12 +141,14 @@ export default function App() {
     const n = await supabase.from('life_inbox').select('*').order('created_at');
     const r = await supabase.from('life_routines').select('*, life_routine_steps(*)').order('created_at');
     const c = await supabase.from('life_corrections').select('*').order('created_at', { ascending: false }).limit(30);
-    const bad = t.error || n.error || r.error || c.error;
+    const f = await supabase.from('life_feed_tokens').select('token').maybeSingle();
+    const bad = t.error || n.error || r.error || c.error || f.error;
     if (bad) setErr(bad.message);
     else {
       setTasks(t.data);
       setNotes(n.data);
       setCorrections(c.data);
+      setFeedToken(f.data ? f.data.token : null);
       setRoutines(
         r.data.map(x => ({
           ...x,
@@ -161,6 +190,10 @@ export default function App() {
   };
   const toggle = t => run(supabase.from('life_tasks').update({ done: !t.done }).eq('id', t.id));
   const remove = id => run(supabase.from('life_tasks').delete().eq('id', id));
+  const setDue = (id, str) => {
+    setDateFor(null);
+    return run(supabase.from('life_tasks').update({ due_date: str }).eq('id', id));
+  };
 
   const logCorrection = async (t, q, a) => {
     if (!t.ai_quadrant || (q === t.ai_quadrant && a === t.ai_area)) return;
@@ -177,16 +210,20 @@ export default function App() {
     await run(supabase.from('life_tasks').update({ quadrant: q, area: a, ai_quadrant: null, ai_area: null }).eq('id', t.id));
   };
 
-  const captureNote = async (raw, silent) => {
+  const captureNote = async (raw, silent, forcedDate) => {
     const body = (raw || '').trim();
     if (!body) return false;
     setCapBusy(true);
     setPending(null);
     setCapMsg('');
+    setPlacedDateOpen(false);
+    const now = new Date();
     const opts = {
       body: {
         mode: 'capture',
         text: body,
+        today: toStr(now),
+        weekday: WEEKDAYS[now.getDay()],
         corrections: corrections.map(c => ({
           title: c.title,
           ai_quadrant: c.ai_quadrant,
@@ -208,9 +245,10 @@ export default function App() {
       }
       return false;
     }
+    const due = forcedDate || data.due_date || null;
     const ins = await supabase
       .from('life_tasks')
-      .insert({ title: data.title || body, quadrant: data.quadrant, area: data.area, ai_quadrant: data.quadrant, ai_area: data.area })
+      .insert({ title: data.title || body, quadrant: data.quadrant, area: data.area, due_date: due, ai_quadrant: data.quadrant, ai_area: data.area })
       .select()
       .single();
     setCapBusy(false);
@@ -218,7 +256,7 @@ export default function App() {
       setErr(ins.error.message);
       return false;
     }
-    setPlaced({ id: ins.data.id, title: ins.data.title, q: data.quadrant, a: data.area, aiQ: data.quadrant, aiA: data.area, reason: data.reason || '', corrId: null });
+    setPlaced({ id: ins.data.id, title: ins.data.title, q: data.quadrant, a: data.area, aiQ: data.quadrant, aiA: data.area, reason: data.reason || '', corrId: null, due });
     await load();
     return true;
   };
@@ -228,6 +266,12 @@ export default function App() {
     if (!v.trim() || capBusy) return;
     setNText('');
     captureNote(v, false);
+  };
+  const submitCalendarAdd = () => {
+    const v = calText;
+    if (!v.trim() || capBusy) return;
+    setCalText('');
+    captureNote(v, false, calSel);
   };
 
   const placePending = async qid => {
@@ -259,6 +303,13 @@ export default function App() {
     setPlaced({ ...p, q, a, corrId });
     await load();
   };
+  const setPlacedDue = async str => {
+    const p = placed;
+    if (!p) return;
+    setPlacedDateOpen(false);
+    setPlaced({ ...p, due: str });
+    await run(supabase.from('life_tasks').update({ due_date: str }).eq('id', p.id));
+  };
   const undoPlaced = async () => {
     const p = placed;
     if (!p) return;
@@ -285,6 +336,18 @@ export default function App() {
       await load();
     })();
   }, [session, notes]);
+
+  const createFeed = async () => {
+    const r = await supabase.from('life_feed_tokens').insert({}).select('token').single();
+    if (r.error) return setErr(r.error.message);
+    setFeedToken(r.data.token);
+  };
+  const resetFeed = async () => {
+    const d = await supabase.from('life_feed_tokens').delete().not('token', 'is', null);
+    if (d.error) return setErr(d.error.message);
+    setFeedToken(null);
+    await createFeed();
+  };
 
   const addRoutine = () => {
     const v = rText.trim();
@@ -323,12 +386,15 @@ export default function App() {
     setAiPlan([]);
     setAiRoutines([]);
     setAiSummary('');
-    const open = tasks.filter(t => !t.done).map(t => ({ task_id: t.id, title: t.title, quadrant: t.quadrant, area: t.area }));
+    const now = new Date();
+    const open = tasks.filter(t => !t.done).map(t => ({ task_id: t.id, title: t.title, quadrant: t.quadrant, area: t.area, due_date: t.due_date || null }));
     let body;
     if (mode === 'sort') body = { mode, text: aiText };
     else if (mode === 'review') body = { mode, tasks: open };
     else if (mode === 'plan') body = { mode, text: aiText, tasks: open };
     else body = { mode, text: aiText, routines: routines.map(r => ({ title: r.title, steps: r.steps.map(x => x.title) })) };
+    body.today = toStr(now);
+    body.weekday = WEEKDAYS[now.getDay()];
     const opts = { body };
     if (geminiKey) opts.headers = { 'x-gemini-key': geminiKey };
     const { data, error } = await supabase.functions.invoke('ai-sort', opts);
@@ -349,7 +415,7 @@ export default function App() {
   };
   const approve = async sg => {
     if (sg.task_id) await adjust(tasks.find(t => t.id === sg.task_id) || { id: sg.task_id }, sg.quadrant, sg.area);
-    else await run(supabase.from('life_tasks').insert({ title: sg.title, quadrant: sg.quadrant, area: sg.area }));
+    else await run(supabase.from('life_tasks').insert({ title: sg.title, quadrant: sg.quadrant, area: sg.area, due_date: sg.due_date || null }));
     setAiOut(c => c.filter(x => x.key !== sg.key));
   };
   const reject = sg => setAiOut(c => c.filter(x => x.key !== sg.key));
@@ -401,12 +467,43 @@ export default function App() {
     );
   }
 
+  const today = toStr(new Date());
   const quad = sel ? qOf(sel) : null;
   const inQuad = qid => tasks.filter(t => t.quadrant === qid);
   const openCount = tasks.filter(t => !t.done).length;
   const SLOT = { morning: 'Morning', afternoon: 'Afternoon', evening: 'Evening' };
   const showCapture = tab === 'Matrix';
   const otherArea = a => (a === 'Work' ? 'Personal' : 'Work');
+  const feedUrl = feedToken ? SUPABASE_URL + '/functions/v1/calendar-feed?t=' + feedToken : '';
+
+  const dateOptions = onPick => (
+    <View style={s.row}>
+      <Btn label='Today' color='#ffd180' onPress={() => onPick(today)} />
+      <Btn label='Tomorrow' color='#ffd180' onPress={() => onPick(addDays(today, 1))} />
+      <Btn label='Next week' color='#ffd180' onPress={() => onPick(addDays(today, 7))} />
+      <Btn label='No date' color='#b8c5d8' onPress={() => onPick(null)} />
+    </View>
+  );
+
+  const taskCard = (t, showMove) => {
+    const overdue = t.due_date && t.due_date < today && !t.done;
+    return (
+      <View key={t.id} style={[s.task, { marginTop: 10 }]}>
+        <Text style={s.body}>{t.title}</Text>
+        <Text style={[s.small, overdue && { color: '#ff9797' }]}>{t.area + (t.due_date ? ' - due ' + niceDate(t.due_date) + (overdue ? ' (overdue)' : '') : '') + (t.ai_quadrant ? ' - placed by AI' : '')}</Text>
+        <View style={s.row}>
+          <Btn solid label='Done' onPress={() => toggle(t)} />
+          <Btn label='Date' color='#ffd180' onPress={() => setDateFor(dateFor === t.id ? null : t.id)} />
+          {showMove && Q.filter(x => x.id !== t.quadrant).map(x => (
+            <Btn key={x.id} label={'Move: ' + x.action} color={x.color} onPress={() => adjust(t, x.id, t.area)} />
+          ))}
+          {showMove && <Btn label={'Make ' + otherArea(t.area)} color='#b8c5d8' onPress={() => adjust(t, t.quadrant, otherArea(t.area))} />}
+          <Btn label='Delete' color='#ff6b6b' onPress={() => remove(t.id)} />
+        </View>
+        {dateFor === t.id && dateOptions(str => setDue(t.id, str))}
+      </View>
+    );
+  };
 
   const renderMatrix = () => (
     <View style={s.grid}>
@@ -447,20 +544,7 @@ export default function App() {
           </View>
         ))}
         {openL.length === 0 && <Text style={[s.muted, { marginTop: 12 }]}>{doneL.length > 0 ? 'All done here.' : 'Nothing here yet.'}</Text>}
-        {openL.map(t => (
-          <View key={t.id} style={[s.task, { marginTop: 10 }]}>
-            <Text style={s.body}>{t.title}</Text>
-            <Text style={s.small}>{t.area + (t.ai_quadrant ? ' - placed by AI' : '')}</Text>
-            <View style={s.row}>
-              <Btn solid label='Done' onPress={() => toggle(t)} />
-              {Q.filter(x => x.id !== t.quadrant).map(x => (
-                <Btn key={x.id} label={'Move: ' + x.action} color={x.color} onPress={() => adjust(t, x.id, t.area)} />
-              ))}
-              <Btn label={'Make ' + otherArea(t.area)} color='#b8c5d8' onPress={() => adjust(t, t.quadrant, otherArea(t.area))} />
-              <Btn label='Delete' color='#ff6b6b' onPress={() => remove(t.id)} />
-            </View>
-          </View>
-        ))}
+        {openL.map(t => taskCard(t, true))}
         <View style={s.card}>
           <TextInput style={s.input} placeholder={'Add to ' + quad.action} placeholderTextColor='#8693a8' value={text} onChangeText={setText} onSubmitEditing={() => add(quad.id)} />
           <View style={s.row}>
@@ -477,13 +561,116 @@ export default function App() {
     );
   };
 
+  const renderCalendar = () => {
+    const first = new Date(calM.y, calM.m, 1);
+    const lead = first.getDay();
+    const dim = new Date(calM.y, calM.m + 1, 0).getDate();
+    const cells = [];
+    for (let i = 0; i < lead; i++) cells.push(null);
+    for (let d = 1; d <= dim; d++) cells.push(toStr(new Date(calM.y, calM.m, d)));
+    while (cells.length % 7 !== 0) cells.push(null);
+    const openDue = tasks.filter(t => !t.done && t.due_date);
+    const countOn = ds => openDue.filter(t => t.due_date === ds).length;
+    const dayTasks = tasks.filter(t => t.due_date === calSel);
+    const dayOpen = dayTasks.filter(t => !t.done);
+    const dayDone = dayTasks.filter(t => t.done);
+    const overdue = openDue.filter(t => t.due_date < today);
+    const prev = () => setCalM(c => (c.m === 0 ? { y: c.y - 1, m: 11 } : { y: c.y, m: c.m - 1 }));
+    const next = () => setCalM(c => (c.m === 11 ? { y: c.y + 1, m: 0 } : { y: c.y, m: c.m + 1 }));
+    const goToday = () => {
+      const n = new Date();
+      setCalM({ y: n.getFullYear(), m: n.getMonth() });
+      setCalSel(toStr(n));
+    };
+    return (
+      <View>
+        <View style={s.card}>
+          <Text style={s.cardTitle}>See it in your phone calendar</Text>
+          <Text style={s.small}>Tasks with a due date show up as all-day events in the Calendar app. It is one-way: changes in Calendar do not come back here.</Text>
+          {!feedToken && (
+            <View style={s.row}>
+              <Btn solid label='Create my calendar link' onPress={createFeed} />
+            </View>
+          )}
+          {!!feedToken && (
+            <View>
+              <View style={s.row}>
+                <Btn solid label='Subscribe on this iPhone' onPress={() => Linking.openURL(feedUrl.replace('https://', 'webcal://'))} />
+                <Btn label='Reset link' color='#ff6b6b' onPress={resetFeed} />
+              </View>
+              <Text style={[s.small, { marginTop: 4 }]}>For Google Calendar, add this web address under Other calendars, From URL. Press and hold to copy.</Text>
+              <Text selectable style={[s.small, { color: '#78e2c3', marginTop: 6 }]}>{feedUrl}</Text>
+              <Text style={[s.small, { marginTop: 6, color: '#ffd180' }]}>Anyone with this link can see your dated task titles. Reset it if it leaks. Apple Calendar refreshes about hourly and Google Calendar can take many hours.</Text>
+            </View>
+          )}
+        </View>
+
+        {overdue.length > 0 && (
+          <View>
+            <Text style={[s.small, { color: '#ff9797', marginTop: 8 }]}>{'Overdue (' + overdue.length + ')'}</Text>
+            {overdue.map(t => taskCard(t, false))}
+          </View>
+        )}
+
+        <View style={s.card}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+            <Btn label='<' onPress={prev} />
+            <Text style={s.cardTitle}>{MONTHS[calM.m] + ' ' + calM.y}</Text>
+            <Btn label='>' onPress={next} />
+          </View>
+          <View style={{ flexDirection: 'row' }}>
+            {['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((w, i) => (
+              <Text key={i} style={[s.small, { width: '14.2857%', textAlign: 'center', marginBottom: 6 }]}>{w}</Text>
+            ))}
+          </View>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
+            {cells.map((ds, i) => {
+              if (!ds) return <View key={'e' + i} style={s.dayCell} />;
+              const n = countOn(ds);
+              const isSel = ds === calSel;
+              const isToday = ds === today;
+              return (
+                <Pressable key={ds} onPress={() => setCalSel(ds)} style={s.dayCell}>
+                  <View style={[s.dayInner, isSel && { backgroundColor: '#243b39', borderColor: '#78e2c3' }, isToday && !isSel && { borderColor: '#ffd180' }]}>
+                    <Text style={[s.dayNum, isToday && { color: '#ffd180' }]}>{fromStr(ds).getDate()}</Text>
+                    <Text style={[s.dayDots, ds < today && n > 0 && { color: '#ff9797' }]}>{n > 0 ? (n > 3 ? '...' : '\u2022'.repeat(n)) : ' '}</Text>
+                  </View>
+                </Pressable>
+              );
+            })}
+          </View>
+          <View style={s.row}>
+            <Btn label='Today' color='#ffd180' onPress={goToday} />
+          </View>
+        </View>
+
+        <Text style={s.cardTitle}>{(calSel === today ? 'Today, ' : '') + niceDate(calSel)}</Text>
+        {dayTasks.length === 0 && <Text style={s.muted}>Nothing due this day.</Text>}
+        {dayOpen.map(t => taskCard(t, false))}
+        {dayDone.map(t => (
+          <View key={t.id} style={[s.task, { marginTop: 8, opacity: 0.75 }]}>
+            <Text style={[s.body, s.done]}>{t.title}</Text>
+            <View style={s.row}>
+              <Btn label='Reopen' color='#b8c5d8' onPress={() => toggle(t)} />
+            </View>
+          </View>
+        ))}
+
+        <View style={s.card}>
+          <TextInput style={s.input} placeholder={'Add for ' + niceDate(calSel) + ' (AI sorts it)'} placeholderTextColor='#8693a8' value={calText} onChangeText={setCalText} onSubmitEditing={submitCalendarAdd} returnKeyType='done' editable={!capBusy} />
+          {capBusy ? <ActivityIndicator color='#78e2c3' /> : <Btn solid label='Add to this day' onPress={submitCalendarAdd} />}
+        </View>
+      </View>
+    );
+  };
+
   const renderReport = () => {
     const now = new Date();
     const sod = new Date(now.getFullYear(), now.getMonth(), now.getDate());
     const daysAgo = n => new Date(sod.getFullYear(), sod.getMonth(), sod.getDate() - n);
     const doneT = tasks.filter(t => t.done && t.completed_at).map(t => ({ ...t, when: new Date(t.completed_at) }));
     const countSince = d => doneT.filter(t => t.when >= d).length;
-    const today = countSince(sod);
+    const todayN = countSince(sod);
     const week = countSince(daysAgo(6));
     const month = countSince(new Date(now.getFullYear(), now.getMonth(), 1));
     const series = [];
@@ -513,7 +700,7 @@ export default function App() {
       <View>
         <Text style={s.muted}>What you have finished. Counts start from when tasks are checked off in this version.</Text>
         <View style={s.statRow}>
-          <Stat label='Today' value={today} />
+          <Stat label='Today' value={todayN} />
           <Stat label='Last 7 days' value={week} />
           <Stat label='This month' value={month} />
         </View>
@@ -582,6 +769,8 @@ export default function App() {
 
           {tab === 'Matrix' && (quad ? renderQuadrant() : renderMatrix())}
 
+          {tab === 'Calendar' && renderCalendar()}
+
           {tab === 'Report' && renderReport()}
 
           {tab === 'Routines' && (
@@ -639,7 +828,7 @@ export default function App() {
                 return (
                   <View key={sg.key} style={[s.task, { borderLeftWidth: 4, borderLeftColor: q.color }]}>
                     <Text style={s.body}>{sg.title}</Text>
-                    <Text style={[s.small, { color: q.color }]}>{q.action + ' - ' + sg.area + (sg.task_id ? ' - move existing task' : ' - new task')}</Text>
+                    <Text style={[s.small, { color: q.color }]}>{q.action + ' - ' + sg.area + (sg.due_date ? ' - due ' + niceDate(sg.due_date) : '') + (sg.task_id ? ' - move existing task' : ' - new task')}</Text>
                     <Text style={[s.small, { marginTop: 4 }]}>{sg.reason}</Text>
                     <View style={[s.row, { marginTop: 8 }]}>
                       <Btn solid color={q.color} label='Approve' onPress={() => approve(sg)} />
@@ -715,17 +904,19 @@ export default function App() {
         {!!placed && !pending && (
           <View style={[s.banner, { borderLeftWidth: 5, borderLeftColor: pq.color }]}>
             <Text style={s.body} numberOfLines={2}>{placed.title}</Text>
-            <Text style={[s.small, { color: pq.color }]}>{'Added to ' + pq.action + ' - ' + placed.a}</Text>
+            <Text style={[s.small, { color: pq.color }]}>{'Added to ' + pq.action + ' - ' + placed.a + (placed.due ? ' - due ' + niceDate(placed.due) : '')}</Text>
             {!!placed.reason && <Text style={s.small}>{placed.reason}</Text>}
             <View style={s.row}>
               {Q.filter(x => x.id !== placed.q).map(x => (
                 <Btn key={x.id} label={'Move: ' + x.action} color={x.color} onPress={() => adjustPlaced(x.id, placed.a)} />
               ))}
               <Btn label={'Make ' + otherArea(placed.a)} color='#b8c5d8' onPress={() => adjustPlaced(placed.q, otherArea(placed.a))} />
+              <Btn label='Date' color='#ffd180' onPress={() => setPlacedDateOpen(o => !o)} />
               <Btn label='Undo' color='#ff6b6b' onPress={undoPlaced} />
               <Btn label='Already done' color='#78e2c3' onPress={completePlaced} />
               <Btn solid label='OK' onPress={() => setPlaced(null)} />
             </View>
+            {placedDateOpen && dateOptions(setPlacedDue)}
           </View>
         )}
 
@@ -783,9 +974,13 @@ const s = StyleSheet.create({
   statLabel: { color: '#a7b5c8', fontSize: 11, marginTop: 4, textAlign: 'center' },
   barTrack: { height: 10, borderRadius: 5, backgroundColor: '#2a3a52', marginTop: 4, overflow: 'hidden' },
   barNum: { color: '#a7b5c8', fontSize: 10, marginBottom: 2 },
+  dayCell: { width: '14.2857%', height: 56, padding: 2 },
+  dayInner: { flex: 1, borderRadius: 10, borderWidth: 1, borderColor: 'transparent', alignItems: 'center', justifyContent: 'center' },
+  dayNum: { color: '#edf1f8', fontSize: 16, fontWeight: '600' },
+  dayDots: { color: '#78e2c3', fontSize: 12, lineHeight: 14 },
   capture: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingTop: 8, paddingBottom: 4, backgroundColor: '#0c1220' },
-  nav: { flexDirection: 'row', padding: 10, backgroundColor: '#111a2b' },
+  nav: { flexDirection: 'row', padding: 8, backgroundColor: '#111a2b' },
   navItem: { flex: 1, paddingVertical: 18, borderRadius: 14 },
   navActive: { backgroundColor: '#243b39' },
-  navText: { color: '#92a2b9', textAlign: 'center', fontSize: 15, fontWeight: '600' },
+  navText: { color: '#92a2b9', textAlign: 'center', fontSize: 12, fontWeight: '600' },
 });
