@@ -1,10 +1,10 @@
 import 'react-native-url-polyfill/auto';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { SafeAreaView, View, Text, TextInput, Pressable, ScrollView, StyleSheet, StatusBar, ActivityIndicator, KeyboardAvoidingView, Platform, Linking } from 'react-native';
+import { SafeAreaView, View, Text, TextInput, Pressable, ScrollView, StyleSheet, StatusBar, ActivityIndicator, KeyboardAvoidingView, Platform, Linking, Modal, Animated, PanResponder, AppState, Vibration, useWindowDimensions } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient } from '@supabase/supabase-js';
 
-const VERSION = 'v0.0.7';
+const VERSION = 'v0.0.8';
 const KEY_STORE = 'life_in_order_gemini_key';
 const SUPABASE_URL = 'https://xysxvehorhzhcdvpwfhq.supabase.co';
 const supabase = createClient(
@@ -13,12 +13,17 @@ const supabase = createClient(
   { auth: { storage: AsyncStorage, autoRefreshToken: true, persistSession: true, detectSessionInUrl: false } }
 );
 
-const TABS = ['Matrix', 'Calendar', 'Routines', 'Report', 'AI'];
+const TABS = ['Matrix', 'Calendar', 'Routines', 'Report'];
 const Q = [
   { id: 'do', label: 'Urgent + Important', action: 'Do now', color: '#ff9797' },
   { id: 'schedule', label: 'Not urgent + Important', action: 'Schedule', color: '#78e2c3' },
   { id: 'limit', label: 'Urgent + Not important', action: 'Delegate / limit', color: '#ffd180' },
   { id: 'drop', label: 'Not urgent + Not important', action: 'Reconsider', color: '#b6afff' },
+];
+const KINDS = [
+  { id: 'idea', label: 'Idea' },
+  { id: 'problem', label: 'Problem' },
+  { id: 'love', label: 'Love it' },
 ];
 const qOf = id => Q.find(q => q.id === id) || Q[1];
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -40,6 +45,9 @@ const niceDate = s => {
 };
 const dayKey = d => d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate();
 const shortDate = d => (d.getMonth() + 1) + '/' + d.getDate();
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const BUB = 56;
+const SNAP = 80;
 
 function Btn({ label, onPress, color, solid, disabled }) {
   const c = color || '#78e2c3';
@@ -77,6 +85,7 @@ function BarRow({ label, value, max, color }) {
 export default function App() {
   const scrollRef = useRef(null);
   const legacyRef = useRef(false);
+  const { width: winW, height: winH } = useWindowDimensions();
   const [session, setSession] = useState(undefined);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -109,6 +118,13 @@ export default function App() {
   const [pending, setPending] = useState(null);
   const [capMsg, setCapMsg] = useState('');
 
+  const [barOpen, setBarOpen] = useState(false);
+  const [sheet, setSheet] = useState(null);
+  const [fbKind, setFbKind] = useState('idea');
+  const [fbText, setFbText] = useState('');
+  const [fbBusy, setFbBusy] = useState(false);
+  const [fbMsg, setFbMsg] = useState('');
+
   const [aiText, setAiText] = useState('');
   const [aiBusy, setAiBusy] = useState(false);
   const [aiErr, setAiErr] = useState('');
@@ -118,6 +134,101 @@ export default function App() {
   const [aiRoutines, setAiRoutines] = useState([]);
   const [geminiKey, setGeminiKey] = useState('');
   const [keyDraft, setKeyDraft] = useState('');
+
+  const pos = useRef(new Animated.ValueXY({ x: 0, y: 0 })).current;
+  const posRef = useRef({ x: 0, y: 0 });
+  const homeRef = useRef({ x: 0, y: 0 });
+  const dimsRef = useRef({ width: winW, height: winH });
+  const movedRef = useRef(false);
+  const mountedRef = useRef(false);
+  const dragRef = useRef({ active: false, moved: false, startX: 0, startY: 0, timer: null });
+  dimsRef.current = { width: winW, height: winH };
+
+  const pan = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onPanResponderGrant: () => {
+        const d = dragRef.current;
+        d.active = false;
+        d.moved = false;
+        d.startX = posRef.current.x;
+        d.startY = posRef.current.y;
+        d.timer = setTimeout(() => {
+          d.active = true;
+          Vibration.vibrate(10);
+        }, 330);
+      },
+      onPanResponderMove: (e, g) => {
+        const d = dragRef.current;
+        if (!d.active) {
+          if (Math.abs(g.dx) > 12 || Math.abs(g.dy) > 12) {
+            d.moved = true;
+            clearTimeout(d.timer);
+          }
+          return;
+        }
+        const dims = dimsRef.current;
+        pos.setValue({
+          x: clamp(d.startX + g.dx, 4, dims.width - BUB - 4),
+          y: clamp(d.startY + g.dy, 50, dims.height - BUB - 90),
+        });
+      },
+      onPanResponderRelease: () => {
+        const d = dragRef.current;
+        clearTimeout(d.timer);
+        if (d.active) {
+          d.active = false;
+          const p = posRef.current;
+          const h = homeRef.current;
+          const dist = Math.sqrt((p.x - h.x) * (p.x - h.x) + (p.y - h.y) * (p.y - h.y));
+          if (dist < SNAP) {
+            movedRef.current = false;
+            Vibration.vibrate(10);
+            Animated.spring(pos, { toValue: h, friction: 7, useNativeDriver: false }).start();
+          } else {
+            movedRef.current = true;
+          }
+        } else if (!d.moved) {
+          setBarOpen(o => !o);
+        }
+      },
+      onPanResponderTerminate: () => {
+        const d = dragRef.current;
+        clearTimeout(d.timer);
+        d.active = false;
+      },
+    })
+  ).current;
+
+  useEffect(() => {
+    const id = pos.addListener(v => {
+      posRef.current = v;
+    });
+    return () => pos.removeListener(id);
+  }, []);
+
+  useEffect(() => {
+    const bottom = tab === 'Matrix' ? 190 : 130;
+    const h = { x: winW - BUB - 16, y: winH - bottom - BUB };
+    homeRef.current = h;
+    if (!mountedRef.current) {
+      mountedRef.current = true;
+      pos.setValue(h);
+    } else if (!movedRef.current) {
+      Animated.spring(pos, { toValue: h, friction: 7, useNativeDriver: false }).start();
+    }
+  }, [winW, winH, tab]);
+
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', st => {
+      if (st === 'background') {
+        movedRef.current = false;
+        pos.setValue(homeRef.current);
+        setBarOpen(false);
+      }
+    });
+    return () => sub.remove();
+  }, []);
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => setSession(data.session || null));
@@ -431,6 +542,30 @@ export default function App() {
     setAiRoutines(c => c.filter(x => x.key !== rt.key));
   };
   const rejectRoutine = rt => setAiRoutines(c => c.filter(x => x.key !== rt.key));
+
+  const sendFeedback = async () => {
+    const body = fbText.trim();
+    if (!body) return;
+    setFbBusy(true);
+    setFbMsg('');
+    const r = await supabase.from('life_feedback').insert({
+      kind: fbKind,
+      body,
+      screen: tab + (sel ? ' / ' + sel : ''),
+      app_version: VERSION,
+      last_error: err || null,
+    });
+    setFbBusy(false);
+    if (r.error) return setFbMsg('Could not send: ' + r.error.message);
+    setFbText('');
+    setFbMsg('Thanks, sent.');
+  };
+
+  const openSheet = which => {
+    setBarOpen(false);
+    setFbMsg('');
+    setSheet(which);
+  };
 
   if (session === undefined) {
     return (
@@ -750,6 +885,98 @@ export default function App() {
     );
   };
 
+  const renderAI = () => (
+    <View>
+      <Text style={s.cardTitle}>Ask AI</Text>
+      <Text style={s.muted}>Quick notes from the Matrix screen are sorted by the AI automatically. Here you can sort a longer brain dump, review the matrix, plan your day, or get routine ideas. The assistant only suggests, and nothing changes until you approve it. Text you send goes to Google Gemini, so keep sensitive details out.</Text>
+
+      <View style={s.card}>
+        <Text style={s.cardTitle}>Ask the assistant</Text>
+        {!!aiErr && <Text style={[s.small, { color: '#ff9797', marginBottom: 8 }]}>{aiErr}</Text>}
+        {aiBusy && <ActivityIndicator color='#78e2c3' style={{ marginBottom: 8 }} />}
+        <TextInput style={[s.input, { minHeight: 100 }]} multiline placeholder='A brain dump to sort, a routine goal, or notes about your day...' placeholderTextColor='#8693a8' value={aiText} onChangeText={setAiText} />
+        <View style={s.row}>
+          <Btn solid disabled={aiBusy || !aiText.trim()} label='Sort it' onPress={() => askAI('sort')} />
+          <Btn disabled={aiBusy || openCount === 0} label='Review my matrix' color='#b8c5d8' onPress={() => askAI('review')} />
+          <Btn disabled={aiBusy || openCount === 0} label='Plan my day' color='#ffd180' onPress={() => askAI('plan')} />
+          <Btn disabled={aiBusy || !aiText.trim()} label='Suggest a routine' color='#b6afff' onPress={() => askAI('routine')} />
+        </View>
+      </View>
+
+      {!!aiSummary && <Text style={[s.muted, { marginBottom: 8 }]}>{aiSummary}</Text>}
+
+      {aiOut.map(sg => {
+        const q = qOf(sg.quadrant);
+        return (
+          <View key={sg.key} style={[s.task, { borderLeftWidth: 4, borderLeftColor: q.color }]}>
+            <Text style={s.body}>{sg.title}</Text>
+            <Text style={[s.small, { color: q.color }]}>{q.action + ' - ' + sg.area + (sg.due_date ? ' - due ' + niceDate(sg.due_date) : '') + (sg.task_id ? ' - move existing task' : ' - new task')}</Text>
+            <Text style={[s.small, { marginTop: 4 }]}>{sg.reason}</Text>
+            <View style={[s.row, { marginTop: 8 }]}>
+              <Btn solid color={q.color} label='Approve' onPress={() => approve(sg)} />
+              <Btn color='#b8c5d8' label='Reject' onPress={() => reject(sg)} />
+            </View>
+          </View>
+        );
+      })}
+
+      {aiPlan.length > 0 && (
+        <View style={s.card}>
+          <Text style={s.cardTitle}>Suggested plan for today</Text>
+          {aiPlan.map(p => (
+            <View key={p.key} style={{ marginBottom: 10 }}>
+              <Text style={[s.small, { color: '#ffd180' }]}>{SLOT[p.slot] || p.slot}</Text>
+              <Text style={s.body}>{p.title}</Text>
+              <Text style={s.small}>{p.reason}</Text>
+            </View>
+          ))}
+          <Btn label='Clear plan' color='#b8c5d8' onPress={() => setAiPlan([])} />
+        </View>
+      )}
+
+      {aiRoutines.map(rt => (
+        <View key={rt.key} style={[s.task, { borderLeftWidth: 4, borderLeftColor: '#b6afff' }]}>
+          <Text style={s.body}>{rt.title}</Text>
+          {(rt.steps || []).map((st, i2) => (
+            <Text key={i2} style={s.small}>{(i2 + 1) + '. ' + st}</Text>
+          ))}
+          <Text style={[s.small, { marginTop: 4 }]}>{rt.reason}</Text>
+          <View style={[s.row, { marginTop: 8 }]}>
+            <Btn solid color='#b6afff' label='Add routine' onPress={() => approveRoutine(rt)} />
+            <Btn color='#b8c5d8' label='Reject' onPress={() => rejectRoutine(rt)} />
+          </View>
+        </View>
+      ))}
+
+      <View style={s.card}>
+        <Text style={s.cardTitle}>Your own Gemini key</Text>
+        <Text style={s.small}>{geminiKey ? 'A personal key is saved on this phone and used for your AI requests.' : 'Optional for the owner. Required for everyone else. Get a free key at aistudio.google.com/apikey. It stays on this phone and is never saved on the server.'}</Text>
+        {!geminiKey && (
+          <TextInput style={[s.input, { marginTop: 10 }]} placeholder='Paste your Gemini API key' placeholderTextColor='#8693a8' autoCapitalize='none' autoCorrect={false} secureTextEntry value={keyDraft} onChangeText={setKeyDraft} />
+        )}
+        <View style={s.row}>
+          {!geminiKey && <Btn solid disabled={!keyDraft.trim()} label='Save key' onPress={saveKey} />}
+          {!!geminiKey && <Btn color='#ff6b6b' label='Remove key' onPress={clearKey} />}
+        </View>
+      </View>
+    </View>
+  );
+
+  const renderFeedback = () => (
+    <View>
+      <Text style={s.cardTitle}>Feedback</Text>
+      <Text style={s.small}>Sent with the screen you were on, the app version, and the last error shown, if any.</Text>
+      <View style={s.row}>
+        {KINDS.map(k => (
+          <Btn key={k.id} label={k.label} color='#b8c5d8' solid={fbKind === k.id} onPress={() => setFbKind(k.id)} />
+        ))}
+      </View>
+      <TextInput style={[s.input, { minHeight: 120, marginTop: 8 }]} multiline placeholder='What would make this better, or what went wrong?' placeholderTextColor='#8693a8' value={fbText} onChangeText={setFbText} />
+      {!!fbMsg && <Text style={[s.small, { marginBottom: 8, color: fbMsg.indexOf('Thanks') === 0 ? '#78e2c3' : '#ff9797' }]}>{fbMsg}</Text>}
+      {fbBusy ? <ActivityIndicator color='#78e2c3' /> : <Btn solid disabled={!fbText.trim()} label='Send' onPress={sendFeedback} />}
+    </View>
+  );
+
   const pq = placed ? qOf(placed.q) : null;
 
   return (
@@ -776,7 +1003,7 @@ export default function App() {
           {tab === 'Routines' && (
             <View>
               <Text style={s.muted}>Routines are saved to your account. Tap a step to check it off.</Text>
-              {routines.length === 0 && <Text style={[s.muted, { marginTop: 12 }]}>No routines yet. Create one below, or ask the AI tab to suggest some.</Text>}
+              {routines.length === 0 && <Text style={[s.muted, { marginTop: 12 }]}>No routines yet. Create one below, or ask the AI bubble to suggest some.</Text>}
               {routines.map(r => (
                 <View key={r.id} style={s.card}>
                   <Text style={s.cardTitle}>{r.title}</Text>
@@ -801,82 +1028,6 @@ export default function App() {
               <View style={s.card}>
                 <TextInput style={s.input} placeholder='Name a new routine' placeholderTextColor='#8693a8' value={rText} onChangeText={setRText} onSubmitEditing={addRoutine} />
                 <Btn solid label='Create routine' onPress={addRoutine} />
-              </View>
-            </View>
-          )}
-
-          {tab === 'AI' && (
-            <View>
-              <Text style={s.muted}>Quick notes from the Matrix screen are sorted by the AI automatically. Here you can sort a longer brain dump, review the matrix, plan your day, or get routine ideas. Text you send goes to Google Gemini, so keep sensitive details out.</Text>
-
-              <View style={s.card}>
-                <Text style={s.cardTitle}>Your own Gemini key</Text>
-                <Text style={s.small}>{geminiKey ? 'A personal key is saved on this phone and used for your AI requests.' : 'Optional for the owner. Required for everyone else. Get a free key at aistudio.google.com/apikey. It stays on this phone and is never saved on the server.'}</Text>
-                {!geminiKey && (
-                  <TextInput style={[s.input, { marginTop: 10 }]} placeholder='Paste your Gemini API key' placeholderTextColor='#8693a8' autoCapitalize='none' autoCorrect={false} secureTextEntry value={keyDraft} onChangeText={setKeyDraft} />
-                )}
-                <View style={s.row}>
-                  {!geminiKey && <Btn solid disabled={!keyDraft.trim()} label='Save key' onPress={saveKey} />}
-                  {!!geminiKey && <Btn color='#ff6b6b' label='Remove key' onPress={clearKey} />}
-                </View>
-              </View>
-
-              {!!aiSummary && <Text style={[s.muted, { marginBottom: 8 }]}>{aiSummary}</Text>}
-
-              {aiOut.map(sg => {
-                const q = qOf(sg.quadrant);
-                return (
-                  <View key={sg.key} style={[s.task, { borderLeftWidth: 4, borderLeftColor: q.color }]}>
-                    <Text style={s.body}>{sg.title}</Text>
-                    <Text style={[s.small, { color: q.color }]}>{q.action + ' - ' + sg.area + (sg.due_date ? ' - due ' + niceDate(sg.due_date) : '') + (sg.task_id ? ' - move existing task' : ' - new task')}</Text>
-                    <Text style={[s.small, { marginTop: 4 }]}>{sg.reason}</Text>
-                    <View style={[s.row, { marginTop: 8 }]}>
-                      <Btn solid color={q.color} label='Approve' onPress={() => approve(sg)} />
-                      <Btn color='#b8c5d8' label='Reject' onPress={() => reject(sg)} />
-                    </View>
-                  </View>
-                );
-              })}
-
-              {aiPlan.length > 0 && (
-                <View style={s.card}>
-                  <Text style={s.cardTitle}>Suggested plan for today</Text>
-                  {aiPlan.map(p => (
-                    <View key={p.key} style={{ marginBottom: 10 }}>
-                      <Text style={[s.small, { color: '#ffd180' }]}>{SLOT[p.slot] || p.slot}</Text>
-                      <Text style={s.body}>{p.title}</Text>
-                      <Text style={s.small}>{p.reason}</Text>
-                    </View>
-                  ))}
-                  <Btn label='Clear plan' color='#b8c5d8' onPress={() => setAiPlan([])} />
-                </View>
-              )}
-
-              {aiRoutines.map(rt => (
-                <View key={rt.key} style={[s.task, { borderLeftWidth: 4, borderLeftColor: '#b6afff' }]}>
-                  <Text style={s.body}>{rt.title}</Text>
-                  {(rt.steps || []).map((st, i2) => (
-                    <Text key={i2} style={s.small}>{(i2 + 1) + '. ' + st}</Text>
-                  ))}
-                  <Text style={[s.small, { marginTop: 4 }]}>{rt.reason}</Text>
-                  <View style={[s.row, { marginTop: 8 }]}>
-                    <Btn solid color='#b6afff' label='Add routine' onPress={() => approveRoutine(rt)} />
-                    <Btn color='#b8c5d8' label='Reject' onPress={() => rejectRoutine(rt)} />
-                  </View>
-                </View>
-              ))}
-
-              <View style={s.card}>
-                <Text style={s.cardTitle}>Ask the assistant</Text>
-                {!!aiErr && <Text style={[s.small, { color: '#ff9797', marginBottom: 8 }]}>{aiErr}</Text>}
-                {aiBusy && <ActivityIndicator color='#78e2c3' style={{ marginBottom: 8 }} />}
-                <TextInput style={[s.input, { minHeight: 100 }]} multiline placeholder='A brain dump to sort, a routine goal, or notes about your day...' placeholderTextColor='#8693a8' value={aiText} onChangeText={setAiText} />
-                <View style={s.row}>
-                  <Btn solid disabled={aiBusy || !aiText.trim()} label='Sort it' onPress={() => askAI('sort')} />
-                  <Btn disabled={aiBusy || openCount === 0} label='Review my matrix' color='#b8c5d8' onPress={() => askAI('review')} />
-                  <Btn disabled={aiBusy || openCount === 0} label='Plan my day' color='#ffd180' onPress={() => askAI('plan')} />
-                  <Btn disabled={aiBusy || !aiText.trim()} label='Suggest a routine' color='#b6afff' onPress={() => askAI('routine')} />
-                </View>
               </View>
             </View>
           )}
@@ -935,6 +1086,41 @@ export default function App() {
           ))}
         </View>
       </KeyboardAvoidingView>
+
+      {barOpen && (
+        <View style={s.bubbleBar}>
+          <Btn solid label='Ask AI' onPress={() => openSheet('ai')} />
+          <Btn label='Feedback' color='#ffd180' onPress={() => openSheet('feedback')} />
+          <Btn label='Close' color='#b8c5d8' onPress={() => setBarOpen(false)} />
+        </View>
+      )}
+
+      <Animated.View {...pan.panHandlers} style={[s.bubble, { transform: pos.getTranslateTransform() }]}>
+        <Text style={s.bubbleText}>{barOpen ? 'X' : 'AI'}</Text>
+      </Animated.View>
+
+      <Modal visible={!!sheet} animationType='slide' transparent onRequestClose={() => setSheet(null)}>
+        <View style={s.backdrop}>
+          <KeyboardAvoidingView style={{ flex: 1, justifyContent: 'flex-end' }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+            <View style={s.sheet}>
+              <ScrollView style={{ flexShrink: 1 }} contentContainerStyle={{ padding: 16 }} keyboardShouldPersistTaps='handled'>
+                {sheet === 'ai' ? renderAI() : renderFeedback()}
+              </ScrollView>
+              <View style={s.sheetSwitch}>
+                <Pressable onPress={() => setSheet('ai')} style={[s.switchBtn, sheet === 'ai' && s.navActive]}>
+                  <Text style={[s.navText, { fontSize: 15 }, sheet === 'ai' && { color: '#78e2c3' }]}>Ask AI</Text>
+                </Pressable>
+                <Pressable onPress={() => setSheet('feedback')} style={[s.switchBtn, sheet === 'feedback' && s.navActive]}>
+                  <Text style={[s.navText, { fontSize: 15 }, sheet === 'feedback' && { color: '#78e2c3' }]}>Feedback</Text>
+                </Pressable>
+                <Pressable onPress={() => setSheet(null)} style={s.switchBtn}>
+                  <Text style={[s.navText, { fontSize: 15 }]}>Close</Text>
+                </Pressable>
+              </View>
+            </View>
+          </KeyboardAvoidingView>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -982,5 +1168,12 @@ const s = StyleSheet.create({
   nav: { flexDirection: 'row', padding: 8, backgroundColor: '#111a2b' },
   navItem: { flex: 1, paddingVertical: 18, borderRadius: 14 },
   navActive: { backgroundColor: '#243b39' },
-  navText: { color: '#92a2b9', textAlign: 'center', fontSize: 12, fontWeight: '600' },
+  navText: { color: '#92a2b9', textAlign: 'center', fontSize: 14, fontWeight: '600' },
+  bubble: { position: 'absolute', left: 0, top: 0, width: BUB, height: BUB, borderRadius: BUB / 2, backgroundColor: '#78e2c3', alignItems: 'center', justifyContent: 'center', zIndex: 50, elevation: 8, shadowColor: '#000', shadowOpacity: 0.35, shadowRadius: 8, shadowOffset: { width: 0, height: 4 } },
+  bubbleText: { color: '#10241f', fontSize: 17, fontWeight: '900' },
+  bubbleBar: { position: 'absolute', left: 12, right: 12, bottom: 100, backgroundColor: '#172133', borderRadius: 24, padding: 12, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', zIndex: 40, elevation: 6 },
+  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)' },
+  sheet: { backgroundColor: '#0f1828', borderTopLeftRadius: 24, borderTopRightRadius: 24, maxHeight: '88%' },
+  sheetSwitch: { flexDirection: 'row', padding: 8, paddingBottom: 24, backgroundColor: '#111a2b', borderBottomLeftRadius: 0 },
+  switchBtn: { flex: 1, paddingVertical: 18, borderRadius: 14 },
 });
