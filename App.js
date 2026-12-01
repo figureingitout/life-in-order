@@ -4,8 +4,9 @@ import { SafeAreaView, View, Text, TextInput, Pressable, ScrollView, StyleSheet,
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient } from '@supabase/supabase-js';
 
-const VERSION = 'v0.0.11';
+const VERSION = 'v0.0.12';
 const KEY_STORE = 'life_in_order_gemini_key';
+const CAP_STORE = 'life_in_order_capacity';
 const SUPABASE_URL = 'https://xysxvehorhzhcdvpwfhq.supabase.co';
 const supabase = createClient(
   SUPABASE_URL,
@@ -47,6 +48,7 @@ const dayKey = d => d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate
 const shortDate = d => (d.getMonth() + 1) + '/' + d.getDate();
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const hhmm = (h, m) => pad(h) + ':' + pad(m);
+const mins = t => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
 const fmtTime = t => {
   const h = Number(t.slice(0, 2));
   const m = t.slice(3, 5);
@@ -56,7 +58,7 @@ const fmtTime = t => {
 };
 const fmtHour = h => fmtTime(hhmm(h, 0));
 const endOf = (t, dur) => {
-  const tot = Math.min(Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5)) + dur, 1439);
+  const tot = Math.min(mins(t) + dur, 1439);
   return hhmm(Math.floor(tot / 60), tot % 60);
 };
 const rangeStr = (t, dur) => fmtTime(t) + ' - ' + fmtTime(endOf(t, dur || 60));
@@ -64,8 +66,26 @@ const durLabel = d => (d % 60 === 0 ? d / 60 + 'h' : d < 60 ? d + 'm' : (d / 60)
 const HOURS = [6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22];
 const HOURS_ALL = [5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23];
 const DURS = [15, 30, 45, 60, 90, 120, 180, 240];
+const CAPS = [6, 8, 10, 12];
 const BUB = 56;
 const SNAP = 80;
+
+const loadOf = (tasks, events, d) => {
+  const sp = tasks
+    .filter(t => t.due_date === d && t.start_time)
+    .map(t => ({ s: mins(t.start_time), e: mins(t.start_time) + (t.duration_min || 60) }))
+    .concat(events.filter(e => e.event_date === d && e.start_time).map(e => ({ s: mins(e.start_time), e: mins(e.start_time) + (e.duration_min || 60) })))
+    .sort((a, b) => a.s - b.s);
+  let tot = 0;
+  let over = 0;
+  let maxE = -1;
+  sp.forEach(x => {
+    tot += x.e - x.s;
+    if (x.s < maxE) over++;
+    maxE = Math.max(maxE, x.e);
+  });
+  return { hours: tot / 60, over };
+};
 
 function Input(props) {
   return <TextInput keyboardAppearance='dark' {...props} />;
@@ -122,6 +142,9 @@ export default function App() {
   const [pinText, setPinText] = useState('');
   const [pinOpen, setPinOpen] = useState(false);
   const [showEarly, setShowEarly] = useState(false);
+  const [topPick, setTopPick] = useState(false);
+  const [cap, setCap] = useState(8);
+  const [routineLog, setRoutineLog] = useState([]);
   const [routines, setRoutines] = useState([]);
   const [corrections, setCorrections] = useState([]);
   const [feedToken, setFeedToken] = useState(null);
@@ -270,6 +293,9 @@ export default function App() {
     AsyncStorage.getItem(KEY_STORE).then(v => {
       if (v) setGeminiKey(v);
     });
+    AsyncStorage.getItem(CAP_STORE).then(v => {
+      if (v && CAPS.indexOf(Number(v)) >= 0) setCap(Number(v));
+    });
   }, []);
 
   useEffect(() => {
@@ -289,8 +315,9 @@ export default function App() {
     const f = await supabase.from('life_feed_tokens').select('token').maybeSingle();
     const sr = await supabase.from('life_siri_tokens').select('token').maybeSingle();
     const pn = await supabase.from('life_notes').select('*').order('created_at');
+    const lg = await supabase.from('life_routine_log').select('*').order('completed_at', { ascending: false }).limit(1000);
     const ev = await supabase.from('life_events').select('*').order('event_date');
-    const bad = t.error || n.error || r.error || c.error || f.error || sr.error || pn.error || ev.error;
+    const bad = t.error || n.error || r.error || c.error || f.error || sr.error || pn.error || lg.error || ev.error;
     if (bad) setErr(bad.message);
     else {
       setTasks(t.data);
@@ -298,6 +325,7 @@ export default function App() {
       setCorrections(c.data);
       setEvents(ev.data);
       setPins(pn.data);
+      setRoutineLog(lg.data);
       setFeedToken(f.data ? f.data.token : null);
       setSiriToken(sr.data ? sr.data.token : null);
       setRoutines(
@@ -539,7 +567,15 @@ export default function App() {
     setDrafts(c => ({ ...c, [r.id]: '' }));
     run(supabase.from('life_routine_steps').insert({ routine_id: r.id, title: v, position: r.steps.length }));
   };
-  const toggleStep = st => run(supabase.from('life_routine_steps').update({ done: !st.done }).eq('id', st.id));
+  const toggleStep = async (st, r) => {
+    if (!st.done) {
+      await supabase.from('life_routine_log').insert({ routine_id: r.id, step_id: st.id, routine_title: r.title, step_title: st.title });
+    } else {
+      const l = await supabase.from('life_routine_log').select('id').eq('step_id', st.id).order('completed_at', { ascending: false }).limit(1);
+      if (l.data && l.data[0]) await supabase.from('life_routine_log').delete().eq('id', l.data[0].id);
+    }
+    run(supabase.from('life_routine_steps').update({ done: !st.done }).eq('id', st.id));
+  };
   const removeStep = id => run(supabase.from('life_routine_steps').delete().eq('id', id));
   const resetRoutine = r => run(supabase.from('life_routine_steps').update({ done: false }).eq('routine_id', r.id));
   const removeRoutine = id => run(supabase.from('life_routines').delete().eq('id', id));
@@ -555,6 +591,10 @@ export default function App() {
   const clearKey = async () => {
     await AsyncStorage.removeItem(KEY_STORE);
     setGeminiKey('');
+  };
+  const saveCap = v => {
+    setCap(v);
+    AsyncStorage.setItem(CAP_STORE, String(v));
   };
 
   const askAI = async mode => {
@@ -698,6 +738,20 @@ export default function App() {
   const feedUrl = feedToken ? SUPABASE_URL + '/functions/v1/calendar-feed?t=' + feedToken : '';
   const siriUrl = SUPABASE_URL + '/functions/v1/siri-capture';
   const nextHour = () => clamp(new Date().getHours() + 1, 6, 22);
+
+  const topFor = d => tasks.filter(t => t.top_date === d);
+  const toggleTop = t => {
+    if (t.top_date === today) return run(supabase.from('life_tasks').update({ top_date: null }).eq('id', t.id));
+    if (topFor(today).length >= 3) return setErr('Top 3 is full. Remove one first.');
+    return run(supabase.from('life_tasks').update({ top_date: today }).eq('id', t.id));
+  };
+  const moveTasks = async (list, d) => {
+    const ids = list.map(t => t.id);
+    if (!ids.length) return;
+    const r = await supabase.from('life_tasks').update({ due_date: d, start_time: null, duration_min: null }).in('id', ids);
+    if (r.error) return setErr(r.error.message);
+    await load();
+  };
 
   const openTaskTime = t => {
     setTimeEdit({
@@ -852,6 +906,18 @@ export default function App() {
     </View>
   );
 
+  const miniRow = (t, tag, actions) => (
+    <View key={t.id} style={s.task}>
+      <Text style={s.body}>{t.title}</Text>
+      {!!tag && <Text style={[s.small, { color: '#ff9797' }]}>{tag}</Text>}
+      <View style={s.row}>
+        {actions.map((a, i) => (
+          <Btn key={i} solid={a.solid} label={a.label} color={a.color} onPress={a.onPress} />
+        ))}
+      </View>
+    </View>
+  );
+
   const renderToday = () => {
     const nowH = new Date().getHours();
     const dayTasks = tasks.filter(t => t.due_date === today);
@@ -872,19 +938,36 @@ export default function App() {
     const hours = HOURS.filter(h => h >= startH);
     const hiddenEarly = items.filter(x => hourOf(x) < defStart).length;
     const doNow = tasks.filter(t => !t.done && t.quadrant === 'do');
-    const overdueL = tasks.filter(t => !t.done && t.due_date && t.due_date < today && t.quadrant !== 'do');
-    const miniRow = (t, tag) => (
-      <View key={t.id} style={s.mini}>
-        <View style={{ flex: 1, paddingRight: 8 }}>
-          <Text style={s.body}>{t.title}</Text>
-          {!!tag && <Text style={[s.small, { color: '#ff9797' }]}>{tag}</Text>}
-        </View>
-        <Btn solid label='Done' onPress={() => toggle(t)} />
-      </View>
-    );
+    const overdueAll = tasks.filter(t => !t.done && t.due_date && t.due_date < today);
+    const overdueL = overdueAll.filter(t => t.quadrant !== 'do');
+    const topToday = topFor(today);
+    const topLeft = topToday.filter(t => !t.done).length;
+    const cands = tasks
+      .filter(t => !t.done && (!t.top_date || t.top_date === today || t.top_date < today))
+      .sort((a, b) => {
+        const qa = Q.findIndex(x => x.id === a.quadrant);
+        const qb = Q.findIndex(x => x.id === b.quadrant);
+        if (qa !== qb) return qa - qb;
+        return (a.due_date || '9999') < (b.due_date || '9999') ? -1 : 1;
+      })
+      .slice(0, 12);
+    const dayLoad = loadOf(tasks, events, today);
+    const pct = cap > 0 ? dayLoad.hours / cap : 0;
+    const loadColor = pct > 1 ? '#ff9797' : pct >= 0.8 ? '#ffd180' : '#78e2c3';
     return (
       <View>
         <Text style={s.cardTitle}>{WEEKDAYS[new Date().getDay()] + ', ' + niceDate(today)}</Text>
+
+        <View style={{ marginBottom: 6 }}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+            <Text style={s.small}>{dayLoad.hours.toFixed(1) + ' of ' + cap + ' h booked'}</Text>
+            {dayLoad.over > 0 && <Text style={[s.small, { color: '#ff9797' }]}>{dayLoad.over + (dayLoad.over > 1 ? ' overlaps' : ' overlap')}</Text>}
+          </View>
+          <View style={s.barTrack}>
+            <View style={{ width: Math.min(100, Math.round(pct * 100)) + '%', height: 10, borderRadius: 5, backgroundColor: loadColor }} />
+          </View>
+          {pct > 1 && <Text style={[s.small, { color: '#ff9797', marginTop: 4 }]}>{'Overbooked by ' + (dayLoad.hours - cap).toFixed(1) + ' h. Move something to tomorrow.'}</Text>}
+        </View>
 
         <View style={s.card}>
           <Text style={s.cardTitle}>Keep in mind</Text>
@@ -911,8 +994,43 @@ export default function App() {
           )}
         </View>
 
+        <View style={s.card}>
+          <Text style={s.cardTitle}>Top 3 today</Text>
+          {topToday.length === 0 && <Text style={s.muted}>Pick the three things that make today a win.</Text>}
+          {topToday.map((t, i) => (
+            <View key={t.id} style={s.mini}>
+              <Text style={[s.body, { flex: 1, paddingRight: 8 }, t.done && s.done]}>{(i + 1) + '. ' + t.title}</Text>
+              {!t.done && <Btn solid label='Done' onPress={() => toggle(t)} />}
+            </View>
+          ))}
+          {topToday.length > 0 && topLeft === 0 && <Text style={[s.small, { color: '#78e2c3' }]}>All of today's top picks are done.</Text>}
+          {topPick && (
+            <View style={s.editor}>
+              <Text style={s.small}>{'Tap to pick (' + topToday.length + ' of 3)'}</Text>
+              {cands.map(t => {
+                const on = t.top_date === today;
+                const q = qOf(t.quadrant);
+                return (
+                  <View key={t.id} style={s.mini}>
+                    <View style={{ flex: 1, paddingRight: 8 }}>
+                      <Text style={s.body}>{t.title}</Text>
+                      <Text style={[s.small, { color: q.color }]}>{q.action + (t.due_date ? ' - due ' + niceDate(t.due_date) : '')}</Text>
+                    </View>
+                    <Btn solid={on} label={on ? 'Picked' : 'Pick'} color='#ffd180' onPress={() => toggleTop(t)} />
+                  </View>
+                );
+              })}
+              {cands.length === 0 && <Text style={s.muted}>No open tasks to pick from.</Text>}
+            </View>
+          )}
+          <View style={s.row}>
+            <Btn label={topPick ? 'Done picking' : topToday.length ? 'Change picks' : 'Pick Top 3'} color='#ffd180' onPress={() => setTopPick(v => !v)} />
+          </View>
+        </View>
+
         <View style={s.row}>
           <Btn solid color='#7ab8ff' label='Add appointment' onPress={() => openNewEvent(null, today)} />
+          {overdueAll.length > 0 && <Btn label={'Move ' + overdueAll.length + ' overdue to today'} color='#ff9797' onPress={() => moveTasks(overdueAll, today)} />}
           {defStart > 6 && (
             <Btn label={showEarly ? 'Hide earlier hours' : 'Show earlier hours' + (hiddenEarly > 0 ? ' (' + hiddenEarly + ')' : '')} color='#b8c5d8' onPress={() => setShowEarly(v => !v)} />
           )}
@@ -959,14 +1077,24 @@ export default function App() {
         {(doNow.length > 0 || overdueL.length > 0) && (
           <View style={s.card}>
             <Text style={s.cardTitle}>On your radar</Text>
-            {doNow.length > 0 && <Text style={[s.small, { color: '#ff9797' }]}>{'Do now (' + doNow.length + ')'}</Text>}
-            {doNow.slice(0, 5).map(t => miniRow(t, t.due_date && t.due_date < today ? 'Overdue - due ' + niceDate(t.due_date) : ''))}
+            {doNow.length > 0 && <Text style={[s.small, { color: '#ff9797', marginBottom: 6 }]}>{'Do now (' + doNow.length + ')'}</Text>}
+            {doNow.slice(0, 5).map(t => miniRow(t, t.due_date && t.due_date < today ? 'Overdue - due ' + niceDate(t.due_date) : '', [{ solid: true, label: 'Done', onPress: () => toggle(t) }]))}
             {doNow.length > 5 && <Text style={s.small}>{'+' + (doNow.length - 5) + ' more in the Matrix'}</Text>}
-            {overdueL.length > 0 && <Text style={[s.small, { color: '#ff9797', marginTop: 8 }]}>{'Overdue (' + overdueL.length + ')'}</Text>}
-            {overdueL.slice(0, 5).map(t => miniRow(t, 'Due ' + niceDate(t.due_date)))}
+            {overdueL.length > 0 && <Text style={[s.small, { color: '#ff9797', marginVertical: 6 }]}>{'Overdue (' + overdueL.length + ')'}</Text>}
+            {overdueL.slice(0, 5).map(t => miniRow(t, 'Due ' + niceDate(t.due_date), [{ solid: true, label: 'Done', onPress: () => toggle(t) }, { label: 'Today', color: '#ffd180', onPress: () => moveTasks([t], today) }, { label: 'Tomorrow', color: '#ffd180', onPress: () => moveTasks([t], addDays(today, 1)) }]))}
             {overdueL.length > 5 && <Text style={s.small}>{'+' + (overdueL.length - 5) + ' more in Calendar'}</Text>}
           </View>
         )}
+
+        <View style={s.card}>
+          <Text style={s.cardTitle}>Daily capacity</Text>
+          <Text style={s.small}>How many hours of scheduled time is a full day for you.</Text>
+          <View style={s.row}>
+            {CAPS.map(v => (
+              <Btn key={v} label={v + ' h'} color='#78e2c3' solid={cap === v} onPress={() => saveCap(v)} />
+            ))}
+          </View>
+        </View>
       </View>
     );
   };
@@ -1172,7 +1300,7 @@ export default function App() {
               </View>
               <Text style={[s.small, { marginTop: 4 }]}>For Google Calendar, add this web address under Other calendars, From URL. Press and hold to copy.</Text>
               <Text selectable style={[s.small, { color: '#78e2c3', marginTop: 6 }]}>{feedUrl}</Text>
-              <Text style={[s.small, { marginTop: 6, color: '#ffd180' }]}>Anyone with this link can see your dated task and appointment titles. Reset it if it leaks. Apple Calendar refreshes about hourly and Google Calendar can take many hours.</Text>
+              <Text style={[s.small, { marginTop: 6, color: '#ffd180' }]}>Anyone with this link can see your dated task and appointment titles. Reset it if it leaks.</Text>
             </View>
           )}
         </View>
@@ -1212,6 +1340,16 @@ export default function App() {
     const addedWeek = tasks.filter(t => new Date(t.created_at) >= daysAgo(6)).length;
     const recent = doneT.slice().sort((a, b) => b.when - a.when).slice(0, 8);
     const undated = tasks.filter(t => t.done && !t.completed_at).length;
+    const logs = routineLog.map(l => ({ ...l, when: new Date(l.completed_at) }));
+    const rToday = logs.filter(l => l.when >= sod).length;
+    const r7 = logs.filter(l => l.when >= daysAgo(6)).length;
+    const r30 = logs.filter(l => l.when >= daysAgo(29));
+    const byR = {};
+    r30.forEach(l => {
+      byR[l.routine_title] = (byR[l.routine_title] || 0) + 1;
+    });
+    const rList = Object.keys(byR).map(k => ({ k, n: byR[k] })).sort((a, b) => b.n - a.n).slice(0, 6);
+    const maxR = Math.max(1, ...rList.map(x => x.n));
     return (
       <View>
         <Text style={s.muted}>What you have finished. Counts start from when tasks are checked off in this version.</Text>
@@ -1251,6 +1389,20 @@ export default function App() {
           ))}
         </View>
         <View style={s.card}>
+          <Text style={s.cardTitle}>Routine steps</Text>
+          <View style={s.statRow}>
+            <Stat label='Today' value={rToday} />
+            <Stat label='Last 7 days' value={r7} />
+            <Stat label='Last 30 days' value={r30.length} />
+          </View>
+          {rList.length === 0 && <Text style={[s.muted, { marginTop: 10 }]}>Check off a routine step and it will be counted here.</Text>}
+          <View style={{ marginTop: 10 }}>
+            {rList.map(x => (
+              <BarRow key={x.k} label={x.k} value={x.n} max={maxR} color='#b6afff' />
+            ))}
+          </View>
+        </View>
+        <View style={s.card}>
           <Text style={s.cardTitle}>This week</Text>
           <Text style={s.body}>{'Added ' + addedWeek + ', finished ' + week + '.'}</Text>
           {undated > 0 && <Text style={[s.small, { marginTop: 6 }]}>{undated + ' older done task(s) have no completion date and are not counted above.'}</Text>}
@@ -1269,7 +1421,7 @@ export default function App() {
   const renderAI = () => (
     <View>
       <Text style={s.cardTitle}>Ask AI</Text>
-      <Text style={s.muted}>Quick notes from the Matrix screen are sorted by the AI automatically. Here you can sort a longer brain dump, review the matrix, plan your day hour by hour, or get routine ideas. The assistant only suggests, and nothing changes until you approve it. Text you send goes to Google Gemini, so keep sensitive details out.</Text>
+      <Text style={s.muted}>Sort a longer brain dump, review the matrix, plan your day hour by hour, or get routine ideas. The assistant only suggests, and nothing changes until you approve it. Text you send goes to Google Gemini, so keep sensitive details out.</Text>
 
       <View style={s.card}>
         <Text style={s.cardTitle}>Ask the assistant</Text>
@@ -1399,7 +1551,7 @@ export default function App() {
         <Text style={[s.body, { marginTop: 8 }]}>3. Add Get Contents of URL. Paste the web address above. Tap Show More, set Method to POST, add the header x-siri-token with your key as the value, set Request Body to JSON, and add a Text field named text whose value is the Dictated Text variable.</Text>
         <Text style={[s.body, { marginTop: 8 }]}>4. Add Get Dictionary Value, set to get the value for message from Contents of URL.</Text>
         <Text style={[s.body, { marginTop: 8 }]}>5. Add Speak Text (or Show Result) with that value so Siri tells you what it added.</Text>
-        <Text style={[s.small, { marginTop: 10 }]}>Tip: you can also put this shortcut on your Action Button or Lock Screen. Items added by Siri show up here the next time you open the app. Times are read in Central time unless you add a Date field to the JSON. If you use someone else's account, also add the header x-gemini-key with that account's own Gemini key.</Text>
+        <Text style={[s.small, { marginTop: 10 }]}>Tip: put this shortcut on your Action Button or Lock Screen. Times are read in Central time unless you add a Date field to the JSON. For someone else's account, also add the header x-gemini-key with that account's own Gemini key.</Text>
       </View>
     </View>
   );
@@ -1438,7 +1590,7 @@ export default function App() {
                   <Text style={s.cardTitle}>{r.title}</Text>
                   {r.steps.map(x => (
                     <View key={x.id} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-                      <Pressable onPress={() => toggleStep(x)} style={{ paddingVertical: 12, flex: 1 }}>
+                      <Pressable onPress={() => toggleStep(x, r)} style={{ paddingVertical: 12, flex: 1 }}>
                         <Text style={[s.body, x.done && s.done]}>{(x.done ? '[x] ' : '[ ] ') + x.title}</Text>
                       </Pressable>
                       <Pressable onPress={() => removeStep(x.id)}>
