@@ -4,7 +4,7 @@ import { SafeAreaView, View, Text, TextInput, Pressable, ScrollView, StyleSheet,
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient } from '@supabase/supabase-js';
 
-const VERSION = 'v0.0.10';
+const VERSION = 'v0.0.11';
 const KEY_STORE = 'life_in_order_gemini_key';
 const SUPABASE_URL = 'https://xysxvehorhzhcdvpwfhq.supabase.co';
 const supabase = createClient(
@@ -13,7 +13,7 @@ const supabase = createClient(
   { auth: { storage: AsyncStorage, autoRefreshToken: true, persistSession: true, detectSessionInUrl: false } }
 );
 
-const TABS = ['Matrix', 'Calendar', 'Routines', 'Report'];
+const TABS = ['Today', 'Matrix', 'Calendar', 'Routines', 'Report'];
 const Q = [
   { id: 'do', label: 'Urgent + Important', action: 'Do now', color: '#ff9797' },
   { id: 'schedule', label: 'Not urgent + Important', action: 'Schedule', color: '#78e2c3' },
@@ -113,11 +113,15 @@ export default function App() {
   const [password, setPassword] = useState('');
   const [authMsg, setAuthMsg] = useState('');
 
-  const [tab, setTab] = useState('Matrix');
+  const [tab, setTab] = useState('Today');
   const [sel, setSel] = useState(null);
   const [tasks, setTasks] = useState([]);
   const [events, setEvents] = useState([]);
   const [notes, setNotes] = useState([]);
+  const [pins, setPins] = useState([]);
+  const [pinText, setPinText] = useState('');
+  const [pinOpen, setPinOpen] = useState(false);
+  const [showEarly, setShowEarly] = useState(false);
   const [routines, setRoutines] = useState([]);
   const [corrections, setCorrections] = useState([]);
   const [feedToken, setFeedToken] = useState(null);
@@ -234,7 +238,7 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    const bottom = tab === 'Matrix' ? 190 : 130;
+    const bottom = tab === 'Matrix' || tab === 'Today' ? 190 : 130;
     const h = { x: winW - BUB - 16, y: winH - bottom - BUB };
     homeRef.current = h;
     if (!mountedRef.current) {
@@ -271,7 +275,7 @@ export default function App() {
   useEffect(() => {
     const t = setTimeout(() => {
       if (!scrollRef.current) return;
-      if (tab === 'Calendar') scrollRef.current.scrollTo({ y: 0, animated: false });
+      if (tab === 'Calendar' || tab === 'Today') scrollRef.current.scrollTo({ y: 0, animated: false });
       else scrollRef.current.scrollToEnd({ animated: false });
     }, 80);
     return () => clearTimeout(t);
@@ -284,14 +288,16 @@ export default function App() {
     const c = await supabase.from('life_corrections').select('*').order('created_at', { ascending: false }).limit(30);
     const f = await supabase.from('life_feed_tokens').select('token').maybeSingle();
     const sr = await supabase.from('life_siri_tokens').select('token').maybeSingle();
+    const pn = await supabase.from('life_notes').select('*').order('created_at');
     const ev = await supabase.from('life_events').select('*').order('event_date');
-    const bad = t.error || n.error || r.error || c.error || f.error || sr.error || ev.error;
+    const bad = t.error || n.error || r.error || c.error || f.error || sr.error || pn.error || ev.error;
     if (bad) setErr(bad.message);
     else {
       setTasks(t.data);
       setNotes(n.data);
       setCorrections(c.data);
       setEvents(ev.data);
+      setPins(pn.data);
       setFeedToken(f.data ? f.data.token : null);
       setSiriToken(sr.data ? sr.data.token : null);
       setRoutines(
@@ -346,6 +352,15 @@ export default function App() {
     setDateFor(null);
     return run(supabase.from('life_tasks').update({ due_date: str, ...(str ? {} : { start_time: null, duration_min: null }) }).eq('id', id));
   };
+
+  const addPin = () => {
+    const body = pinText.trim();
+    if (!body) return;
+    setPinText('');
+    setPinOpen(false);
+    run(supabase.from('life_notes').insert({ body }));
+  };
+  const removePin = id => run(supabase.from('life_notes').delete().eq('id', id));
 
   const logCorrection = async (t, q, a) => {
     if (!t.ai_quadrant || (q === t.ai_quadrant && a === t.ai_area)) return;
@@ -678,7 +693,7 @@ export default function App() {
   const quad = sel ? qOf(sel) : null;
   const inQuad = qid => tasks.filter(t => t.quadrant === qid);
   const openCount = tasks.filter(t => !t.done).length;
-  const showCapture = tab === 'Matrix';
+  const showCapture = tab === 'Matrix' || tab === 'Today';
   const otherArea = a => (a === 'Work' ? 'Personal' : 'Work');
   const feedUrl = feedToken ? SUPABASE_URL + '/functions/v1/calendar-feed?t=' + feedToken : '';
   const siriUrl = SUPABASE_URL + '/functions/v1/siri-capture';
@@ -699,8 +714,8 @@ export default function App() {
       isNew: false,
     });
   };
-  const openNewEvent = h => {
-    setTimeEdit({ key: 'new', kind: 'event', id: null, date: calSel, title: '', h: h == null ? nextHour() : h, m: 0, dur: 60, allDay: false, hadTime: false, isNew: true });
+  const openNewEvent = (h, d) => {
+    setTimeEdit({ key: 'new', kind: 'event', id: null, date: d || calSel, title: '', h: h == null ? nextHour() : h, m: 0, dur: 60, allDay: false, hadTime: false, isNew: true });
   };
   const openEditEvent = e => {
     setTimeEdit({
@@ -836,6 +851,125 @@ export default function App() {
       {timeEdit && timeEdit.key === 'e' + e.id && renderTimeEditor()}
     </View>
   );
+
+  const renderToday = () => {
+    const nowH = new Date().getHours();
+    const dayTasks = tasks.filter(t => t.due_date === today);
+    const dayOpen = dayTasks.filter(t => !t.done);
+    const dayDone = dayTasks.filter(t => t.done);
+    const dayEvents = events.filter(e => e.event_date === today);
+    const unsched = dayOpen.filter(t => !t.start_time);
+    const allDayEv = dayEvents.filter(e => !e.start_time);
+    const items = dayOpen
+      .filter(t => t.start_time)
+      .map(t => ({ kind: 'task', start: t.start_time, obj: t }))
+      .concat(dayEvents.filter(e => e.start_time).map(e => ({ kind: 'event', start: e.start_time, obj: e })))
+      .sort((a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : 0));
+    const hourOf = x => clamp(Number(x.start.slice(0, 2)), 6, 22);
+    const inHour = h => items.filter(x => hourOf(x) === h);
+    const defStart = clamp(nowH - 1, 6, 21);
+    const startH = showEarly ? 6 : defStart;
+    const hours = HOURS.filter(h => h >= startH);
+    const hiddenEarly = items.filter(x => hourOf(x) < defStart).length;
+    const doNow = tasks.filter(t => !t.done && t.quadrant === 'do');
+    const overdueL = tasks.filter(t => !t.done && t.due_date && t.due_date < today && t.quadrant !== 'do');
+    const miniRow = (t, tag) => (
+      <View key={t.id} style={s.mini}>
+        <View style={{ flex: 1, paddingRight: 8 }}>
+          <Text style={s.body}>{t.title}</Text>
+          {!!tag && <Text style={[s.small, { color: '#ff9797' }]}>{tag}</Text>}
+        </View>
+        <Btn solid label='Done' onPress={() => toggle(t)} />
+      </View>
+    );
+    return (
+      <View>
+        <Text style={s.cardTitle}>{WEEKDAYS[new Date().getDay()] + ', ' + niceDate(today)}</Text>
+
+        <View style={s.card}>
+          <Text style={s.cardTitle}>Keep in mind</Text>
+          {pins.length === 0 && <Text style={s.muted}>Nothing pinned. Pin a reminder you want to see every day.</Text>}
+          {pins.map(p => (
+            <View key={p.id} style={s.mini}>
+              <Text style={[s.body, { flex: 1, paddingRight: 8 }]}>{p.body}</Text>
+              <Btn label='Clear' color='#b8c5d8' onPress={() => removePin(p.id)} />
+            </View>
+          ))}
+          {pinOpen && (
+            <View style={{ marginTop: 8 }}>
+              <Input style={s.input} placeholder='A note to keep in mind' placeholderTextColor='#8693a8' value={pinText} onChangeText={setPinText} onSubmitEditing={addPin} returnKeyType='done' autoFocus />
+              <View style={s.row}>
+                <Btn solid label='Pin note' onPress={addPin} />
+                <Btn label='Cancel' color='#b8c5d8' onPress={() => { setPinOpen(false); setPinText(''); }} />
+              </View>
+            </View>
+          )}
+          {!pinOpen && (
+            <View style={s.row}>
+              <Btn label='+ Pin a note' color='#ffd180' onPress={() => setPinOpen(true)} />
+            </View>
+          )}
+        </View>
+
+        <View style={s.row}>
+          <Btn solid color='#7ab8ff' label='Add appointment' onPress={() => openNewEvent(null, today)} />
+          {defStart > 6 && (
+            <Btn label={showEarly ? 'Hide earlier hours' : 'Show earlier hours' + (hiddenEarly > 0 ? ' (' + hiddenEarly + ')' : '')} color='#b8c5d8' onPress={() => setShowEarly(v => !v)} />
+          )}
+        </View>
+        {timeEdit && timeEdit.key === 'new' && renderTimeEditor()}
+
+        {(unsched.length > 0 || allDayEv.length > 0) && (
+          <View>
+            <Text style={[s.small, { marginTop: 8 }]}>Today, no time yet</Text>
+            {allDayEv.map(e => eventCard(e))}
+            {unsched.map(t => taskCard(t, false))}
+          </View>
+        )}
+
+        <View style={{ marginTop: 10 }}>
+          {hours.map(h => {
+            const list = inHour(h);
+            return (
+              <View key={h} style={s.hourRow}>
+                <Text style={[s.hourLabel, h === nowH && { color: '#ffd180', fontWeight: '800' }]}>{fmtHour(h)}</Text>
+                <View style={s.hourBody}>
+                  {list.length === 0 && (
+                    <Pressable style={s.hourEmpty} onPress={() => openNewEvent(h, today)}>
+                      <Text style={s.hourPlus}>+</Text>
+                    </Pressable>
+                  )}
+                  {list.map(x => (x.kind === 'task' ? taskCard(x.obj, false) : eventCard(x.obj)))}
+                </View>
+              </View>
+            );
+          })}
+        </View>
+
+        {dayDone.length > 0 && <Text style={[s.small, { marginTop: 10 }]}>{'Done today (' + dayDone.length + ')'}</Text>}
+        {dayDone.map(t => (
+          <View key={t.id} style={[s.task, { marginTop: 8, opacity: 0.75 }]}>
+            <Text style={[s.body, s.done]}>{t.title}</Text>
+            <View style={s.row}>
+              <Btn label='Reopen' color='#b8c5d8' onPress={() => toggle(t)} />
+            </View>
+          </View>
+        ))}
+
+        {(doNow.length > 0 || overdueL.length > 0) && (
+          <View style={s.card}>
+            <Text style={s.cardTitle}>On your radar</Text>
+            {doNow.length > 0 && <Text style={[s.small, { color: '#ff9797' }]}>{'Do now (' + doNow.length + ')'}</Text>}
+            {doNow.slice(0, 5).map(t => miniRow(t, t.due_date && t.due_date < today ? 'Overdue - due ' + niceDate(t.due_date) : ''))}
+            {doNow.length > 5 && <Text style={s.small}>{'+' + (doNow.length - 5) + ' more in the Matrix'}</Text>}
+            {overdueL.length > 0 && <Text style={[s.small, { color: '#ff9797', marginTop: 8 }]}>{'Overdue (' + overdueL.length + ')'}</Text>}
+            {overdueL.slice(0, 5).map(t => miniRow(t, 'Due ' + niceDate(t.due_date)))}
+            {overdueL.length > 5 && <Text style={s.small}>{'+' + (overdueL.length - 5) + ' more in Calendar'}</Text>}
+          </View>
+        )}
+      </View>
+    );
+  };
 
   const renderMatrix = () => (
     <View style={s.grid}>
@@ -1287,6 +1421,8 @@ export default function App() {
           </View>
           {!!err && <Text style={[s.small, { color: '#ff9797', marginBottom: 6 }]}>{err}</Text>}
 
+          {tab === 'Today' && renderToday()}
+
           {tab === 'Matrix' && (quad ? renderQuadrant() : renderMatrix())}
 
           {tab === 'Calendar' && renderCalendar()}
@@ -1373,7 +1509,7 @@ export default function App() {
 
         <View style={s.nav}>
           {TABS.map(t => (
-            <Pressable key={t} onPress={() => { setTab(t); setSel(null); }} style={[s.navItem, tab === t && s.navActive]}>
+            <Pressable key={t} onPress={() => { setTab(t); setSel(null); setTimeEdit(null); }} style={[s.navItem, tab === t && s.navActive]}>
               <Text style={[s.navText, tab === t && { color: '#78e2c3' }]}>{t}</Text>
             </Pressable>
           ))}
@@ -1441,6 +1577,7 @@ const s = StyleSheet.create({
   cardTitle: { color: '#f5f7fb', fontSize: 19, fontWeight: '700', marginBottom: 8 },
   input: { backgroundColor: '#0c1423', color: '#f5f7fb', padding: 16, borderRadius: 14, fontSize: 17, marginBottom: 12 },
   row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', marginTop: 6 },
+  mini: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 6 },
   btn: { borderWidth: 1, borderRadius: 22, paddingHorizontal: 16, paddingVertical: 12, marginRight: 8, marginBottom: 8, minHeight: 44, justifyContent: 'center' },
   btnText: { fontSize: 14, fontWeight: '700' },
   task: { backgroundColor: '#172133', borderRadius: 14, padding: 14, marginBottom: 10 },
