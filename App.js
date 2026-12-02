@@ -4,7 +4,7 @@ import { SafeAreaView, View, Text, TextInput, Pressable, ScrollView, StyleSheet,
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient } from '@supabase/supabase-js';
 
-const VERSION = 'v0.0.12';
+const VERSION = 'v0.0.13';
 const KEY_STORE = 'life_in_order_gemini_key';
 const CAP_STORE = 'life_in_order_capacity';
 const SUPABASE_URL = 'https://xysxvehorhzhcdvpwfhq.supabase.co';
@@ -49,14 +49,8 @@ const shortDate = d => (d.getMonth() + 1) + '/' + d.getDate();
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const hhmm = (h, m) => pad(h) + ':' + pad(m);
 const mins = t => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
-const fmtTime = t => {
-  const h = Number(t.slice(0, 2));
-  const m = t.slice(3, 5);
-  const ap = h >= 12 ? 'PM' : 'AM';
-  const h12 = h % 12 === 0 ? 12 : h % 12;
-  return h12 + (m === '00' ? '' : ':' + m) + ' ' + ap;
-};
-const fmtHour = h => fmtTime(hhmm(h, 0));
+const fmtTime = t => t.slice(0, 5);
+const fmtHour = h => hhmm(h, 0);
 const endOf = (t, dur) => {
   const tot = Math.min(mins(t) + dur, 1439);
   return hhmm(Math.floor(tot / 60), tot % 60);
@@ -69,10 +63,14 @@ const DURS = [15, 30, 45, 60, 90, 120, 180, 240];
 const CAPS = [6, 8, 10, 12];
 const BUB = 56;
 const SNAP = 80;
+const SLOTS = [];
+for (let m = 420; m <= 1260; m += 30) SLOTS.push(m);
+const slotMin = t => clamp(Math.floor(mins(t) / 30) * 30, 420, 1260);
+const slotLabel = m => hhmm(Math.floor(m / 60), m % 60);
 
 const loadOf = (tasks, events, d) => {
   const sp = tasks
-    .filter(t => t.due_date === d && t.start_time)
+    .filter(t => t.due_date === d && t.start_time && !t.done)
     .map(t => ({ s: mins(t.start_time), e: mins(t.start_time) + (t.duration_min || 60) }))
     .concat(events.filter(e => e.event_date === d && e.start_time).map(e => ({ s: mins(e.start_time), e: mins(e.start_time) + (e.duration_min || 60) })))
     .sort((a, b) => a.s - b.s);
@@ -134,6 +132,7 @@ export default function App() {
   const [authMsg, setAuthMsg] = useState('');
 
   const [tab, setTab] = useState('Today');
+  const [page, setPage] = useState('plan');
   const [sel, setSel] = useState(null);
   const [tasks, setTasks] = useState([]);
   const [events, setEvents] = useState([]);
@@ -141,7 +140,6 @@ export default function App() {
   const [pins, setPins] = useState([]);
   const [pinText, setPinText] = useState('');
   const [pinOpen, setPinOpen] = useState(false);
-  const [showEarly, setShowEarly] = useState(false);
   const [topPick, setTopPick] = useState(false);
   const [cap, setCap] = useState(8);
   const [routineLog, setRoutineLog] = useState([]);
@@ -305,7 +303,7 @@ export default function App() {
       else scrollRef.current.scrollToEnd({ animated: false });
     }, 80);
     return () => clearTimeout(t);
-  }, [tab, sel]);
+  }, [tab, sel, page]);
 
   const load = useCallback(async () => {
     const t = await supabase.from('life_tasks').select('*').order('created_at');
@@ -768,8 +766,8 @@ export default function App() {
       isNew: false,
     });
   };
-  const openNewEvent = (h, d) => {
-    setTimeEdit({ key: 'new', kind: 'event', id: null, date: d || calSel, title: '', h: h == null ? nextHour() : h, m: 0, dur: 60, allDay: false, hadTime: false, isNew: true });
+  const openNewEvent = (h, d, m) => {
+    setTimeEdit({ key: 'new', kind: 'event', id: null, date: d || calSel, title: '', h: h == null ? nextHour() : h, m: m || 0, dur: 60, allDay: false, hadTime: false, isNew: true });
   };
   const openEditEvent = e => {
     setTimeEdit({
@@ -814,6 +812,12 @@ export default function App() {
     setTimeEdit(null);
     await run(supabase.from('life_events').delete().eq('id', te.id));
   };
+  const deleteTaskEdit = async () => {
+    const te = timeEdit;
+    if (!te || !te.id) return;
+    setTimeEdit(null);
+    await run(supabase.from('life_tasks').delete().eq('id', te.id));
+  };
 
   const renderTimeEditor = () => {
     const te = timeEdit;
@@ -857,6 +861,7 @@ export default function App() {
           <Btn solid label='Save' onPress={saveTimeEdit} />
           <Btn label='Cancel' color='#b8c5d8' onPress={() => setTimeEdit(null)} />
           {te.kind === 'task' && te.hadTime && <Btn label='Clear time' color='#ff6b6b' onPress={clearTaskTime} />}
+          {te.kind === 'task' && <Btn label='Delete' color='#ff6b6b' onPress={deleteTaskEdit} />}
           {te.kind === 'event' && !te.isNew && <Btn label='Delete' color='#ff6b6b' onPress={deleteEvent} />}
         </View>
       </View>
@@ -918,30 +923,55 @@ export default function App() {
     </View>
   );
 
+  const slotEntry = x => {
+    if (x.kind === 'task') {
+      const t = x.obj;
+      const q = qOf(t.quadrant);
+      return (
+        <View key={'t' + t.id}>
+          <View style={[s.pEntry, { borderLeftColor: q.color }]}>
+            <Pressable style={{ flex: 1 }} onPress={() => openTaskTime(t)}>
+              <Text style={[s.pText, t.done && s.pDone]}>{t.title}</Text>
+              <Text style={s.pSub}>{rangeStr(t.start_time, t.duration_min)}</Text>
+            </Pressable>
+            <Pressable onPress={() => toggle(t)} style={s.pBox}>
+              <Text style={s.pBoxText}>{t.done ? '\u2713' : ''}</Text>
+            </Pressable>
+          </View>
+          {timeEdit && timeEdit.key === 't' + t.id && renderTimeEditor()}
+        </View>
+      );
+    }
+    const e = x.obj;
+    return (
+      <View key={'e' + e.id}>
+        <View style={[s.pEntry, { borderLeftColor: '#7ab8ff' }]}>
+          <Pressable style={{ flex: 1 }} onPress={() => openEditEvent(e)}>
+            <Text style={s.pText}>{e.title}</Text>
+            <Text style={s.pSub}>{e.allDay ? 'Appointment, all day' : 'Appointment ' + rangeStr(e.start_time, e.duration_min)}</Text>
+          </Pressable>
+        </View>
+        {timeEdit && timeEdit.key === 'e' + e.id && renderTimeEditor()}
+      </View>
+    );
+  };
+
   const renderToday = () => {
-    const nowH = new Date().getHours();
+    const nowD = new Date();
+    const nowSlot = clamp(Math.floor((nowD.getHours() * 60 + nowD.getMinutes()) / 30) * 30, 420, 1260);
     const dayTasks = tasks.filter(t => t.due_date === today);
-    const dayOpen = dayTasks.filter(t => !t.done);
-    const dayDone = dayTasks.filter(t => t.done);
     const dayEvents = events.filter(e => e.event_date === today);
-    const unsched = dayOpen.filter(t => !t.start_time);
-    const allDayEv = dayEvents.filter(e => !e.start_time);
-    const items = dayOpen
+    const entries = dayTasks
       .filter(t => t.start_time)
       .map(t => ({ kind: 'task', start: t.start_time, obj: t }))
-      .concat(dayEvents.filter(e => e.start_time).map(e => ({ kind: 'event', start: e.start_time, obj: e })))
-      .sort((a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : 0));
-    const hourOf = x => clamp(Number(x.start.slice(0, 2)), 6, 22);
-    const inHour = h => items.filter(x => hourOf(x) === h);
-    const defStart = clamp(nowH - 1, 6, 21);
-    const startH = showEarly ? 6 : defStart;
-    const hours = HOURS.filter(h => h >= startH);
-    const hiddenEarly = items.filter(x => hourOf(x) < defStart).length;
+      .concat(dayEvents.filter(e => e.start_time).map(e => ({ kind: 'event', start: e.start_time, obj: e })));
+    const inSlot = m => entries.filter(x => slotMin(x.start) === m);
+    const allDayEv = dayEvents.filter(e => !e.start_time);
+    const todoAll = dayTasks.filter(t => !t.start_time);
     const doNow = tasks.filter(t => !t.done && t.quadrant === 'do');
     const overdueAll = tasks.filter(t => !t.done && t.due_date && t.due_date < today);
     const overdueL = overdueAll.filter(t => t.quadrant !== 'do');
     const topToday = topFor(today);
-    const topLeft = topToday.filter(t => !t.done).length;
     const cands = tasks
       .filter(t => !t.done && (!t.top_date || t.top_date === today || t.top_date < today))
       .sort((a, b) => {
@@ -954,9 +984,10 @@ export default function App() {
     const dayLoad = loadOf(tasks, events, today);
     const pct = cap > 0 ? dayLoad.hours / cap : 0;
     const loadColor = pct > 1 ? '#ff9797' : pct >= 0.8 ? '#ffd180' : '#78e2c3';
+    const blanks = n => Array.from({ length: Math.max(0, n) }, (_, i) => i);
     return (
       <View>
-        <Text style={s.cardTitle}>{WEEKDAYS[new Date().getDay()] + ', ' + niceDate(today)}</Text>
+        <Text style={s.cardTitle}>{WEEKDAYS[nowD.getDay()] + ', ' + niceDate(today)}</Text>
 
         <View style={{ marginBottom: 6 }}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
@@ -969,132 +1000,168 @@ export default function App() {
           {pct > 1 && <Text style={[s.small, { color: '#ff9797', marginTop: 4 }]}>{'Overbooked by ' + (dayLoad.hours - cap).toFixed(1) + ' h. Move something to tomorrow.'}</Text>}
         </View>
 
-        <View style={s.card}>
-          <Text style={s.cardTitle}>Keep in mind</Text>
-          {pins.length === 0 && <Text style={s.muted}>Nothing pinned. Pin a reminder you want to see every day.</Text>}
-          {pins.map(p => (
-            <View key={p.id} style={s.mini}>
-              <Text style={[s.body, { flex: 1, paddingRight: 8 }]}>{p.body}</Text>
-              <Btn label='Clear' color='#b8c5d8' onPress={() => removePin(p.id)} />
-            </View>
-          ))}
-          {pinOpen && (
-            <View style={{ marginTop: 8 }}>
-              <Input style={s.input} placeholder='A note to keep in mind' placeholderTextColor='#8693a8' value={pinText} onChangeText={setPinText} onSubmitEditing={addPin} returnKeyType='done' autoFocus />
-              <View style={s.row}>
-                <Btn solid label='Pin note' onPress={addPin} />
-                <Btn label='Cancel' color='#b8c5d8' onPress={() => { setPinOpen(false); setPinText(''); }} />
-              </View>
-            </View>
-          )}
-          {!pinOpen && (
-            <View style={s.row}>
-              <Btn label='+ Pin a note' color='#ffd180' onPress={() => setPinOpen(true)} />
-            </View>
-          )}
+        <View style={s.row}>
+          <Btn label='Plan' color='#78e2c3' solid={page === 'plan'} onPress={() => setPage('plan')} />
+          <Btn label='Notes and lists' color='#78e2c3' solid={page === 'notes'} onPress={() => setPage('notes')} />
         </View>
 
-        <View style={s.card}>
-          <Text style={s.cardTitle}>Top 3 today</Text>
-          {topToday.length === 0 && <Text style={s.muted}>Pick the three things that make today a win.</Text>}
-          {topToday.map((t, i) => (
-            <View key={t.id} style={s.mini}>
-              <Text style={[s.body, { flex: 1, paddingRight: 8 }, t.done && s.done]}>{(i + 1) + '. ' + t.title}</Text>
-              {!t.done && <Btn solid label='Done' onPress={() => toggle(t)} />}
+        {page === 'plan' && (
+          <View>
+            <View style={s.row}>
+              <Btn solid color='#7ab8ff' label='Add appointment' onPress={() => openNewEvent(null, today)} />
+              {overdueAll.length > 0 && <Btn label={'Move ' + overdueAll.length + ' overdue to today'} color='#ff9797' onPress={() => moveTasks(overdueAll, today)} />}
             </View>
-          ))}
-          {topToday.length > 0 && topLeft === 0 && <Text style={[s.small, { color: '#78e2c3' }]}>All of today's top picks are done.</Text>}
-          {topPick && (
-            <View style={s.editor}>
-              <Text style={s.small}>{'Tap to pick (' + topToday.length + ' of 3)'}</Text>
-              {cands.map(t => {
-                const on = t.top_date === today;
-                const q = qOf(t.quadrant);
+            {timeEdit && timeEdit.key === 'new' && renderTimeEditor()}
+
+            <View style={s.paper}>
+              <View style={s.pHead}>
+                <Text style={s.pHeadText}>Daily Plan</Text>
+                <Text style={s.pHeadText}>{'\u2713'}</Text>
+              </View>
+              {allDayEv.map(e => (
+                <View key={e.id} style={s.pRow}>
+                  <Text style={s.pTime}>all day</Text>
+                  <View style={s.pBody}>{slotEntry({ kind: 'event', obj: { ...e, allDay: true, start_time: '00:00' } })}</View>
+                </View>
+              ))}
+              {SLOTS.map(m => {
+                const list = inSlot(m);
                 return (
-                  <View key={t.id} style={s.mini}>
-                    <View style={{ flex: 1, paddingRight: 8 }}>
-                      <Text style={s.body}>{t.title}</Text>
-                      <Text style={[s.small, { color: q.color }]}>{q.action + (t.due_date ? ' - due ' + niceDate(t.due_date) : '')}</Text>
+                  <View key={m} style={s.pRow}>
+                    <Text style={[s.pTime, m === nowSlot && s.pNow]}>{slotLabel(m)}</Text>
+                    <View style={s.pBody}>
+                      {list.length === 0 && <Pressable style={s.pEmpty} onPress={() => openNewEvent(Math.floor(m / 60), today, m % 60)} />}
+                      {list.map(x => slotEntry(x))}
                     </View>
-                    <Btn solid={on} label={on ? 'Picked' : 'Pick'} color='#ffd180' onPress={() => toggleTop(t)} />
                   </View>
                 );
               })}
-              {cands.length === 0 && <Text style={s.muted}>No open tasks to pick from.</Text>}
             </View>
-          )}
-          <View style={s.row}>
-            <Btn label={topPick ? 'Done picking' : topToday.length ? 'Change picks' : 'Pick Top 3'} color='#ffd180' onPress={() => setTopPick(v => !v)} />
           </View>
-        </View>
+        )}
 
-        <View style={s.row}>
-          <Btn solid color='#7ab8ff' label='Add appointment' onPress={() => openNewEvent(null, today)} />
-          {overdueAll.length > 0 && <Btn label={'Move ' + overdueAll.length + ' overdue to today'} color='#ff9797' onPress={() => moveTasks(overdueAll, today)} />}
-          {defStart > 6 && (
-            <Btn label={showEarly ? 'Hide earlier hours' : 'Show earlier hours' + (hiddenEarly > 0 ? ' (' + hiddenEarly + ')' : '')} color='#b8c5d8' onPress={() => setShowEarly(v => !v)} />
-          )}
-        </View>
-        {timeEdit && timeEdit.key === 'new' && renderTimeEditor()}
-
-        {(unsched.length > 0 || allDayEv.length > 0) && (
+        {page === 'notes' && (
           <View>
-            <Text style={[s.small, { marginTop: 8 }]}>Today, no time yet</Text>
-            {allDayEv.map(e => eventCard(e))}
-            {unsched.map(t => taskCard(t, false))}
-          </View>
-        )}
-
-        <View style={{ marginTop: 10 }}>
-          {hours.map(h => {
-            const list = inHour(h);
-            return (
-              <View key={h} style={s.hourRow}>
-                <Text style={[s.hourLabel, h === nowH && { color: '#ffd180', fontWeight: '800' }]}>{fmtHour(h)}</Text>
-                <View style={s.hourBody}>
-                  {list.length === 0 && (
-                    <Pressable style={s.hourEmpty} onPress={() => openNewEvent(h, today)}>
-                      <Text style={s.hourPlus}>+</Text>
-                    </Pressable>
-                  )}
-                  {list.map(x => (x.kind === 'task' ? taskCard(x.obj, false) : eventCard(x.obj)))}
-                </View>
+            <View style={s.paper}>
+              <View style={s.pHead}>
+                <Text style={s.pHeadText}>Notes</Text>
               </View>
-            );
-          })}
-        </View>
+              <View style={{ padding: 12, minHeight: 120 }}>
+                {pins.length === 0 && <Text style={s.pSub}>Nothing pinned. Pin anything you want to see every day.</Text>}
+                {pins.map(p => (
+                  <View key={p.id} style={s.pLineIn}>
+                    <Text style={[s.pText, { flex: 1 }]}>{p.body}</Text>
+                    <Btn label='Clear' color='#6b6558' onPress={() => removePin(p.id)} />
+                  </View>
+                ))}
+                {pinOpen && (
+                  <View style={{ marginTop: 8 }}>
+                    <Input style={s.input} placeholder='A note to keep in mind' placeholderTextColor='#8693a8' value={pinText} onChangeText={setPinText} onSubmitEditing={addPin} returnKeyType='done' autoFocus />
+                    <View style={s.row}>
+                      <Btn solid color='#2f6f5d' label='Pin note' onPress={addPin} />
+                      <Btn label='Cancel' color='#6b6558' onPress={() => { setPinOpen(false); setPinText(''); }} />
+                    </View>
+                  </View>
+                )}
+                {!pinOpen && (
+                  <View style={s.row}>
+                    <Btn label='+ Pin a note' color='#8a6200' onPress={() => setPinOpen(true)} />
+                  </View>
+                )}
+              </View>
+            </View>
 
-        {dayDone.length > 0 && <Text style={[s.small, { marginTop: 10 }]}>{'Done today (' + dayDone.length + ')'}</Text>}
-        {dayDone.map(t => (
-          <View key={t.id} style={[s.task, { marginTop: 8, opacity: 0.75 }]}>
-            <Text style={[s.body, s.done]}>{t.title}</Text>
-            <View style={s.row}>
-              <Btn label='Reopen' color='#b8c5d8' onPress={() => toggle(t)} />
+            <View style={s.paper}>
+              <View style={s.pHead}>
+                <Text style={s.pHeadText}>Goals for Today</Text>
+                <Btn label={topPick ? 'Done' : 'Pick'} color='#2b2a26' onPress={() => setTopPick(v => !v)} />
+              </View>
+              {[0, 1, 2].map(i => {
+                const t = topToday[i];
+                return (
+                  <View key={i} style={s.pLine}>
+                    <Text style={s.pNum}>{i + 1}</Text>
+                    {t ? (
+                      <Pressable style={{ flex: 1 }} onPress={() => toggleTop(t)}>
+                        <Text style={[s.pText, t.done && s.pDone]}>{t.title}</Text>
+                      </Pressable>
+                    ) : (
+                      <View style={{ flex: 1 }} />
+                    )}
+                    {!!t && (
+                      <Pressable onPress={() => toggle(t)} style={s.pBox}>
+                        <Text style={s.pBoxText}>{t.done ? '\u2713' : ''}</Text>
+                      </Pressable>
+                    )}
+                  </View>
+                );
+              })}
+              {topPick && (
+                <View style={[s.editor, { margin: 10 }]}>
+                  <Text style={s.small}>{'Tap to pick (' + topToday.length + ' of 3)'}</Text>
+                  {cands.map(t => {
+                    const on = t.top_date === today;
+                    const q = qOf(t.quadrant);
+                    return (
+                      <View key={t.id} style={s.mini}>
+                        <View style={{ flex: 1, paddingRight: 8 }}>
+                          <Text style={s.body}>{t.title}</Text>
+                          <Text style={[s.small, { color: q.color }]}>{q.action + (t.due_date ? ' - due ' + niceDate(t.due_date) : '')}</Text>
+                        </View>
+                        <Btn solid={on} label={on ? 'Picked' : 'Pick'} color='#ffd180' onPress={() => toggleTop(t)} />
+                      </View>
+                    );
+                  })}
+                  {cands.length === 0 && <Text style={s.muted}>No open tasks to pick from.</Text>}
+                </View>
+              )}
+            </View>
+
+            <View style={s.paper}>
+              <View style={s.pHead}>
+                <Text style={s.pHeadText}>To Do List</Text>
+              </View>
+              {todoAll.map(t => (
+                <View key={t.id}>
+                  <View style={s.pLine}>
+                    <Pressable style={{ flex: 1 }} onPress={() => openTaskTime(t)}>
+                      <Text style={[s.pText, t.done && s.pDone]}>{t.title}</Text>
+                    </Pressable>
+                    <Pressable onPress={() => toggle(t)} style={s.pBox}>
+                      <Text style={s.pBoxText}>{t.done ? '\u2713' : ''}</Text>
+                    </Pressable>
+                  </View>
+                  {timeEdit && timeEdit.key === 't' + t.id && <View style={{ paddingHorizontal: 10 }}>{renderTimeEditor()}</View>}
+                </View>
+              ))}
+              {blanks(6 - todoAll.length).map(i => (
+                <View key={'b' + i} style={s.pLine} />
+              ))}
+            </View>
+
+            {(doNow.length > 0 || overdueL.length > 0) && (
+              <View style={s.card}>
+                <Text style={s.cardTitle}>On your radar</Text>
+                {doNow.length > 0 && <Text style={[s.small, { color: '#ff9797', marginBottom: 6 }]}>{'Do now (' + doNow.length + ')'}</Text>}
+                {doNow.slice(0, 5).map(t => miniRow(t, t.due_date && t.due_date < today ? 'Overdue - due ' + niceDate(t.due_date) : '', [{ solid: true, label: 'Done', onPress: () => toggle(t) }]))}
+                {doNow.length > 5 && <Text style={s.small}>{'+' + (doNow.length - 5) + ' more in the Matrix'}</Text>}
+                {overdueL.length > 0 && <Text style={[s.small, { color: '#ff9797', marginVertical: 6 }]}>{'Overdue (' + overdueL.length + ')'}</Text>}
+                {overdueL.slice(0, 5).map(t => miniRow(t, 'Due ' + niceDate(t.due_date), [{ solid: true, label: 'Done', onPress: () => toggle(t) }, { label: 'Today', color: '#ffd180', onPress: () => moveTasks([t], today) }, { label: 'Tomorrow', color: '#ffd180', onPress: () => moveTasks([t], addDays(today, 1)) }]))}
+                {overdueL.length > 5 && <Text style={s.small}>{'+' + (overdueL.length - 5) + ' more in Calendar'}</Text>}
+              </View>
+            )}
+
+            <View style={s.card}>
+              <Text style={s.cardTitle}>Daily capacity</Text>
+              <Text style={s.small}>How many hours of scheduled time is a full day for you.</Text>
+              <View style={s.row}>
+                {CAPS.map(v => (
+                  <Btn key={v} label={v + ' h'} color='#78e2c3' solid={cap === v} onPress={() => saveCap(v)} />
+                ))}
+              </View>
             </View>
           </View>
-        ))}
-
-        {(doNow.length > 0 || overdueL.length > 0) && (
-          <View style={s.card}>
-            <Text style={s.cardTitle}>On your radar</Text>
-            {doNow.length > 0 && <Text style={[s.small, { color: '#ff9797', marginBottom: 6 }]}>{'Do now (' + doNow.length + ')'}</Text>}
-            {doNow.slice(0, 5).map(t => miniRow(t, t.due_date && t.due_date < today ? 'Overdue - due ' + niceDate(t.due_date) : '', [{ solid: true, label: 'Done', onPress: () => toggle(t) }]))}
-            {doNow.length > 5 && <Text style={s.small}>{'+' + (doNow.length - 5) + ' more in the Matrix'}</Text>}
-            {overdueL.length > 0 && <Text style={[s.small, { color: '#ff9797', marginVertical: 6 }]}>{'Overdue (' + overdueL.length + ')'}</Text>}
-            {overdueL.slice(0, 5).map(t => miniRow(t, 'Due ' + niceDate(t.due_date), [{ solid: true, label: 'Done', onPress: () => toggle(t) }, { label: 'Today', color: '#ffd180', onPress: () => moveTasks([t], today) }, { label: 'Tomorrow', color: '#ffd180', onPress: () => moveTasks([t], addDays(today, 1)) }]))}
-            {overdueL.length > 5 && <Text style={s.small}>{'+' + (overdueL.length - 5) + ' more in Calendar'}</Text>}
-          </View>
         )}
-
-        <View style={s.card}>
-          <Text style={s.cardTitle}>Daily capacity</Text>
-          <Text style={s.small}>How many hours of scheduled time is a full day for you.</Text>
-          <View style={s.row}>
-            {CAPS.map(v => (
-              <Btn key={v} label={v + ' h'} color='#78e2c3' solid={cap === v} onPress={() => saveCap(v)} />
-            ))}
-          </View>
-        </View>
       </View>
     );
   };
@@ -1740,6 +1807,23 @@ const s = StyleSheet.create({
   hourBody: { flex: 1 },
   hourEmpty: { height: 48, justifyContent: 'center', alignItems: 'flex-end', paddingRight: 12 },
   hourPlus: { color: '#2a3a52', fontSize: 22 },
+  paper: { backgroundColor: '#f3eee3', borderRadius: 18, overflow: 'hidden', marginVertical: 10 },
+  pHead: { backgroundColor: '#c9c4b6', paddingHorizontal: 16, paddingVertical: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  pHeadText: { color: '#2b2a26', fontSize: 17, fontWeight: '700' },
+  pRow: { flexDirection: 'row', borderTopWidth: 1, borderTopColor: '#cfc7b4', minHeight: 46 },
+  pTime: { width: 56, color: '#5b5545', fontSize: 13, paddingTop: 14, paddingLeft: 10 },
+  pNow: { color: '#b45309', fontWeight: '800' },
+  pBody: { flex: 1 },
+  pEmpty: { height: 46 },
+  pEntry: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#e6dfcc', borderLeftWidth: 4, borderRadius: 8, margin: 4, padding: 8 },
+  pText: { color: '#2b2a26', fontSize: 16 },
+  pSub: { color: '#6b6558', fontSize: 12, marginTop: 2 },
+  pDone: { textDecorationLine: 'line-through', color: '#8a8472' },
+  pBox: { width: 30, height: 30, borderWidth: 1.5, borderColor: '#7b745f', borderRadius: 6, alignItems: 'center', justifyContent: 'center', marginLeft: 8 },
+  pBoxText: { color: '#2f6f5d', fontSize: 18, fontWeight: '800' },
+  pLine: { flexDirection: 'row', alignItems: 'center', borderTopWidth: 1, borderTopColor: '#cfc7b4', minHeight: 46, paddingHorizontal: 12 },
+  pLineIn: { flexDirection: 'row', alignItems: 'center', borderBottomWidth: 1, borderBottomColor: '#cfc7b4', paddingVertical: 6 },
+  pNum: { width: 22, color: '#5b5545', fontSize: 15 },
   banner: { backgroundColor: '#172133', marginHorizontal: 12, marginTop: 6, borderRadius: 16, padding: 14 },
   body: { color: '#edf1f8', fontSize: 17, lineHeight: 24 },
   done: { textDecorationLine: 'line-through', color: '#7e8ca1' },
