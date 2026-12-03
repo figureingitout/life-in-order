@@ -1,10 +1,15 @@
 import 'react-native-url-polyfill/auto';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { SafeAreaView, View, Text, TextInput, Pressable, ScrollView, StyleSheet, StatusBar, ActivityIndicator, KeyboardAvoidingView, Platform, Linking, Modal, Animated, PanResponder, AppState, Vibration, Share, useWindowDimensions } from 'react-native';
+import { SafeAreaView, View, Text, Pressable, ScrollView, StatusBar, ActivityIndicator, KeyboardAvoidingView, Platform, Linking, Modal, Animated, PanResponder, AppState, Vibration, useWindowDimensions } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient } from '@supabase/supabase-js';
+import { Q, qOf, WEEKDAYS, MONTHS, pad, toStr, fromStr, addDays, niceDate, shortDate, clamp, hhmm, mins, fmtTime, fmtHour, rangeStr, durLabel, HOURS, HOURS_ALL, DURS, CAPS, BUB, SNAP, SLOTS, slotMin, slotText, loadOf } from './src/util';
+import { s } from './src/styles';
+import { Input, Btn } from './src/ui';
+import Report from './src/Report';
+import { AIPanel, FeedbackPanel, SiriPanel } from './src/Panels';
 
-const VERSION = 'v0.0.13';
+const VERSION = 'v0.0.14';
 const KEY_STORE = 'life_in_order_gemini_key';
 const CAP_STORE = 'life_in_order_capacity';
 const SUPABASE_URL = 'https://xysxvehorhzhcdvpwfhq.supabase.co';
@@ -15,115 +20,11 @@ const supabase = createClient(
 );
 
 const TABS = ['Today', 'Matrix', 'Calendar', 'Routines', 'Report'];
-const Q = [
-  { id: 'do', label: 'Urgent + Important', action: 'Do now', color: '#ff9797' },
-  { id: 'schedule', label: 'Not urgent + Important', action: 'Schedule', color: '#78e2c3' },
-  { id: 'limit', label: 'Urgent + Not important', action: 'Delegate / limit', color: '#ffd180' },
-  { id: 'drop', label: 'Not urgent + Not important', action: 'Reconsider', color: '#b6afff' },
-];
-const KINDS = [
-  { id: 'idea', label: 'Idea' },
-  { id: 'problem', label: 'Problem' },
-  { id: 'love', label: 'Love it' },
-];
-const qOf = id => Q.find(q => q.id === id) || Q[1];
-const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-const pad = n => String(n).padStart(2, '0');
-const toStr = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
-const fromStr = s => {
-  const p = s.split('-').map(Number);
-  return new Date(p[0], p[1] - 1, p[2]);
-};
-const addDays = (s, n) => {
-  const d = fromStr(s);
-  d.setDate(d.getDate() + n);
-  return toStr(d);
-};
-const niceDate = s => {
-  const d = fromStr(s);
-  return MONTHS[d.getMonth()].slice(0, 3) + ' ' + d.getDate();
-};
-const dayKey = d => d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate();
-const shortDate = d => (d.getMonth() + 1) + '/' + d.getDate();
-const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
-const hhmm = (h, m) => pad(h) + ':' + pad(m);
-const mins = t => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
-const fmtTime = t => t.slice(0, 5);
-const fmtHour = h => hhmm(h, 0);
-const endOf = (t, dur) => {
-  const tot = Math.min(mins(t) + dur, 1439);
-  return hhmm(Math.floor(tot / 60), tot % 60);
-};
-const rangeStr = (t, dur) => fmtTime(t) + ' - ' + fmtTime(endOf(t, dur || 60));
-const durLabel = d => (d % 60 === 0 ? d / 60 + 'h' : d < 60 ? d + 'm' : (d / 60).toFixed(1) + 'h');
-const HOURS = [6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22];
-const HOURS_ALL = [5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23];
-const DURS = [15, 30, 45, 60, 90, 120, 180, 240];
-const CAPS = [6, 8, 10, 12];
-const BUB = 56;
-const SNAP = 80;
-const SLOTS = [];
-for (let m = 420; m <= 1260; m += 30) SLOTS.push(m);
-const slotMin = t => clamp(Math.floor(mins(t) / 30) * 30, 420, 1260);
-const slotLabel = m => hhmm(Math.floor(m / 60), m % 60);
-
-const loadOf = (tasks, events, d) => {
-  const sp = tasks
-    .filter(t => t.due_date === d && t.start_time && !t.done)
-    .map(t => ({ s: mins(t.start_time), e: mins(t.start_time) + (t.duration_min || 60) }))
-    .concat(events.filter(e => e.event_date === d && e.start_time).map(e => ({ s: mins(e.start_time), e: mins(e.start_time) + (e.duration_min || 60) })))
-    .sort((a, b) => a.s - b.s);
-  let tot = 0;
-  let over = 0;
-  let maxE = -1;
-  sp.forEach(x => {
-    tot += x.e - x.s;
-    if (x.s < maxE) over++;
-    maxE = Math.max(maxE, x.e);
-  });
-  return { hours: tot / 60, over };
-};
-
-function Input(props) {
-  return <TextInput keyboardAppearance='dark' {...props} />;
-}
-
-function Btn({ label, onPress, color, solid, disabled }) {
-  const c = color || '#78e2c3';
-  return (
-    <Pressable disabled={disabled} onPress={onPress} style={[s.btn, { borderColor: c }, solid && { backgroundColor: c }, disabled && { opacity: 0.5 }]}>
-      <Text style={[s.btnText, { color: solid ? '#10241f' : c }]}>{label}</Text>
-    </Pressable>
-  );
-}
-
-function Stat({ label, value }) {
-  return (
-    <View style={s.stat}>
-      <Text style={s.statValue}>{value}</Text>
-      <Text style={s.statLabel}>{label}</Text>
-    </View>
-  );
-}
-
-function BarRow({ label, value, max, color }) {
-  const pct = max > 0 ? Math.round((value / max) * 100) : 0;
-  return (
-    <View style={{ marginBottom: 10 }}>
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-        <Text style={s.small}>{label}</Text>
-        <Text style={s.small}>{value}</Text>
-      </View>
-      <View style={s.barTrack}>
-        <View style={{ width: pct + '%', height: 10, borderRadius: 5, backgroundColor: color }} />
-      </View>
-    </View>
-  );
-}
 
 export default function App() {
   const scrollRef = useRef(null);
+  const planRef = useRef(null);
+  const scrolledRef = useRef(false);
   const legacyRef = useRef(false);
   const { width: winW, height: winH } = useWindowDimensions();
   const [session, setSession] = useState(undefined);
@@ -140,6 +41,7 @@ export default function App() {
   const [pins, setPins] = useState([]);
   const [pinText, setPinText] = useState('');
   const [pinOpen, setPinOpen] = useState(false);
+  const [editPin, setEditPin] = useState(null);
   const [topPick, setTopPick] = useState(false);
   const [cap, setCap] = useState(8);
   const [routineLog, setRoutineLog] = useState([]);
@@ -297,6 +199,7 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    scrolledRef.current = false;
     const t = setTimeout(() => {
       if (!scrollRef.current) return;
       if (tab === 'Calendar' || tab === 'Today') scrollRef.current.scrollTo({ y: 0, animated: false });
@@ -387,6 +290,14 @@ export default function App() {
     run(supabase.from('life_notes').insert({ body }));
   };
   const removePin = id => run(supabase.from('life_notes').delete().eq('id', id));
+  const savePin = async () => {
+    const ep = editPin;
+    if (!ep) return;
+    const body = ep.text.trim();
+    if (!body) return setErr('A note cannot be empty. Use Clear to remove it.');
+    setEditPin(null);
+    await run(supabase.from('life_notes').update({ body }).eq('id', ep.id));
+  };
 
   const logCorrection = async (t, q, a) => {
     if (!t.ai_quadrant || (q === t.ai_quadrant && a === t.ai_area)) return;
@@ -735,7 +646,7 @@ export default function App() {
   const otherArea = a => (a === 'Work' ? 'Personal' : 'Work');
   const feedUrl = feedToken ? SUPABASE_URL + '/functions/v1/calendar-feed?t=' + feedToken : '';
   const siriUrl = SUPABASE_URL + '/functions/v1/siri-capture';
-  const nextHour = () => clamp(new Date().getHours() + 1, 6, 22);
+  const nextHour = () => clamp(new Date().getHours() + 1, 0, 23);
 
   const topFor = d => tasks.filter(t => t.top_date === d);
   const toggleTop = t => {
@@ -751,7 +662,7 @@ export default function App() {
     await load();
   };
 
-  const openTaskTime = t => {
+  const openTaskTime = (t, keepNoTime) => {
     setTimeEdit({
       key: 't' + t.id,
       kind: 'task',
@@ -761,7 +672,7 @@ export default function App() {
       h: t.start_time ? Number(t.start_time.slice(0, 2)) : nextHour(),
       m: t.start_time ? Number(t.start_time.slice(3, 5)) : 0,
       dur: t.duration_min || 60,
-      allDay: false,
+      allDay: keepNoTime ? !t.start_time : false,
       hadTime: !!t.start_time,
       isNew: false,
     });
@@ -787,12 +698,12 @@ export default function App() {
   const saveTimeEdit = async () => {
     const te = timeEdit;
     if (!te) return;
+    if (!te.title.trim()) return setErr('Give it a title.');
     const start = te.allDay ? null : hhmm(te.h, te.m);
     let r;
     if (te.kind === 'task') {
-      r = await supabase.from('life_tasks').update({ start_time: start, duration_min: start ? te.dur : null, due_date: te.date }).eq('id', te.id);
+      r = await supabase.from('life_tasks').update({ title: te.title.trim(), start_time: start, duration_min: start ? te.dur : null, due_date: te.date }).eq('id', te.id);
     } else {
-      if (!te.title.trim()) return setErr('Give the appointment a title.');
       const row = { title: te.title.trim(), event_date: te.date, start_time: start, duration_min: te.dur };
       r = te.isNew ? await supabase.from('life_events').insert(row) : await supabase.from('life_events').update(row).eq('id', te.id);
     }
@@ -824,16 +735,12 @@ export default function App() {
     const upd = p => setTimeEdit(c => ({ ...c, ...p }));
     return (
       <View style={s.editor}>
-        <Text style={s.small}>{(te.kind === 'event' ? (te.isNew ? 'New appointment' : 'Edit appointment') : 'Set time') + ' - ' + niceDate(te.date)}</Text>
-        {te.kind === 'event' && (
-          <Input style={[s.input, { marginTop: 8 }]} placeholder='Appointment (for example, Dentist)' placeholderTextColor='#8693a8' value={te.title} onChangeText={v => upd({ title: v })} />
-        )}
-        {te.kind === 'event' && (
-          <View style={s.row}>
-            <Btn label='Specific time' color='#b8c5d8' solid={!te.allDay} onPress={() => upd({ allDay: false })} />
-            <Btn label='All day' color='#b8c5d8' solid={te.allDay} onPress={() => upd({ allDay: true })} />
-          </View>
-        )}
+        <Text style={s.small}>{(te.kind === 'event' ? (te.isNew ? 'New appointment' : 'Edit appointment') : 'Edit task') + ' - ' + niceDate(te.date)}</Text>
+        <Input style={[s.input, { marginTop: 8 }]} placeholder={te.kind === 'event' ? 'Appointment (for example, Dentist)' : 'Task'} placeholderTextColor='#8693a8' value={te.title} onChangeText={v => upd({ title: v })} />
+        <View style={s.row}>
+          <Btn label={te.kind === 'event' ? 'Specific time' : 'Set a time'} color='#b8c5d8' solid={!te.allDay} onPress={() => upd({ allDay: false })} />
+          <Btn label={te.kind === 'event' ? 'All day' : 'No time'} color='#b8c5d8' solid={te.allDay} onPress={() => upd({ allDay: true })} />
+        </View>
         {!te.allDay && (
           <View>
             <Text style={[s.small, { marginTop: 6, marginBottom: 6 }]}>Hour</Text>
@@ -886,7 +793,7 @@ export default function App() {
         <Text style={[s.small, overdue && { color: '#ff9797' }]}>{t.area + (t.start_time ? ' - ' + rangeStr(t.start_time, t.duration_min) : '') + (t.due_date ? ' - due ' + niceDate(t.due_date) + (overdue ? ' (overdue)' : '') : '') + (t.ai_quadrant ? ' - placed by AI' : '')}</Text>
         <View style={s.row}>
           <Btn solid label='Done' onPress={() => toggle(t)} />
-          <Btn label='Time' color='#7ab8ff' onPress={() => openTaskTime(t)} />
+          <Btn label='Edit / time' color='#7ab8ff' onPress={() => openTaskTime(t, true)} />
           <Btn label='Date' color='#ffd180' onPress={() => setDateFor(dateFor === t.id ? null : t.id)} />
           {showMove && Q.filter(x => x.id !== t.quadrant).map(x => (
             <Btn key={x.id} label={'Move: ' + x.action} color={x.color} onPress={() => adjust(t, x.id, t.area)} />
@@ -930,7 +837,7 @@ export default function App() {
       return (
         <View key={'t' + t.id}>
           <View style={[s.pEntry, { borderLeftColor: q.color }]}>
-            <Pressable style={{ flex: 1 }} onPress={() => openTaskTime(t)}>
+            <Pressable style={{ flex: 1 }} onPress={() => openTaskTime(t, true)}>
               <Text style={[s.pText, t.done && s.pDone]}>{t.title}</Text>
               <Text style={s.pSub}>{rangeStr(t.start_time, t.duration_min)}</Text>
             </Pressable>
@@ -958,7 +865,7 @@ export default function App() {
 
   const renderToday = () => {
     const nowD = new Date();
-    const nowSlot = clamp(Math.floor((nowD.getHours() * 60 + nowD.getMinutes()) / 30) * 30, 420, 1260);
+    const nowSlot = Math.floor((nowD.getHours() * 60 + nowD.getMinutes()) / 30) * 30;
     const dayTasks = tasks.filter(t => t.due_date === today);
     const dayEvents = events.filter(e => e.event_date === today);
     const entries = dayTasks
@@ -1016,26 +923,37 @@ export default function App() {
             <View style={s.paper}>
               <View style={s.pHead}>
                 <Text style={s.pHeadText}>Daily Plan</Text>
-                <Text style={s.pHeadText}>{'\u2713'}</Text>
+                <Text style={s.pHeadSub}>Scroll for the full 24 hours</Text>
               </View>
               {allDayEv.map(e => (
                 <View key={e.id} style={s.pRow}>
-                  <Text style={s.pTime}>all day</Text>
+                  <Text style={s.pTime}>All day</Text>
                   <View style={s.pBody}>{slotEntry({ kind: 'event', obj: { ...e, allDay: true, start_time: '00:00' } })}</View>
                 </View>
               ))}
-              {SLOTS.map(m => {
-                const list = inSlot(m);
-                return (
-                  <View key={m} style={s.pRow}>
-                    <Text style={[s.pTime, m === nowSlot && s.pNow]}>{slotLabel(m)}</Text>
-                    <View style={s.pBody}>
-                      {list.length === 0 && <Pressable style={s.pEmpty} onPress={() => openNewEvent(Math.floor(m / 60), today, m % 60)} />}
-                      {list.map(x => slotEntry(x))}
+              <ScrollView ref={planRef} style={s.pScroll} nestedScrollEnabled showsVerticalScrollIndicator>
+                {SLOTS.map(m => {
+                  const list = inSlot(m);
+                  return (
+                    <View
+                      key={m}
+                      style={s.pRow}
+                      onLayout={m === nowSlot ? ev => {
+                        if (scrolledRef.current) return;
+                        scrolledRef.current = true;
+                        const y = Math.max(0, ev.nativeEvent.layout.y - 92);
+                        setTimeout(() => { if (planRef.current) planRef.current.scrollTo({ y, animated: false }); }, 60);
+                      } : undefined}
+                    >
+                      <Text style={[s.pTime, m === nowSlot && s.pNow]}>{slotText(m)}</Text>
+                      <View style={s.pBody}>
+                        {list.length === 0 && <Pressable style={s.pEmpty} onPress={() => openNewEvent(Math.floor(m / 60), today, m % 60)} />}
+                        {list.map(x => slotEntry(x))}
+                      </View>
                     </View>
-                  </View>
-                );
-              })}
+                  );
+                })}
+              </ScrollView>
             </View>
           </View>
         )}
@@ -1045,13 +963,26 @@ export default function App() {
             <View style={s.paper}>
               <View style={s.pHead}>
                 <Text style={s.pHeadText}>Notes</Text>
+                <Text style={s.pHeadSub}>Tap a note to edit</Text>
               </View>
               <View style={{ padding: 12, minHeight: 120 }}>
                 {pins.length === 0 && <Text style={s.pSub}>Nothing pinned. Pin anything you want to see every day.</Text>}
                 {pins.map(p => (
                   <View key={p.id} style={s.pLineIn}>
-                    <Text style={[s.pText, { flex: 1 }]}>{p.body}</Text>
-                    <Btn label='Clear' color='#6b6558' onPress={() => removePin(p.id)} />
+                    {editPin && editPin.id === p.id ? (
+                      <View style={{ flex: 1 }}>
+                        <Input style={s.input} multiline autoFocus value={editPin.text} onChangeText={v => setEditPin({ id: p.id, text: v })} />
+                        <View style={s.row}>
+                          <Btn solid color='#2f6f5d' label='Save' onPress={savePin} />
+                          <Btn label='Cancel' color='#6b6558' onPress={() => setEditPin(null)} />
+                          <Btn label='Clear' color='#b03a3a' onPress={() => { setEditPin(null); removePin(p.id); }} />
+                        </View>
+                      </View>
+                    ) : (
+                      <Pressable style={{ flex: 1, paddingVertical: 6 }} onPress={() => setEditPin({ id: p.id, text: p.body })}>
+                        <Text style={s.pText}>{p.body}</Text>
+                      </Pressable>
+                    )}
                   </View>
                 ))}
                 {pinOpen && (
@@ -1079,20 +1010,23 @@ export default function App() {
               {[0, 1, 2].map(i => {
                 const t = topToday[i];
                 return (
-                  <View key={i} style={s.pLine}>
-                    <Text style={s.pNum}>{i + 1}</Text>
-                    {t ? (
-                      <Pressable style={{ flex: 1 }} onPress={() => toggleTop(t)}>
-                        <Text style={[s.pText, t.done && s.pDone]}>{t.title}</Text>
-                      </Pressable>
-                    ) : (
-                      <View style={{ flex: 1 }} />
-                    )}
-                    {!!t && (
-                      <Pressable onPress={() => toggle(t)} style={s.pBox}>
-                        <Text style={s.pBoxText}>{t.done ? '\u2713' : ''}</Text>
-                      </Pressable>
-                    )}
+                  <View key={i}>
+                    <View style={s.pLine}>
+                      <Text style={s.pNum}>{i + 1}</Text>
+                      {t ? (
+                        <Pressable style={{ flex: 1 }} onPress={() => openTaskTime(t, true)}>
+                          <Text style={[s.pText, t.done && s.pDone]}>{t.title}</Text>
+                        </Pressable>
+                      ) : (
+                        <View style={{ flex: 1 }} />
+                      )}
+                      {!!t && (
+                        <Pressable onPress={() => toggle(t)} style={s.pBox}>
+                          <Text style={s.pBoxText}>{t.done ? '\u2713' : ''}</Text>
+                        </Pressable>
+                      )}
+                    </View>
+                    {!!t && timeEdit && timeEdit.key === 't' + t.id && <View style={{ paddingHorizontal: 10 }}>{renderTimeEditor()}</View>}
                   </View>
                 );
               })}
@@ -1120,11 +1054,12 @@ export default function App() {
             <View style={s.paper}>
               <View style={s.pHead}>
                 <Text style={s.pHeadText}>To Do List</Text>
+                <Text style={s.pHeadSub}>Tap a line to edit</Text>
               </View>
               {todoAll.map(t => (
                 <View key={t.id}>
                   <View style={s.pLine}>
-                    <Pressable style={{ flex: 1 }} onPress={() => openTaskTime(t)}>
+                    <Pressable style={{ flex: 1 }} onPress={() => openTaskTime(t, true)}>
                       <Text style={[s.pText, t.done && s.pDone]}>{t.title}</Text>
                     </Pressable>
                     <Pressable onPress={() => toggle(t)} style={s.pBox}>
@@ -1375,254 +1310,9 @@ export default function App() {
     );
   };
 
-  const renderReport = () => {
-    const now = new Date();
-    const sod = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    const daysAgo = n => new Date(sod.getFullYear(), sod.getMonth(), sod.getDate() - n);
-    const doneT = tasks.filter(t => t.done && t.completed_at).map(t => ({ ...t, when: new Date(t.completed_at) }));
-    const countSince = d => doneT.filter(t => t.when >= d).length;
-    const todayN = countSince(sod);
-    const week = countSince(daysAgo(6));
-    const month = countSince(new Date(now.getFullYear(), now.getMonth(), 1));
-    const series = [];
-    for (let i = 13; i >= 0; i--) {
-      const start = daysAgo(i);
-      const end = daysAgo(i - 1);
-      series.push({ label: shortDate(start), count: doneT.filter(t => t.when >= start && t.when < end).length });
-    }
-    const maxDay = Math.max(1, ...series.map(x => x.count));
-    const avg = (series.reduce((a, x) => a + x.count, 0) / 14).toFixed(1);
-    const keys = new Set(doneT.map(t => dayKey(t.when)));
-    let i = keys.has(dayKey(sod)) ? 0 : 1;
-    let streak = 0;
-    while (keys.has(dayKey(daysAgo(i)))) {
-      streak++;
-      i++;
-    }
-    const last30 = doneT.filter(t => t.when >= daysAgo(29));
-    const byQ = Q.map(q => ({ q, n: last30.filter(t => t.quadrant === q.id).length }));
-    const maxQ = Math.max(1, ...byQ.map(x => x.n));
-    const byA = ['Work', 'Personal'].map(a => ({ a, n: last30.filter(t => t.area === a).length }));
-    const maxA = Math.max(1, ...byA.map(x => x.n));
-    const addedWeek = tasks.filter(t => new Date(t.created_at) >= daysAgo(6)).length;
-    const recent = doneT.slice().sort((a, b) => b.when - a.when).slice(0, 8);
-    const undated = tasks.filter(t => t.done && !t.completed_at).length;
-    const logs = routineLog.map(l => ({ ...l, when: new Date(l.completed_at) }));
-    const rToday = logs.filter(l => l.when >= sod).length;
-    const r7 = logs.filter(l => l.when >= daysAgo(6)).length;
-    const r30 = logs.filter(l => l.when >= daysAgo(29));
-    const byR = {};
-    r30.forEach(l => {
-      byR[l.routine_title] = (byR[l.routine_title] || 0) + 1;
-    });
-    const rList = Object.keys(byR).map(k => ({ k, n: byR[k] })).sort((a, b) => b.n - a.n).slice(0, 6);
-    const maxR = Math.max(1, ...rList.map(x => x.n));
-    return (
-      <View>
-        <Text style={s.muted}>What you have finished. Counts start from when tasks are checked off in this version.</Text>
-        <View style={s.statRow}>
-          <Stat label='Today' value={todayN} />
-          <Stat label='Last 7 days' value={week} />
-          <Stat label='This month' value={month} />
-        </View>
-        <View style={s.statRow}>
-          <Stat label='Day streak' value={streak} />
-          <Stat label='Avg / day (14d)' value={avg} />
-          <Stat label='Open now' value={openCount} />
-        </View>
-        <View style={s.card}>
-          <Text style={s.cardTitle}>Last 14 days</Text>
-          <View style={{ flexDirection: 'row', alignItems: 'flex-end', height: 110 }}>
-            {series.map((x, idx) => (
-              <View key={idx} style={{ flex: 1, alignItems: 'center', justifyContent: 'flex-end' }}>
-                <Text style={s.barNum}>{x.count > 0 ? x.count : ''}</Text>
-                <View style={{ width: 12, height: Math.max(3, Math.round((x.count / maxDay) * 80)), borderRadius: 4, backgroundColor: x.count > 0 ? '#78e2c3' : '#2a3a52' }} />
-              </View>
-            ))}
-          </View>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 6 }}>
-            <Text style={s.small}>{series[0].label}</Text>
-            <Text style={s.small}>{series[13].label}</Text>
-          </View>
-        </View>
-        <View style={s.card}>
-          <Text style={s.cardTitle}>By box (last 30 days)</Text>
-          {byQ.map(x => (
-            <BarRow key={x.q.id} label={x.q.action} value={x.n} max={maxQ} color={x.q.color} />
-          ))}
-          <Text style={[s.cardTitle, { marginTop: 8 }]}>Work vs Personal (last 30 days)</Text>
-          {byA.map(x => (
-            <BarRow key={x.a} label={x.a} value={x.n} max={maxA} color={x.a === 'Work' ? '#ffd180' : '#b6afff'} />
-          ))}
-        </View>
-        <View style={s.card}>
-          <Text style={s.cardTitle}>Routine steps</Text>
-          <View style={s.statRow}>
-            <Stat label='Today' value={rToday} />
-            <Stat label='Last 7 days' value={r7} />
-            <Stat label='Last 30 days' value={r30.length} />
-          </View>
-          {rList.length === 0 && <Text style={[s.muted, { marginTop: 10 }]}>Check off a routine step and it will be counted here.</Text>}
-          <View style={{ marginTop: 10 }}>
-            {rList.map(x => (
-              <BarRow key={x.k} label={x.k} value={x.n} max={maxR} color='#b6afff' />
-            ))}
-          </View>
-        </View>
-        <View style={s.card}>
-          <Text style={s.cardTitle}>This week</Text>
-          <Text style={s.body}>{'Added ' + addedWeek + ', finished ' + week + '.'}</Text>
-          {undated > 0 && <Text style={[s.small, { marginTop: 6 }]}>{undated + ' older done task(s) have no completion date and are not counted above.'}</Text>}
-        </View>
-        <View style={s.card}>
-          <Text style={s.cardTitle}>Recently finished</Text>
-          {recent.length === 0 && <Text style={s.muted}>Nothing finished yet. Tap Done on a task.</Text>}
-          {recent.map(t => (
-            <Text key={t.id} style={[s.body, { marginBottom: 6 }]}>{shortDate(t.when) + '  ' + t.title}</Text>
-          ))}
-        </View>
-      </View>
-    );
-  };
-
-  const renderAI = () => (
-    <View>
-      <Text style={s.cardTitle}>Ask AI</Text>
-      <Text style={s.muted}>Sort a longer brain dump, review the matrix, plan your day hour by hour, or get routine ideas. The assistant only suggests, and nothing changes until you approve it. Text you send goes to Google Gemini, so keep sensitive details out.</Text>
-
-      <View style={s.card}>
-        <Text style={s.cardTitle}>Ask the assistant</Text>
-        {!!aiErr && <Text style={[s.small, { color: '#ff9797', marginBottom: 8 }]}>{aiErr}</Text>}
-        {aiBusy && <ActivityIndicator color='#78e2c3' style={{ marginBottom: 8 }} />}
-        <Input style={[s.input, { minHeight: 100 }]} multiline placeholder='A brain dump to sort, a routine goal, or notes about your day...' placeholderTextColor='#8693a8' value={aiText} onChangeText={setAiText} />
-        <View style={s.row}>
-          <Btn solid disabled={aiBusy || !aiText.trim()} label='Sort it' onPress={() => askAI('sort')} />
-          <Btn disabled={aiBusy || openCount === 0} label='Review my matrix' color='#b8c5d8' onPress={() => askAI('review')} />
-          <Btn disabled={aiBusy || openCount === 0} label='Plan my day' color='#ffd180' onPress={() => askAI('plan')} />
-          <Btn disabled={aiBusy || !aiText.trim()} label='Suggest a routine' color='#b6afff' onPress={() => askAI('routine')} />
-        </View>
-      </View>
-
-      {!!aiSummary && <Text style={[s.muted, { marginBottom: 8 }]}>{aiSummary}</Text>}
-
-      {aiOut.map(sg => {
-        const q = qOf(sg.quadrant);
-        return (
-          <View key={sg.key} style={[s.task, { borderLeftWidth: 4, borderLeftColor: q.color }]}>
-            <Text style={s.body}>{sg.title}</Text>
-            <Text style={[s.small, { color: q.color }]}>{q.action + ' - ' + sg.area + (sg.due_date ? ' - due ' + niceDate(sg.due_date) : '') + (sg.task_id ? ' - move existing task' : ' - new task')}</Text>
-            <Text style={[s.small, { marginTop: 4 }]}>{sg.reason}</Text>
-            <View style={[s.row, { marginTop: 8 }]}>
-              <Btn solid color={q.color} label='Approve' onPress={() => approve(sg)} />
-              <Btn color='#b8c5d8' label='Reject' onPress={() => reject(sg)} />
-            </View>
-          </View>
-        );
-      })}
-
-      {aiPlan.length > 0 && (
-        <View style={s.card}>
-          <Text style={s.cardTitle}>Suggested schedule for today</Text>
-          {aiPlan.map(p => (
-            <View key={p.key} style={{ marginBottom: 12 }}>
-              <Text style={[s.small, { color: '#ffd180' }]}>{rangeStr(p.start_time, p.duration_min)}</Text>
-              <Text style={s.body}>{p.title}</Text>
-              <Text style={s.small}>{p.reason}</Text>
-              <View style={s.row}>
-                <Btn solid label='Add to schedule' onPress={() => approvePlan(p)} />
-                <Btn label='Skip' color='#b8c5d8' onPress={() => setAiPlan(c => c.filter(x => x.key !== p.key))} />
-              </View>
-            </View>
-          ))}
-          <View style={s.row}>
-            <Btn solid color='#ffd180' label='Add all' onPress={approveAllPlan} />
-            <Btn label='Clear' color='#b8c5d8' onPress={() => setAiPlan([])} />
-          </View>
-        </View>
-      )}
-
-      {aiRoutines.map(rt => (
-        <View key={rt.key} style={[s.task, { borderLeftWidth: 4, borderLeftColor: '#b6afff' }]}>
-          <Text style={s.body}>{rt.title}</Text>
-          {(rt.steps || []).map((st, i2) => (
-            <Text key={i2} style={s.small}>{(i2 + 1) + '. ' + st}</Text>
-          ))}
-          <Text style={[s.small, { marginTop: 4 }]}>{rt.reason}</Text>
-          <View style={[s.row, { marginTop: 8 }]}>
-            <Btn solid color='#b6afff' label='Add routine' onPress={() => approveRoutine(rt)} />
-            <Btn color='#b8c5d8' label='Reject' onPress={() => rejectRoutine(rt)} />
-          </View>
-        </View>
-      ))}
-
-      <View style={s.card}>
-        <Text style={s.cardTitle}>Your own Gemini key</Text>
-        <Text style={s.small}>{geminiKey ? 'A personal key is saved on this phone and used for your AI requests.' : 'Optional for the owner. Required for everyone else. Get a free key at aistudio.google.com/apikey. It stays on this phone and is never saved on the server.'}</Text>
-        {!geminiKey && (
-          <Input style={[s.input, { marginTop: 10 }]} placeholder='Paste your Gemini API key' placeholderTextColor='#8693a8' autoCapitalize='none' autoCorrect={false} secureTextEntry value={keyDraft} onChangeText={setKeyDraft} />
-        )}
-        <View style={s.row}>
-          {!geminiKey && <Btn solid disabled={!keyDraft.trim()} label='Save key' onPress={saveKey} />}
-          {!!geminiKey && <Btn color='#ff6b6b' label='Remove key' onPress={clearKey} />}
-        </View>
-      </View>
-    </View>
-  );
-
-  const renderFeedback = () => (
-    <View>
-      <Text style={s.cardTitle}>Feedback</Text>
-      <Text style={s.small}>Sent with the screen you were on, the app version, and the last error shown, if any.</Text>
-      <View style={s.row}>
-        {KINDS.map(k => (
-          <Btn key={k.id} label={k.label} color='#b8c5d8' solid={fbKind === k.id} onPress={() => setFbKind(k.id)} />
-        ))}
-      </View>
-      <Input style={[s.input, { minHeight: 120, marginTop: 8 }]} multiline placeholder='What would make this better, or what went wrong?' placeholderTextColor='#8693a8' value={fbText} onChangeText={setFbText} />
-      {!!fbMsg && <Text style={[s.small, { marginBottom: 8, color: fbMsg.indexOf('Thanks') === 0 ? '#78e2c3' : '#ff9797' }]}>{fbMsg}</Text>}
-      {fbBusy ? <ActivityIndicator color='#78e2c3' /> : <Btn solid disabled={!fbText.trim()} label='Send' onPress={sendFeedback} />}
-    </View>
-  );
-
-  const renderSiri = () => (
-    <View>
-      <Text style={s.cardTitle}>Siri and Shortcuts</Text>
-      <Text style={s.muted}>Say "Hey Siri, Add to Life In Order", then speak. The AI files it as a task in your matrix, or as an appointment on your calendar if it has a clock time. You set this up once in the Shortcuts app.</Text>
-
-      {!siriToken && (
-        <View style={s.row}>
-          <Btn solid label='Create my Siri key' onPress={createSiri} />
-        </View>
-      )}
-
-      {!!siriToken && (
-        <View style={s.card}>
-          <Text style={s.small}>Web address (for the Shortcut)</Text>
-          <Text selectable style={[s.small, { color: '#78e2c3', marginTop: 4, marginBottom: 8 }]}>{siriUrl}</Text>
-          <Text style={s.small}>Your Siri key</Text>
-          <Text selectable style={[s.small, { color: '#ffd180', marginTop: 4 }]}>{siriToken}</Text>
-          <View style={s.row}>
-            <Btn label='Copy address' color='#78e2c3' onPress={() => Share.share({ message: siriUrl })} />
-            <Btn label='Copy key' color='#ffd180' onPress={() => Share.share({ message: siriToken })} />
-            <Btn label='Open Shortcuts' color='#7ab8ff' onPress={() => Linking.openURL('shortcuts://')} />
-            <Btn label='Reset key' color='#ff6b6b' onPress={resetSiri} />
-          </View>
-          <Text style={[s.small, { marginTop: 6, color: '#ffd180' }]}>The key can only add items. It cannot read, edit or delete anything. Keep it private, and reset it if it leaks.</Text>
-        </View>
-      )}
-
-      <View style={s.card}>
-        <Text style={s.cardTitle}>Set it up (about 3 minutes)</Text>
-        <Text style={s.body}>1. Open Shortcuts, tap +, and name the shortcut Add to Life In Order. That name is what you say to Siri.</Text>
-        <Text style={[s.body, { marginTop: 8 }]}>2. Add the action Dictate Text.</Text>
-        <Text style={[s.body, { marginTop: 8 }]}>3. Add Get Contents of URL. Paste the web address above. Tap Show More, set Method to POST, add the header x-siri-token with your key as the value, set Request Body to JSON, and add a Text field named text whose value is the Dictated Text variable.</Text>
-        <Text style={[s.body, { marginTop: 8 }]}>4. Add Get Dictionary Value, set to get the value for message from Contents of URL.</Text>
-        <Text style={[s.body, { marginTop: 8 }]}>5. Add Speak Text (or Show Result) with that value so Siri tells you what it added.</Text>
-        <Text style={[s.small, { marginTop: 10 }]}>Tip: put this shortcut on your Action Button or Lock Screen. Times are read in Central time unless you add a Date field to the JSON. For someone else's account, also add the header x-gemini-key with that account's own Gemini key.</Text>
-      </View>
-    </View>
-  );
-
+  const aiProps = { aiErr, aiBusy, aiText, setAiText, askAI, openCount, aiSummary, aiOut, approve, reject, aiPlan, setAiPlan, approvePlan, approveAllPlan, aiRoutines, approveRoutine, rejectRoutine, geminiKey, keyDraft, setKeyDraft, saveKey, clearKey };
+  const fbProps = { fbKind, setFbKind, fbText, setFbText, fbMsg, fbBusy, sendFeedback };
+  const siriProps = { siriToken, siriUrl, createSiri, resetSiri };
   const pq = placed ? qOf(placed.q) : null;
 
   return (
@@ -1646,7 +1336,7 @@ export default function App() {
 
           {tab === 'Calendar' && renderCalendar()}
 
-          {tab === 'Report' && renderReport()}
+          {tab === 'Report' && <Report tasks={tasks} routineLog={routineLog} openCount={openCount} />}
 
           {tab === 'Routines' && (
             <View>
@@ -1752,7 +1442,7 @@ export default function App() {
           <KeyboardAvoidingView style={{ flex: 1, justifyContent: 'flex-end' }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
             <View style={s.sheet}>
               <ScrollView style={{ flexShrink: 1 }} contentContainerStyle={{ padding: 16 }} keyboardShouldPersistTaps='handled'>
-                {sheet === 'ai' ? renderAI() : sheet === 'siri' ? renderSiri() : renderFeedback()}
+                {sheet === 'ai' ? <AIPanel {...aiProps} /> : sheet === 'siri' ? <SiriPanel {...siriProps} /> : <FeedbackPanel {...fbProps} />}
               </ScrollView>
               <View style={s.sheetSwitch}>
                 <Pressable onPress={() => setSheet('ai')} style={[s.switchBtn, sheet === 'ai' && s.navActive]}>
@@ -1775,81 +1465,3 @@ export default function App() {
     </SafeAreaView>
   );
 }
-
-const s = StyleSheet.create({
-  app: { flex: 1, backgroundColor: '#0c1220' },
-  header: { paddingHorizontal: 24, paddingTop: 12, paddingBottom: 8 },
-  titleRow: { marginTop: 12, marginBottom: 6 },
-  brand: { color: '#78e2c3', fontSize: 11, fontWeight: '800', letterSpacing: 3, marginBottom: 6 },
-  title: { color: '#f5f7fb', fontSize: 28, fontWeight: '800', marginBottom: 4 },
-  inner: { paddingHorizontal: 20, paddingBottom: 12, width: '100%', maxWidth: 700, alignSelf: 'center' },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', marginTop: 12 },
-  tile: { width: '48%', minHeight: 190, backgroundColor: '#172133', borderRadius: 16, borderTopWidth: 5, padding: 12, marginBottom: 14 },
-  tileAction: { fontSize: 18, fontWeight: '800' },
-  tileLabel: { color: '#b8c5d8', fontSize: 12, marginTop: 3 },
-  tileCount: { color: '#f5f7fb', fontSize: 30, fontWeight: '800', marginVertical: 8 },
-  tileTask: { color: '#d8e2f1', fontSize: 13, lineHeight: 19 },
-  backBtn: { paddingVertical: 14 },
-  backText: { color: '#78e2c3', fontWeight: '700', fontSize: 16 },
-  qTitle: { fontSize: 28, fontWeight: '800' },
-  card: { backgroundColor: '#172133', borderRadius: 18, padding: 16, marginVertical: 10 },
-  cardTitle: { color: '#f5f7fb', fontSize: 19, fontWeight: '700', marginBottom: 8 },
-  input: { backgroundColor: '#0c1423', color: '#f5f7fb', padding: 16, borderRadius: 14, fontSize: 17, marginBottom: 12 },
-  row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', marginTop: 6 },
-  mini: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 6 },
-  btn: { borderWidth: 1, borderRadius: 22, paddingHorizontal: 16, paddingVertical: 12, marginRight: 8, marginBottom: 8, minHeight: 44, justifyContent: 'center' },
-  btnText: { fontSize: 14, fontWeight: '700' },
-  task: { backgroundColor: '#172133', borderRadius: 14, padding: 14, marginBottom: 10 },
-  event: { backgroundColor: '#172133', borderRadius: 14, padding: 14, marginTop: 10, borderLeftWidth: 4, borderLeftColor: '#7ab8ff' },
-  editor: { backgroundColor: '#0f1828', borderRadius: 14, padding: 12, marginTop: 10 },
-  hourRow: { flexDirection: 'row', borderTopWidth: 1, borderTopColor: '#1d2a40', minHeight: 48 },
-  hourLabel: { width: 64, color: '#7e8ca1', fontSize: 12, paddingTop: 10 },
-  hourBody: { flex: 1 },
-  hourEmpty: { height: 48, justifyContent: 'center', alignItems: 'flex-end', paddingRight: 12 },
-  hourPlus: { color: '#2a3a52', fontSize: 22 },
-  paper: { backgroundColor: '#f3eee3', borderRadius: 18, overflow: 'hidden', marginVertical: 10 },
-  pHead: { backgroundColor: '#c9c4b6', paddingHorizontal: 16, paddingVertical: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  pHeadText: { color: '#2b2a26', fontSize: 17, fontWeight: '700' },
-  pRow: { flexDirection: 'row', borderTopWidth: 1, borderTopColor: '#cfc7b4', minHeight: 46 },
-  pTime: { width: 56, color: '#5b5545', fontSize: 13, paddingTop: 14, paddingLeft: 10 },
-  pNow: { color: '#b45309', fontWeight: '800' },
-  pBody: { flex: 1 },
-  pEmpty: { height: 46 },
-  pEntry: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#e6dfcc', borderLeftWidth: 4, borderRadius: 8, margin: 4, padding: 8 },
-  pText: { color: '#2b2a26', fontSize: 16 },
-  pSub: { color: '#6b6558', fontSize: 12, marginTop: 2 },
-  pDone: { textDecorationLine: 'line-through', color: '#8a8472' },
-  pBox: { width: 30, height: 30, borderWidth: 1.5, borderColor: '#7b745f', borderRadius: 6, alignItems: 'center', justifyContent: 'center', marginLeft: 8 },
-  pBoxText: { color: '#2f6f5d', fontSize: 18, fontWeight: '800' },
-  pLine: { flexDirection: 'row', alignItems: 'center', borderTopWidth: 1, borderTopColor: '#cfc7b4', minHeight: 46, paddingHorizontal: 12 },
-  pLineIn: { flexDirection: 'row', alignItems: 'center', borderBottomWidth: 1, borderBottomColor: '#cfc7b4', paddingVertical: 6 },
-  pNum: { width: 22, color: '#5b5545', fontSize: 15 },
-  banner: { backgroundColor: '#172133', marginHorizontal: 12, marginTop: 6, borderRadius: 16, padding: 14 },
-  body: { color: '#edf1f8', fontSize: 17, lineHeight: 24 },
-  done: { textDecorationLine: 'line-through', color: '#7e8ca1' },
-  muted: { color: '#a7b5c8', fontSize: 15, lineHeight: 22 },
-  small: { color: '#95a5bc', fontSize: 13 },
-  notice: { color: '#7e8ca1', fontSize: 12, textAlign: 'center', marginTop: 20 },
-  statRow: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 10 },
-  stat: { width: '31.5%', backgroundColor: '#172133', borderRadius: 14, paddingVertical: 14, paddingHorizontal: 8, alignItems: 'center' },
-  statValue: { color: '#78e2c3', fontSize: 28, fontWeight: '800' },
-  statLabel: { color: '#a7b5c8', fontSize: 11, marginTop: 4, textAlign: 'center' },
-  barTrack: { height: 10, borderRadius: 5, backgroundColor: '#2a3a52', marginTop: 4, overflow: 'hidden' },
-  barNum: { color: '#a7b5c8', fontSize: 10, marginBottom: 2 },
-  dayCell: { width: '14.2857%', height: 56, padding: 2 },
-  dayInner: { flex: 1, borderRadius: 10, borderWidth: 1, borderColor: 'transparent', alignItems: 'center', justifyContent: 'center' },
-  dayNum: { color: '#edf1f8', fontSize: 16, fontWeight: '600' },
-  dayDots: { color: '#78e2c3', fontSize: 12, lineHeight: 14 },
-  capture: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingTop: 8, paddingBottom: 4, backgroundColor: '#0c1220' },
-  nav: { flexDirection: 'row', padding: 8, backgroundColor: '#111a2b' },
-  navItem: { flex: 1, paddingVertical: 18, borderRadius: 14 },
-  navActive: { backgroundColor: '#243b39' },
-  navText: { color: '#92a2b9', textAlign: 'center', fontSize: 14, fontWeight: '600' },
-  bubble: { position: 'absolute', left: 0, top: 0, width: BUB, height: BUB, borderRadius: BUB / 2, backgroundColor: '#78e2c3', alignItems: 'center', justifyContent: 'center', zIndex: 50, elevation: 8, shadowColor: '#000', shadowOpacity: 0.35, shadowRadius: 8, shadowOffset: { width: 0, height: 4 } },
-  bubbleText: { color: '#10241f', fontSize: 17, fontWeight: '900' },
-  bubbleBar: { position: 'absolute', right: 12, backgroundColor: '#172133', borderRadius: 24, paddingTop: 12, paddingLeft: 12, paddingRight: 4, paddingBottom: 4, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', zIndex: 40, elevation: 6 },
-  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)' },
-  sheet: { backgroundColor: '#0f1828', borderTopLeftRadius: 24, borderTopRightRadius: 24, maxHeight: '88%' },
-  sheetSwitch: { flexDirection: 'row', padding: 8, paddingBottom: 24, backgroundColor: '#111a2b' },
-  switchBtn: { flex: 1, paddingVertical: 18, borderRadius: 14 },
-});
