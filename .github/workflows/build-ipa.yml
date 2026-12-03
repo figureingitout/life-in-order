@@ -8,6 +8,7 @@ on:
     branches: [main]
     paths:
       - 'App.js'
+      - 'src/**'
       - '.github/workflows/build-ipa.yml'
 
 concurrency:
@@ -41,6 +42,7 @@ jobs:
         run: |
           npx create-expo-app@latest app --template blank --no-install
           cp App.js app/App.js
+          if [ -d src ]; then cp -R src app/src; fi
           cd app
           node -e "const fs=require('fs');const c=JSON.parse(fs.readFileSync('app.json'));c.expo.name='LifeInOrder';c.expo.slug='life-in-order';c.expo.version=process.env.APP_VERSION;c.expo.ios=Object.assign({},c.expo.ios,{bundleIdentifier:'com.figureingitout.lifeinorder',buildNumber:'${{ github.run_number }}'});fs.writeFileSync('app.json',JSON.stringify(c,null,2));"
           npm install
