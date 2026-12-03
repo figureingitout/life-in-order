@@ -1,15 +1,17 @@
 import 'react-native-url-polyfill/auto';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { SafeAreaView, View, Text, Pressable, ScrollView, StatusBar, ActivityIndicator, KeyboardAvoidingView, Platform, Linking, Modal, Animated, PanResponder, AppState, Vibration, useWindowDimensions } from 'react-native';
+import { SafeAreaView, View, Text, Pressable, ScrollView, StatusBar, ActivityIndicator, KeyboardAvoidingView, Platform, Linking, Modal, AppState, useWindowDimensions } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient } from '@supabase/supabase-js';
-import { Q, qOf, WEEKDAYS, MONTHS, pad, toStr, fromStr, addDays, niceDate, shortDate, clamp, hhmm, mins, fmtTime, fmtHour, rangeStr, durLabel, HOURS, HOURS_ALL, DURS, CAPS, BUB, SNAP, SLOTS, slotMin, slotText, loadOf } from './src/util';
+import { Q, qOf, WEEKDAYS, MONTHS, pad, toStr, fromStr, addDays, niceDate, shortDate, clamp, hhmm, rangeStr, CAPS, SLOTS, slotMin, slotText, loadOf } from './src/util';
 import { s } from './src/styles';
 import { Input, Btn } from './src/ui';
 import Report from './src/Report';
+import Fan from './src/Fan';
+import { TimeWheels, LengthWheel } from './src/Wheel';
 import { AIPanel, FeedbackPanel, SiriPanel } from './src/Panels';
 
-const VERSION = 'v0.0.14';
+const VERSION = 'v0.0.15';
 const KEY_STORE = 'life_in_order_gemini_key';
 const CAP_STORE = 'life_in_order_capacity';
 const SUPABASE_URL = 'https://xysxvehorhzhcdvpwfhq.supabase.co';
@@ -20,13 +22,22 @@ const supabase = createClient(
 );
 
 const TABS = ['Today', 'Matrix', 'Calendar', 'Routines', 'Report'];
+const FAN_ITEMS = [
+  { key: 'Today', label: 'Today' },
+  { key: 'Matrix', label: 'Matrix' },
+  { key: 'Calendar', label: 'Calendar' },
+  { key: 'Routines', label: 'Routines' },
+  { key: 'Report', label: 'Report' },
+  { key: 'ai', label: 'Ask AI', color: '#78e2c3' },
+  { key: 'feedback', label: 'Feedback', color: '#ffd180' },
+];
 
 export default function App() {
   const scrollRef = useRef(null);
   const planRef = useRef(null);
   const scrolledRef = useRef(false);
   const legacyRef = useRef(false);
-  const { width: winW, height: winH } = useWindowDimensions();
+  const { height: winH } = useWindowDimensions();
   const [session, setSession] = useState(undefined);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -70,7 +81,6 @@ export default function App() {
   const [pending, setPending] = useState(null);
   const [capMsg, setCapMsg] = useState('');
 
-  const [barOpen, setBarOpen] = useState(false);
   const [sheet, setSheet] = useState(null);
   const [fbKind, setFbKind] = useState('idea');
   const [fbText, setFbText] = useState('');
@@ -86,102 +96,6 @@ export default function App() {
   const [aiRoutines, setAiRoutines] = useState([]);
   const [geminiKey, setGeminiKey] = useState('');
   const [keyDraft, setKeyDraft] = useState('');
-
-  const pos = useRef(new Animated.ValueXY({ x: 0, y: 0 })).current;
-  const barTop = useRef(pos.y.interpolate({ inputRange: [0, 3000], outputRange: [-72, 2928] })).current;
-  const posRef = useRef({ x: 0, y: 0 });
-  const homeRef = useRef({ x: 0, y: 0 });
-  const dimsRef = useRef({ width: winW, height: winH });
-  const movedRef = useRef(false);
-  const mountedRef = useRef(false);
-  const dragRef = useRef({ active: false, moved: false, startX: 0, startY: 0, timer: null });
-  dimsRef.current = { width: winW, height: winH };
-
-  const pan = useRef(
-    PanResponder.create({
-      onStartShouldSetPanResponder: () => true,
-      onPanResponderGrant: () => {
-        const d = dragRef.current;
-        d.active = false;
-        d.moved = false;
-        d.startX = posRef.current.x;
-        d.startY = posRef.current.y;
-        d.timer = setTimeout(() => {
-          d.active = true;
-          Vibration.vibrate(10);
-        }, 330);
-      },
-      onPanResponderMove: (e, g) => {
-        const d = dragRef.current;
-        if (!d.active) {
-          if (Math.abs(g.dx) > 12 || Math.abs(g.dy) > 12) {
-            d.moved = true;
-            clearTimeout(d.timer);
-          }
-          return;
-        }
-        const dims = dimsRef.current;
-        pos.setValue({
-          x: clamp(d.startX + g.dx, 4, dims.width - BUB - 4),
-          y: clamp(d.startY + g.dy, 50, dims.height - BUB - 90),
-        });
-      },
-      onPanResponderRelease: () => {
-        const d = dragRef.current;
-        clearTimeout(d.timer);
-        if (d.active) {
-          d.active = false;
-          const p = posRef.current;
-          const h = homeRef.current;
-          const dist = Math.sqrt((p.x - h.x) * (p.x - h.x) + (p.y - h.y) * (p.y - h.y));
-          if (dist < SNAP) {
-            movedRef.current = false;
-            Vibration.vibrate(10);
-            Animated.spring(pos, { toValue: h, friction: 7, useNativeDriver: false }).start();
-          } else {
-            movedRef.current = true;
-          }
-        } else if (!d.moved) {
-          setBarOpen(o => !o);
-        }
-      },
-      onPanResponderTerminate: () => {
-        const d = dragRef.current;
-        clearTimeout(d.timer);
-        d.active = false;
-      },
-    })
-  ).current;
-
-  useEffect(() => {
-    const id = pos.addListener(v => {
-      posRef.current = v;
-    });
-    return () => pos.removeListener(id);
-  }, []);
-
-  useEffect(() => {
-    const bottom = tab === 'Matrix' || tab === 'Today' ? 190 : 130;
-    const h = { x: winW - BUB - 16, y: winH - bottom - BUB };
-    homeRef.current = h;
-    if (!mountedRef.current) {
-      mountedRef.current = true;
-      pos.setValue(h);
-    } else if (!movedRef.current) {
-      Animated.spring(pos, { toValue: h, friction: 7, useNativeDriver: false }).start();
-    }
-  }, [winW, winH, tab]);
-
-  useEffect(() => {
-    const sub = AppState.addEventListener('change', st => {
-      if (st === 'background') {
-        movedRef.current = false;
-        pos.setValue(homeRef.current);
-        setBarOpen(false);
-      }
-    });
-    return () => sub.remove();
-  }, []);
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => setSession(data.session || null));
@@ -206,7 +120,7 @@ export default function App() {
       else scrollRef.current.scrollToEnd({ animated: false });
     }, 80);
     return () => clearTimeout(t);
-  }, [tab, sel, page]);
+  }, [tab, sel, page, calSel]);
 
   const load = useCallback(async () => {
     const t = await supabase.from('life_tasks').select('*').order('created_at');
@@ -598,9 +512,22 @@ export default function App() {
   };
 
   const openSheet = which => {
-    setBarOpen(false);
     setFbMsg('');
     setSheet(which);
+  };
+
+  const fanSelect = key => {
+    if (key === 'ai' || key === 'feedback') return openSheet(key);
+    setTab(key);
+    setSel(null);
+    setTimeEdit(null);
+    setPage('plan');
+  };
+  const fanDouble = () => {
+    setTab('Today');
+    setSel(null);
+    setTimeEdit(null);
+    setPage('plan');
   };
 
   if (session === undefined) {
@@ -734,7 +661,7 @@ export default function App() {
     const te = timeEdit;
     const upd = p => setTimeEdit(c => ({ ...c, ...p }));
     return (
-      <View style={s.editor}>
+      <View>
         <Text style={s.small}>{(te.kind === 'event' ? (te.isNew ? 'New appointment' : 'Edit appointment') : 'Edit task') + ' - ' + niceDate(te.date)}</Text>
         <Input style={[s.input, { marginTop: 8 }]} placeholder={te.kind === 'event' ? 'Appointment (for example, Dentist)' : 'Task'} placeholderTextColor='#8693a8' value={te.title} onChangeText={v => upd({ title: v })} />
         <View style={s.row}>
@@ -743,33 +670,19 @@ export default function App() {
         </View>
         {!te.allDay && (
           <View>
-            <Text style={[s.small, { marginTop: 6, marginBottom: 6 }]}>Hour</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-              {HOURS_ALL.map(h => (
-                <Btn key={h} label={fmtHour(h)} color='#ffd180' solid={te.h === h} onPress={() => upd({ h })} />
-              ))}
-            </ScrollView>
-            <Text style={[s.small, { marginBottom: 6 }]}>Minute</Text>
-            <View style={s.row}>
-              {[0, 15, 30, 45].map(m => (
-                <Btn key={m} label={':' + pad(m)} color='#ffd180' solid={te.m === m} onPress={() => upd({ m })} />
-              ))}
-            </View>
-            <Text style={[s.small, { marginBottom: 6 }]}>Length</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-              {DURS.map(d => (
-                <Btn key={d} label={durLabel(d)} color='#7ab8ff' solid={te.dur === d} onPress={() => upd({ dur: d })} />
-              ))}
-            </ScrollView>
-            <Text style={[s.body, { marginTop: 4 }]}>{rangeStr(hhmm(te.h, te.m), te.dur)}</Text>
+            <Text style={[s.small, { marginTop: 6, textAlign: 'center' }]}>Start time</Text>
+            <TimeWheels h={te.h} m={te.m} onChange={p => upd(p)} />
+            <Text style={[s.small, { marginTop: 6, textAlign: 'center' }]}>Length</Text>
+            <LengthWheel dur={te.dur} onChange={d => upd({ dur: d })} />
+            <Text style={[s.body, { marginTop: 4, textAlign: 'center' }]}>{rangeStr(hhmm(te.h, te.m), te.dur)}</Text>
           </View>
         )}
-        <View style={s.row}>
-          <Btn solid label='Save' onPress={saveTimeEdit} />
-          <Btn label='Cancel' color='#b8c5d8' onPress={() => setTimeEdit(null)} />
+        <View style={[s.row, { justifyContent: 'flex-end' }]}>
           {te.kind === 'task' && te.hadTime && <Btn label='Clear time' color='#ff6b6b' onPress={clearTaskTime} />}
           {te.kind === 'task' && <Btn label='Delete' color='#ff6b6b' onPress={deleteTaskEdit} />}
           {te.kind === 'event' && !te.isNew && <Btn label='Delete' color='#ff6b6b' onPress={deleteEvent} />}
+          <Btn label='Cancel' color='#b8c5d8' onPress={() => setTimeEdit(null)} />
+          <Btn solid label='Save' onPress={saveTimeEdit} />
         </View>
       </View>
     );
@@ -791,18 +704,17 @@ export default function App() {
       <View key={t.id} style={[s.task, { marginTop: 10, borderLeftWidth: t.start_time ? 4 : 0, borderLeftColor: q.color }]}>
         <Text style={s.body}>{t.title}</Text>
         <Text style={[s.small, overdue && { color: '#ff9797' }]}>{t.area + (t.start_time ? ' - ' + rangeStr(t.start_time, t.duration_min) : '') + (t.due_date ? ' - due ' + niceDate(t.due_date) + (overdue ? ' (overdue)' : '') : '') + (t.ai_quadrant ? ' - placed by AI' : '')}</Text>
-        <View style={s.row}>
-          <Btn solid label='Done' onPress={() => toggle(t)} />
-          <Btn label='Edit / time' color='#7ab8ff' onPress={() => openTaskTime(t, true)} />
-          <Btn label='Date' color='#ffd180' onPress={() => setDateFor(dateFor === t.id ? null : t.id)} />
+        <View style={[s.row, { justifyContent: 'flex-end' }]}>
+          <Btn label='Delete' color='#ff6b6b' onPress={() => remove(t.id)} />
+          {showMove && <Btn label={'Make ' + otherArea(t.area)} color='#b8c5d8' onPress={() => adjust(t, t.quadrant, otherArea(t.area))} />}
           {showMove && Q.filter(x => x.id !== t.quadrant).map(x => (
             <Btn key={x.id} label={'Move: ' + x.action} color={x.color} onPress={() => adjust(t, x.id, t.area)} />
           ))}
-          {showMove && <Btn label={'Make ' + otherArea(t.area)} color='#b8c5d8' onPress={() => adjust(t, t.quadrant, otherArea(t.area))} />}
-          <Btn label='Delete' color='#ff6b6b' onPress={() => remove(t.id)} />
+          <Btn label='Date' color='#ffd180' onPress={() => setDateFor(dateFor === t.id ? null : t.id)} />
+          <Btn label='Edit / time' color='#7ab8ff' onPress={() => openTaskTime(t, true)} />
+          <Btn solid label='Done' onPress={() => toggle(t)} />
         </View>
         {dateFor === t.id && dateOptions(str => setDue(t.id, str))}
-        {timeEdit && timeEdit.key === 't' + t.id && renderTimeEditor()}
       </View>
     );
   };
@@ -811,10 +723,9 @@ export default function App() {
     <View key={e.id} style={s.event}>
       <Text style={s.body}>{e.title}</Text>
       <Text style={s.small}>{'Appointment - ' + (e.start_time ? rangeStr(e.start_time, e.duration_min) : 'All day')}</Text>
-      <View style={s.row}>
+      <View style={[s.row, { justifyContent: 'flex-end' }]}>
         <Btn label='Edit' color='#7ab8ff' onPress={() => openEditEvent(e)} />
       </View>
-      {timeEdit && timeEdit.key === 'e' + e.id && renderTimeEditor()}
     </View>
   );
 
@@ -822,7 +733,7 @@ export default function App() {
     <View key={t.id} style={s.task}>
       <Text style={s.body}>{t.title}</Text>
       {!!tag && <Text style={[s.small, { color: '#ff9797' }]}>{tag}</Text>}
-      <View style={s.row}>
+      <View style={[s.row, { justifyContent: 'flex-end' }]}>
         {actions.map((a, i) => (
           <Btn key={i} solid={a.solid} label={a.label} color={a.color} onPress={a.onPress} />
         ))}
@@ -830,51 +741,76 @@ export default function App() {
     </View>
   );
 
-  const slotEntry = x => {
+  const rowEntry = x => {
     if (x.kind === 'task') {
       const t = x.obj;
       const q = qOf(t.quadrant);
       return (
-        <View key={'t' + t.id}>
-          <View style={[s.pEntry, { borderLeftColor: q.color }]}>
-            <Pressable style={{ flex: 1 }} onPress={() => openTaskTime(t, true)}>
-              <Text style={[s.pText, t.done && s.pDone]}>{t.title}</Text>
-              <Text style={s.pSub}>{rangeStr(t.start_time, t.duration_min)}</Text>
-            </Pressable>
-            <Pressable onPress={() => toggle(t)} style={s.pBox}>
-              <Text style={s.pBoxText}>{t.done ? '\u2713' : ''}</Text>
-            </Pressable>
-          </View>
-          {timeEdit && timeEdit.key === 't' + t.id && renderTimeEditor()}
+        <View key={'t' + t.id} style={[s.task, { flexDirection: 'row', alignItems: 'center', borderLeftWidth: 4, borderLeftColor: q.color, marginBottom: 6 }]}>
+          <Pressable style={{ flex: 1 }} onPress={() => openTaskTime(t, true)}>
+            <Text style={[s.body, t.done && s.done]}>{t.title}</Text>
+            <Text style={s.small}>{rangeStr(t.start_time, t.duration_min)}</Text>
+          </Pressable>
+          <Btn solid={!t.done} label={t.done ? 'Undo' : 'Done'} onPress={() => toggle(t)} />
         </View>
       );
     }
     const e = x.obj;
     return (
-      <View key={'e' + e.id}>
-        <View style={[s.pEntry, { borderLeftColor: '#7ab8ff' }]}>
-          <Pressable style={{ flex: 1 }} onPress={() => openEditEvent(e)}>
-            <Text style={s.pText}>{e.title}</Text>
-            <Text style={s.pSub}>{e.allDay ? 'Appointment, all day' : 'Appointment ' + rangeStr(e.start_time, e.duration_min)}</Text>
-          </Pressable>
-        </View>
-        {timeEdit && timeEdit.key === 'e' + e.id && renderTimeEditor()}
-      </View>
+      <Pressable key={'e' + e.id} onPress={() => openEditEvent(e)} style={[s.event, { marginBottom: 6 }]}>
+        <Text style={s.body}>{e.title}</Text>
+        <Text style={s.small}>{'Appointment - ' + rangeStr(e.start_time, e.duration_min)}</Text>
+      </Pressable>
+    );
+  };
+
+  const renderRows = ds => {
+    const nowD = new Date();
+    const nowSlot = Math.floor((nowD.getHours() * 60 + nowD.getMinutes()) / 30) * 30;
+    const target = ds === today ? nowSlot : 480;
+    const entries = tasks
+      .filter(t => t.due_date === ds && t.start_time)
+      .map(t => ({ kind: 'task', start: t.start_time, obj: t }))
+      .concat(events.filter(e => e.event_date === ds && e.start_time).map(e => ({ kind: 'event', start: e.start_time, obj: e })));
+    const inSlot = m => entries.filter(x => slotMin(x.start) === m);
+    return (
+      <ScrollView ref={planRef} style={{ height: Math.round(winH * 0.56) }} nestedScrollEnabled showsVerticalScrollIndicator>
+        {SLOTS.map(m => {
+          const list = inSlot(m);
+          return (
+            <View
+              key={ds + '-' + m}
+              style={s.hourRow}
+              onLayout={m === target ? ev => {
+                if (scrolledRef.current) return;
+                scrolledRef.current = true;
+                const y = Math.max(0, ev.nativeEvent.layout.y - 60);
+                setTimeout(() => { if (planRef.current) planRef.current.scrollTo({ y, animated: false }); }, 60);
+              } : undefined}
+            >
+              <Text style={[s.hourLabel, ds === today && m === nowSlot && { color: '#78e2c3' }]}>{slotText(m)}</Text>
+              <View style={s.hourBody}>
+                {list.length === 0 && (
+                  <Pressable style={s.hourEmpty} onPress={() => openNewEvent(Math.floor(m / 60), ds, m % 60)}>
+                    <Text style={s.hourPlus}>+</Text>
+                  </Pressable>
+                )}
+                {list.map(x => rowEntry(x))}
+              </View>
+            </View>
+          );
+        })}
+      </ScrollView>
     );
   };
 
   const renderToday = () => {
     const nowD = new Date();
-    const nowSlot = Math.floor((nowD.getHours() * 60 + nowD.getMinutes()) / 30) * 30;
     const dayTasks = tasks.filter(t => t.due_date === today);
     const dayEvents = events.filter(e => e.event_date === today);
-    const entries = dayTasks
-      .filter(t => t.start_time)
-      .map(t => ({ kind: 'task', start: t.start_time, obj: t }))
-      .concat(dayEvents.filter(e => e.start_time).map(e => ({ kind: 'event', start: e.start_time, obj: e })));
-    const inSlot = m => entries.filter(x => slotMin(x.start) === m);
     const allDayEv = dayEvents.filter(e => !e.start_time);
     const todoAll = dayTasks.filter(t => !t.start_time);
+    const todoOpen = todoAll.filter(t => !t.done);
     const doNow = tasks.filter(t => !t.done && t.quadrant === 'do');
     const overdueAll = tasks.filter(t => !t.done && t.due_date && t.due_date < today);
     const overdueL = overdueAll.filter(t => t.quadrant !== 'do');
@@ -908,53 +844,17 @@ export default function App() {
         </View>
 
         <View style={s.row}>
-          <Btn label='Plan' color='#78e2c3' solid={page === 'plan'} onPress={() => setPage('plan')} />
+          <Btn label='Day' color='#78e2c3' solid={page === 'plan'} onPress={() => setPage('plan')} />
           <Btn label='Notes and lists' color='#78e2c3' solid={page === 'notes'} onPress={() => setPage('notes')} />
+          {overdueAll.length > 0 && <Btn label={'Move ' + overdueAll.length + ' overdue to today'} color='#ff9797' onPress={() => moveTasks(overdueAll, today)} />}
         </View>
 
         {page === 'plan' && (
           <View>
-            <View style={s.row}>
-              <Btn solid color='#7ab8ff' label='Add appointment' onPress={() => openNewEvent(null, today)} />
-              {overdueAll.length > 0 && <Btn label={'Move ' + overdueAll.length + ' overdue to today'} color='#ff9797' onPress={() => moveTasks(overdueAll, today)} />}
-            </View>
-            {timeEdit && timeEdit.key === 'new' && renderTimeEditor()}
-
-            <View style={s.paper}>
-              <View style={s.pHead}>
-                <Text style={s.pHeadText}>Daily Plan</Text>
-                <Text style={s.pHeadSub}>Scroll for the full 24 hours</Text>
-              </View>
-              {allDayEv.map(e => (
-                <View key={e.id} style={s.pRow}>
-                  <Text style={s.pTime}>All day</Text>
-                  <View style={s.pBody}>{slotEntry({ kind: 'event', obj: { ...e, allDay: true, start_time: '00:00' } })}</View>
-                </View>
-              ))}
-              <ScrollView ref={planRef} style={s.pScroll} nestedScrollEnabled showsVerticalScrollIndicator>
-                {SLOTS.map(m => {
-                  const list = inSlot(m);
-                  return (
-                    <View
-                      key={m}
-                      style={s.pRow}
-                      onLayout={m === nowSlot ? ev => {
-                        if (scrolledRef.current) return;
-                        scrolledRef.current = true;
-                        const y = Math.max(0, ev.nativeEvent.layout.y - 92);
-                        setTimeout(() => { if (planRef.current) planRef.current.scrollTo({ y, animated: false }); }, 60);
-                      } : undefined}
-                    >
-                      <Text style={[s.pTime, m === nowSlot && s.pNow]}>{slotText(m)}</Text>
-                      <View style={s.pBody}>
-                        {list.length === 0 && <Pressable style={s.pEmpty} onPress={() => openNewEvent(Math.floor(m / 60), today, m % 60)} />}
-                        {list.map(x => slotEntry(x))}
-                      </View>
-                    </View>
-                  );
-                })}
-              </ScrollView>
-            </View>
+            {allDayEv.map(e => eventCard(e))}
+            {renderRows(today)}
+            {todoOpen.length > 0 && <Text style={[s.small, { marginTop: 10 }]}>{'Today, no time yet (' + todoOpen.length + ')'}</Text>}
+            {todoOpen.map(t => miniRow(t, '', [{ label: 'Set time', color: '#7ab8ff', onPress: () => openTaskTime(t, false) }, { solid: true, label: 'Done', onPress: () => toggle(t) }]))}
           </View>
         )}
 
@@ -1010,23 +910,20 @@ export default function App() {
               {[0, 1, 2].map(i => {
                 const t = topToday[i];
                 return (
-                  <View key={i}>
-                    <View style={s.pLine}>
-                      <Text style={s.pNum}>{i + 1}</Text>
-                      {t ? (
-                        <Pressable style={{ flex: 1 }} onPress={() => openTaskTime(t, true)}>
-                          <Text style={[s.pText, t.done && s.pDone]}>{t.title}</Text>
-                        </Pressable>
-                      ) : (
-                        <View style={{ flex: 1 }} />
-                      )}
-                      {!!t && (
-                        <Pressable onPress={() => toggle(t)} style={s.pBox}>
-                          <Text style={s.pBoxText}>{t.done ? '\u2713' : ''}</Text>
-                        </Pressable>
-                      )}
-                    </View>
-                    {!!t && timeEdit && timeEdit.key === 't' + t.id && <View style={{ paddingHorizontal: 10 }}>{renderTimeEditor()}</View>}
+                  <View key={i} style={s.pLine}>
+                    <Text style={s.pNum}>{i + 1}</Text>
+                    {t ? (
+                      <Pressable style={{ flex: 1 }} onPress={() => openTaskTime(t, true)}>
+                        <Text style={[s.pText, t.done && s.pDone]}>{t.title}</Text>
+                      </Pressable>
+                    ) : (
+                      <View style={{ flex: 1 }} />
+                    )}
+                    {!!t && (
+                      <Pressable onPress={() => toggle(t)} style={s.pBox}>
+                        <Text style={s.pBoxText}>{t.done ? '\u2713' : ''}</Text>
+                      </Pressable>
+                    )}
                   </View>
                 );
               })}
@@ -1057,16 +954,13 @@ export default function App() {
                 <Text style={s.pHeadSub}>Tap a line to edit</Text>
               </View>
               {todoAll.map(t => (
-                <View key={t.id}>
-                  <View style={s.pLine}>
-                    <Pressable style={{ flex: 1 }} onPress={() => openTaskTime(t, true)}>
-                      <Text style={[s.pText, t.done && s.pDone]}>{t.title}</Text>
-                    </Pressable>
-                    <Pressable onPress={() => toggle(t)} style={s.pBox}>
-                      <Text style={s.pBoxText}>{t.done ? '\u2713' : ''}</Text>
-                    </Pressable>
-                  </View>
-                  {timeEdit && timeEdit.key === 't' + t.id && <View style={{ paddingHorizontal: 10 }}>{renderTimeEditor()}</View>}
+                <View key={t.id} style={s.pLine}>
+                  <Pressable style={{ flex: 1 }} onPress={() => openTaskTime(t, true)}>
+                    <Text style={[s.pText, t.done && s.pDone]}>{t.title}</Text>
+                  </Pressable>
+                  <Pressable onPress={() => toggle(t)} style={s.pBox}>
+                    <Text style={s.pBoxText}>{t.done ? '\u2713' : ''}</Text>
+                  </Pressable>
                 </View>
               ))}
               {blanks(6 - todoAll.length).map(i => (
@@ -1081,7 +975,7 @@ export default function App() {
                 {doNow.slice(0, 5).map(t => miniRow(t, t.due_date && t.due_date < today ? 'Overdue - due ' + niceDate(t.due_date) : '', [{ solid: true, label: 'Done', onPress: () => toggle(t) }]))}
                 {doNow.length > 5 && <Text style={s.small}>{'+' + (doNow.length - 5) + ' more in the Matrix'}</Text>}
                 {overdueL.length > 0 && <Text style={[s.small, { color: '#ff9797', marginVertical: 6 }]}>{'Overdue (' + overdueL.length + ')'}</Text>}
-                {overdueL.slice(0, 5).map(t => miniRow(t, 'Due ' + niceDate(t.due_date), [{ solid: true, label: 'Done', onPress: () => toggle(t) }, { label: 'Today', color: '#ffd180', onPress: () => moveTasks([t], today) }, { label: 'Tomorrow', color: '#ffd180', onPress: () => moveTasks([t], addDays(today, 1)) }]))}
+                {overdueL.slice(0, 5).map(t => miniRow(t, 'Due ' + niceDate(t.due_date), [{ label: 'Today', color: '#ffd180', onPress: () => moveTasks([t], today) }, { label: 'Tomorrow', color: '#ffd180', onPress: () => moveTasks([t], addDays(today, 1)) }, { solid: true, label: 'Done', onPress: () => toggle(t) }]))}
                 {overdueL.length > 5 && <Text style={s.small}>{'+' + (overdueL.length - 5) + ' more in Calendar'}</Text>}
               </View>
             )}
@@ -1133,9 +1027,9 @@ export default function App() {
           <View key={t.id} style={[s.task, { marginTop: 8, opacity: 0.75 }]}>
             <Text style={[s.body, s.done]}>{t.title}</Text>
             <Text style={s.small}>{t.area + (t.completed_at ? ' - done ' + shortDate(new Date(t.completed_at)) : '')}</Text>
-            <View style={s.row}>
-              <Btn label='Reopen' color='#b8c5d8' onPress={() => toggle(t)} />
+            <View style={[s.row, { justifyContent: 'flex-end' }]}>
               <Btn label='Delete' color='#ff6b6b' onPress={() => remove(t.id)} />
+              <Btn label='Reopen' color='#b8c5d8' onPress={() => toggle(t)} />
             </View>
           </View>
         ))}
@@ -1143,7 +1037,7 @@ export default function App() {
         {openL.map(t => taskCard(t, true))}
         <View style={s.card}>
           <Input style={s.input} placeholder={'Add to ' + quad.action} placeholderTextColor='#8693a8' value={text} onChangeText={setText} onSubmitEditing={() => add(quad.id)} />
-          <View style={s.row}>
+          <View style={[s.row, { justifyContent: 'flex-end' }]}>
             {['Personal', 'Work'].map(a => (
               <Btn key={a} label={a} color='#b8c5d8' solid={area === a} onPress={() => setArea(a)} />
             ))}
@@ -1168,18 +1062,10 @@ export default function App() {
     const openDue = tasks.filter(t => !t.done && t.due_date);
     const countOn = ds => openDue.filter(t => t.due_date === ds).length + events.filter(e => e.event_date === ds).length;
     const dayTasks = tasks.filter(t => t.due_date === calSel);
-    const dayOpen = dayTasks.filter(t => !t.done);
-    const dayDone = dayTasks.filter(t => t.done);
-    const dayEvents = events.filter(e => e.event_date === calSel);
+    const unsched = dayTasks.filter(t => !t.done && !t.start_time);
+    const dayDone = dayTasks.filter(t => t.done && !t.start_time);
+    const allDayEv = events.filter(e => e.event_date === calSel && !e.start_time);
     const overdue = openDue.filter(t => t.due_date < today);
-    const unsched = dayOpen.filter(t => !t.start_time);
-    const allDayEv = dayEvents.filter(e => !e.start_time);
-    const items = dayOpen
-      .filter(t => t.start_time)
-      .map(t => ({ kind: 'task', start: t.start_time, obj: t }))
-      .concat(dayEvents.filter(e => e.start_time).map(e => ({ kind: 'event', start: e.start_time, obj: e })))
-      .sort((a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : 0));
-    const inHour = h => items.filter(x => clamp(Number(x.start.slice(0, 2)), 6, 22) === h);
     const prev = () => setCalM(c => (c.m === 0 ? { y: c.y - 1, m: 11 } : { y: c.y, m: c.m - 1 }));
     const next = () => setCalM(c => (c.m === 11 ? { y: c.y + 1, m: 0 } : { y: c.y, m: c.m + 1 }));
     const goToday = () => {
@@ -1222,7 +1108,7 @@ export default function App() {
               );
             })}
           </View>
-          <View style={s.row}>
+          <View style={[s.row, { justifyContent: 'flex-end' }]}>
             <Btn label='Today' color='#ffd180' onPress={goToday} />
           </View>
         </View>
@@ -1232,43 +1118,21 @@ export default function App() {
           <Text style={s.cardTitle}>{(calSel === today ? 'Today, ' : WEEKDAYS[fromStr(calSel).getDay()] + ', ') + niceDate(calSel)}</Text>
           <Btn label='>' onPress={() => shiftDay(1)} />
         </View>
-        <View style={s.row}>
+        <View style={[s.row, { justifyContent: 'flex-end' }]}>
           <Btn solid color='#7ab8ff' label='Add appointment' onPress={() => openNewEvent(null)} />
         </View>
-        {timeEdit && timeEdit.key === 'new' && renderTimeEditor()}
 
-        {(unsched.length > 0 || allDayEv.length > 0) && (
-          <View>
-            <Text style={[s.small, { marginTop: 8 }]}>Unscheduled and all day</Text>
-            {allDayEv.map(e => eventCard(e))}
-            {unsched.map(t => taskCard(t, false))}
-          </View>
-        )}
+        {allDayEv.map(e => eventCard(e))}
+        {renderRows(calSel)}
 
-        <View style={{ marginTop: 10 }}>
-          {HOURS.map(h => {
-            const list = inHour(h);
-            return (
-              <View key={h} style={s.hourRow}>
-                <Text style={s.hourLabel}>{fmtHour(h)}</Text>
-                <View style={s.hourBody}>
-                  {list.length === 0 && (
-                    <Pressable style={s.hourEmpty} onPress={() => openNewEvent(h)}>
-                      <Text style={s.hourPlus}>+</Text>
-                    </Pressable>
-                  )}
-                  {list.map(x => (x.kind === 'task' ? taskCard(x.obj, false) : eventCard(x.obj)))}
-                </View>
-              </View>
-            );
-          })}
-        </View>
+        {unsched.length > 0 && <Text style={[s.small, { marginTop: 10 }]}>Unscheduled</Text>}
+        {unsched.map(t => taskCard(t, false))}
 
         {dayDone.length > 0 && <Text style={[s.small, { marginTop: 10 }]}>{'Done (' + dayDone.length + ')'}</Text>}
         {dayDone.map(t => (
           <View key={t.id} style={[s.task, { marginTop: 8, opacity: 0.75 }]}>
             <Text style={[s.body, s.done]}>{t.title}</Text>
-            <View style={s.row}>
+            <View style={[s.row, { justifyContent: 'flex-end' }]}>
               <Btn label='Reopen' color='#b8c5d8' onPress={() => toggle(t)} />
             </View>
           </View>
@@ -1341,7 +1205,7 @@ export default function App() {
           {tab === 'Routines' && (
             <View>
               <Text style={s.muted}>Routines are saved to your account. Tap a step to check it off.</Text>
-              {routines.length === 0 && <Text style={[s.muted, { marginTop: 12 }]}>No routines yet. Create one below, or ask the AI bubble to suggest some.</Text>}
+              {routines.length === 0 && <Text style={[s.muted, { marginTop: 12 }]}>No routines yet. Create one below, or ask the AI to suggest some.</Text>}
               {routines.map(r => (
                 <View key={r.id} style={s.card}>
                   <Text style={s.cardTitle}>{r.title}</Text>
@@ -1356,10 +1220,10 @@ export default function App() {
                     </View>
                   ))}
                   <Input style={[s.input, { marginTop: 10 }]} placeholder='Add a step' placeholderTextColor='#8693a8' value={drafts[r.id] || ''} onChangeText={v => setDrafts(c => ({ ...c, [r.id]: v }))} onSubmitEditing={() => addStep(r)} />
-                  <View style={s.row}>
-                    <Btn label='Add step' onPress={() => addStep(r)} />
-                    <Btn label='Reset' color='#b8c5d8' onPress={() => resetRoutine(r)} />
+                  <View style={[s.row, { justifyContent: 'flex-end' }]}>
                     <Btn label='Delete routine' color='#ff6b6b' onPress={() => removeRoutine(r.id)} />
+                    <Btn label='Reset' color='#b8c5d8' onPress={() => resetRoutine(r)} />
+                    <Btn label='Add step' onPress={() => addStep(r)} />
                   </View>
                 </View>
               ))}
@@ -1415,27 +1279,21 @@ export default function App() {
             {capBusy ? <ActivityIndicator color='#78e2c3' /> : <Btn solid label='Capture' onPress={submitCapture} />}
           </View>
         )}
-
-        <View style={s.nav}>
-          {TABS.map(t => (
-            <Pressable key={t} onPress={() => { setTab(t); setSel(null); setTimeEdit(null); }} style={[s.navItem, tab === t && s.navActive]}>
-              <Text style={[s.navText, tab === t && { color: '#78e2c3' }]}>{t}</Text>
-            </Pressable>
-          ))}
-        </View>
       </KeyboardAvoidingView>
 
-      {barOpen && (
-        <Animated.View style={[s.bubbleBar, { top: barTop }]}>
-          <Btn label='Close' color='#b8c5d8' onPress={() => setBarOpen(false)} />
-          <Btn label='Feedback' color='#ffd180' onPress={() => openSheet('feedback')} />
-          <Btn solid label='Ask AI' onPress={() => openSheet('ai')} />
-        </Animated.View>
-      )}
+      <Fan items={FAN_ITEMS} active={tab} onSelect={fanSelect} onDouble={fanDouble} bottom={showCapture ? 92 : 24} />
 
-      <Animated.View {...pan.panHandlers} style={[s.bubble, { transform: pos.getTranslateTransform() }]}>
-        <Text style={s.bubbleText}>{barOpen ? 'X' : 'AI'}</Text>
-      </Animated.View>
+      <Modal visible={!!timeEdit} animationType='slide' transparent onRequestClose={() => setTimeEdit(null)}>
+        <View style={s.backdrop}>
+          <KeyboardAvoidingView style={{ flex: 1, justifyContent: 'flex-end' }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+            <View style={s.sheet}>
+              <ScrollView style={{ flexShrink: 1 }} contentContainerStyle={{ padding: 16 }} keyboardShouldPersistTaps='handled'>
+                {timeEdit ? renderTimeEditor() : null}
+              </ScrollView>
+            </View>
+          </KeyboardAvoidingView>
+        </View>
+      </Modal>
 
       <Modal visible={!!sheet} animationType='slide' transparent onRequestClose={() => setSheet(null)}>
         <View style={s.backdrop}>
