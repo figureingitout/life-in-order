@@ -3,7 +3,7 @@ import { View, Text, Pressable, Alert } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useAudioRecorder, useAudioRecorderState, requestRecordingPermissionsAsync, setAudioModeAsync, IOSOutputFormat, AudioQuality } from 'expo-audio';
 import { s } from './styles';
-import { Btn } from './ui';
+import { Btn, Input } from './ui';
 import { REC_ASK_KEY } from './Settings';
 import { toStr, niceDate, WEEKDAYS, rangeStr } from './util';
 
@@ -18,6 +18,8 @@ const SPEECH = {
   web: { mimeType: 'audio/webm', bitsPerSecond: 32000 },
 };
 const COLS = 'id,created_at,title,duration_sec,status,error,summary,suggestions,audio_path';
+const SPK = ['#78e2c3', '#7ab8ff', '#ffd180', '#ff9797', '#b6afff', '#f2a6e8'];
+const TURN = /^\[?(\d{1,2}:\d{2}(?::\d{2})?)\]?\s*([^:\n]{1,40}):\s*([\s\S]*)$/;
 
 const fmt = sec => {
   const t = Math.max(0, Math.round(sec || 0));
@@ -26,6 +28,19 @@ const fmt = sec => {
   const x = t % 60;
   const two = n => (n < 10 ? '0' + n : '' + n);
   return (h > 0 ? h + ':' + two(m) : m) + ':' + two(x);
+};
+
+const parseTranscript = text => {
+  const paras = String(text || '').split(/\n\s*\n/).map(p => p.trim()).filter(Boolean);
+  const names = [];
+  const turns = paras.map(p => {
+    const m = p.match(TURN);
+    if (!m) return { plain: p };
+    const who = m[2].trim();
+    if (names.indexOf(who) < 0) names.push(who);
+    return { time: m[1], who, text: m[3].trim(), color: SPK[names.indexOf(who) % SPK.length] };
+  });
+  return turns;
 };
 
 export default function Recorder({ visible, supabase, userId, geminiKey, onChanged }) {
@@ -39,6 +54,7 @@ export default function Recorder({ visible, supabase, userId, geminiKey, onChang
   const [openId, setOpenId] = useState(null);
   const [trs, setTrs] = useState({});
   const [failed, setFailed] = useState(null);
+  const [editT, setEditT] = useState(null);
   const consentAt = useRef(null);
   const lastDur = useRef(0);
   const stopping = useRef(false);
@@ -66,6 +82,17 @@ export default function Recorder({ visible, supabase, userId, geminiKey, onChang
   }, [working, loadRecs]);
 
   const patchRow = (id, fields) => supabase.from('life_recordings').update(fields).eq('id', id);
+
+  const saveTitle = async () => {
+    const e = editT;
+    if (!e) return;
+    const title = e.text.trim();
+    if (!title) return setErr('A title cannot be empty.');
+    setEditT(null);
+    setRecs(c => c.map(x => (x.id === e.id ? { ...x, title } : x)));
+    const r = await patchRow(e.id, { title });
+    if (r.error) setErr(r.error.message);
+  };
 
   const process = async id => {
     const now = new Date();
@@ -168,6 +195,29 @@ export default function Recorder({ visible, supabase, userId, geminiKey, onChang
     const r = await supabase.from('life_recordings').select('transcript').eq('id', id).single();
     if (r.error) return setErr(r.error.message);
     setTrs(c => ({ ...c, [id]: r.data.transcript || '(no speech found)' }));
+  };
+
+  const renderTranscript = text => {
+    const turns = parseTranscript(text);
+    return (
+      <View style={{ marginTop: 8 }}>
+        {turns.map((t, i) => (
+          <View key={i} style={{ marginBottom: 14 }}>
+            {t.plain ? (
+              <Text selectable style={{ color: '#f2f6ff', fontSize: 17, lineHeight: 25 }}>{t.plain}</Text>
+            ) : (
+              <View>
+                <View style={{ flexDirection: 'row', alignItems: 'baseline' }}>
+                  <Text style={{ color: t.color, fontSize: 16, fontWeight: '800' }}>{t.who}</Text>
+                  <Text style={{ color: '#8693a8', fontSize: 13, marginLeft: 8 }}>{t.time}</Text>
+                </View>
+                <Text selectable style={{ color: '#f2f6ff', fontSize: 17, lineHeight: 25, marginTop: 2 }}>{t.text}</Text>
+              </View>
+            )}
+          </View>
+        ))}
+      </View>
+    );
   };
 
   const dropSuggestion = async (r, key) => {
@@ -286,6 +336,7 @@ export default function Recorder({ visible, supabase, userId, geminiKey, onChang
         const open = openId === r.id;
         const sugg = r.suggestions || [];
         const stale = r.status === 'processing' && Date.now() - new Date(r.created_at).getTime() > 25 * 60 * 1000;
+        const editing = !!editT && editT.id === r.id;
         return (
           <View key={r.id} style={s.card}>
             <Pressable onPress={() => setOpenId(open ? null : r.id)}>
@@ -295,6 +346,19 @@ export default function Recorder({ visible, supabase, userId, geminiKey, onChang
             </Pressable>
             {open && (
               <View style={{ marginTop: 8 }}>
+                {editing ? (
+                  <View>
+                    <Input style={s.input} autoFocus value={editT.text} onChangeText={v => setEditT({ id: r.id, text: v })} onSubmitEditing={saveTitle} returnKeyType='done' />
+                    <View style={s.row}>
+                      <Btn solid label='Save name' onPress={saveTitle} />
+                      <Btn label='Cancel' color='#b8c5d8' onPress={() => setEditT(null)} />
+                    </View>
+                  </View>
+                ) : (
+                  <View style={s.row}>
+                    <Btn label='Rename' color='#7ab8ff' onPress={() => setEditT({ id: r.id, text: r.title })} />
+                  </View>
+                )}
                 {!!r.summary && <Text style={s.body}>{r.summary}</Text>}
                 {r.status === 'done' && sugg.length === 0 && <Text style={[s.small, { marginTop: 8 }]}>No suggestions left to review.</Text>}
                 {sugg.length > 0 && <Text style={[s.small, { marginTop: 10 }]}>{'Suggestions (' + sugg.length + ')'}</Text>}
@@ -311,7 +375,7 @@ export default function Recorder({ visible, supabase, userId, geminiKey, onChang
                 ))}
                 {sugg.length > 1 && <View style={[s.row, { justifyContent: 'flex-end' }]}><Btn solid label='Approve all' onPress={() => approveAll(r)} /></View>}
                 {r.status === 'done' && <View style={s.row}><Btn label={trs[r.id] != null ? 'Hide transcript' : 'Show transcript'} color='#7ab8ff' onPress={() => showTranscript(r.id)} /></View>}
-                {trs[r.id] != null && <Text selectable style={[s.small, { marginTop: 6 }]}>{trs[r.id]}</Text>}
+                {trs[r.id] != null && renderTranscript(trs[r.id])}
                 <View style={[s.row, { justifyContent: 'flex-end' }]}>
                   {(r.status === 'error' || stale) && <Btn label='Retry' color='#ffd180' onPress={() => retry(r)} />}
                   <Btn label='Delete' color='#ff6b6b' onPress={() => remove(r)} />
