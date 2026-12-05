@@ -1,8 +1,10 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { View, Text, Pressable, Alert } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useAudioRecorder, useAudioRecorderState, requestRecordingPermissionsAsync, setAudioModeAsync, IOSOutputFormat, AudioQuality } from 'expo-audio';
 import { s } from './styles';
 import { Btn } from './ui';
+import { REC_ASK_KEY } from './Settings';
 import { toStr, niceDate, WEEKDAYS, rangeStr } from './util';
 
 const MAX_SEC = 3600;
@@ -31,6 +33,7 @@ export default function Recorder({ visible, supabase, userId, geminiKey, onChang
   const rs = useAudioRecorderState(recorder, 500);
   const [recs, setRecs] = useState([]);
   const [consent, setConsent] = useState(false);
+  const [ask, setAsk] = useState(true);
   const [busy, setBusy] = useState('');
   const [err, setErr] = useState('');
   const [openId, setOpenId] = useState(null);
@@ -50,7 +53,9 @@ export default function Recorder({ visible, supabase, userId, geminiKey, onChang
   }, [supabase]);
 
   useEffect(() => {
-    if (visible) loadRecs();
+    if (!visible) return;
+    loadRecs();
+    AsyncStorage.getItem(REC_ASK_KEY).then(v => setAsk(v !== 'off'));
   }, [visible, loadRecs]);
 
   const working = recs.some(r => r.status === 'queued' || r.status === 'processing');
@@ -105,7 +110,7 @@ export default function Recorder({ visible, supabase, userId, geminiKey, onChang
 
   const startRec = async () => {
     setErr('');
-    if (!consent) return;
+    if (ask && !consent) return;
     try {
       const p = await requestRecordingPermissionsAsync();
       if (!p.granted) return setErr('Microphone access is off. Turn it on in Settings > Life In Order.');
@@ -236,6 +241,7 @@ export default function Recorder({ visible, supabase, userId, geminiKey, onChang
   };
 
   const recording = rs.isRecording;
+  const canStart = !ask || consent;
 
   return (
     <View style={visible ? null : { display: 'none' }}>
@@ -256,15 +262,21 @@ export default function Recorder({ visible, supabase, userId, geminiKey, onChang
         ) : (
           <View>
             <Text style={s.cardTitle}>New recording</Text>
-            <Text style={s.small}>Recording laws differ by state. Many require everyone in the conversation to agree.</Text>
-            <Pressable onPress={() => setConsent(v => !v)} style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 12 }}>
-              <View style={{ width: 26, height: 26, borderRadius: 6, borderWidth: 2, borderColor: '#78e2c3', alignItems: 'center', justifyContent: 'center', marginRight: 10, backgroundColor: consent ? '#78e2c3' : 'transparent' }}>
-                <Text style={{ color: '#0b1220', fontWeight: '800' }}>{consent ? '\u2713' : ''}</Text>
+            {ask ? (
+              <View>
+                <Text style={s.small}>Recording laws differ by state. Many require everyone in the conversation to agree.</Text>
+                <Pressable onPress={() => setConsent(v => !v)} style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 12 }}>
+                  <View style={{ width: 26, height: 26, borderRadius: 6, borderWidth: 2, borderColor: '#78e2c3', alignItems: 'center', justifyContent: 'center', marginRight: 10, backgroundColor: consent ? '#78e2c3' : 'transparent' }}>
+                    <Text style={{ color: '#0b1220', fontWeight: '800' }}>{consent ? '\u2713' : ''}</Text>
+                  </View>
+                  <Text style={[s.body, { flex: 1 }]}>Everyone in this conversation knows and has agreed to be recorded.</Text>
+                </Pressable>
               </View>
-              <Text style={[s.body, { flex: 1 }]}>Everyone in this conversation knows and has agreed to be recorded.</Text>
-            </Pressable>
-            {!!busy ? <Text style={s.small}>{busy}</Text> : <View style={s.row}><Btn solid={consent} color={consent ? '#78e2c3' : '#5b6a82'} label='Start recording' onPress={startRec} /></View>}
-            {!consent && !busy && <Text style={s.small}>Tick the box to enable recording.</Text>}
+            ) : (
+              <Text style={s.small}>The reminder to confirm everyone agreed is off. You can turn it back on in Settings.</Text>
+            )}
+            {!!busy ? <Text style={s.small}>{busy}</Text> : <View style={s.row}><Btn solid={canStart} color={canStart ? '#78e2c3' : '#5b6a82'} label='Start recording' onPress={startRec} /></View>}
+            {ask && !consent && !busy && <Text style={s.small}>Tick the box to enable recording.</Text>}
           </View>
         )}
       </View>
