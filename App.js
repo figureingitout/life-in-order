@@ -8,12 +8,14 @@ import { s } from './src/styles';
 import { Input, Btn } from './src/ui';
 import Report from './src/Report';
 import Fan from './src/Fan';
+import Settings, { mergeHours, dayWin, isAvail, availHours } from './src/Settings';
 import { TimeWheels, LengthWheel } from './src/Wheel';
 import { AIPanel, FeedbackPanel, SiriPanel } from './src/Panels';
 
-const VERSION = 'v0.0.15';
+const VERSION = 'v0.0.16';
 const KEY_STORE = 'life_in_order_gemini_key';
 const CAP_STORE = 'life_in_order_capacity';
+const HRS_STORE = 'life_in_order_hours';
 const SUPABASE_URL = 'https://xysxvehorhzhcdvpwfhq.supabase.co';
 const supabase = createClient(
   SUPABASE_URL,
@@ -21,13 +23,13 @@ const supabase = createClient(
   { auth: { storage: AsyncStorage, autoRefreshToken: true, persistSession: true, detectSessionInUrl: false } }
 );
 
-const TABS = ['Today', 'Matrix', 'Calendar', 'Routines', 'Report'];
 const FAN_ITEMS = [
   { key: 'Today', label: 'Today' },
   { key: 'Matrix', label: 'Matrix' },
   { key: 'Calendar', label: 'Calendar' },
   { key: 'Routines', label: 'Routines' },
   { key: 'Report', label: 'Report' },
+  { key: 'Settings', label: 'Settings' },
   { key: 'ai', label: 'Ask AI', color: '#78e2c3' },
   { key: 'feedback', label: 'Feedback', color: '#ffd180' },
 ];
@@ -55,6 +57,7 @@ export default function App() {
   const [editPin, setEditPin] = useState(null);
   const [topPick, setTopPick] = useState(false);
   const [cap, setCap] = useState(8);
+  const [hrs, setHrsState] = useState(() => mergeHours(null));
   const [routineLog, setRoutineLog] = useState([]);
   const [routines, setRoutines] = useState([]);
   const [corrections, setCorrections] = useState([]);
@@ -109,6 +112,12 @@ export default function App() {
     });
     AsyncStorage.getItem(CAP_STORE).then(v => {
       if (v && CAPS.indexOf(Number(v)) >= 0) setCap(Number(v));
+    });
+    AsyncStorage.getItem(HRS_STORE).then(v => {
+      if (!v) return;
+      try {
+        setHrsState(mergeHours(JSON.parse(v)));
+      } catch (e) {}
     });
   }, []);
 
@@ -419,6 +428,10 @@ export default function App() {
     setCap(v);
     AsyncStorage.setItem(CAP_STORE, String(v));
   };
+  const setHrs = v => {
+    setHrsState(v);
+    AsyncStorage.setItem(HRS_STORE, JSON.stringify(v));
+  };
 
   const askAI = async mode => {
     setAiBusy(true);
@@ -434,8 +447,12 @@ export default function App() {
     let body;
     if (mode === 'sort') body = { mode, text: aiText };
     else if (mode === 'review') body = { mode, tasks: open };
-    else if (mode === 'plan') body = { mode, text: aiText, tasks: open, events: todayEvents };
-    else body = { mode, text: aiText, routines: routines.map(r => ({ title: r.title, steps: r.steps.map(x => x.title) })) };
+    else if (mode === 'plan') {
+      const w = dayWin(hrs, todayS);
+      const hm = m => hhmm(Math.floor(m / 60), m % 60);
+      const av = !w ? null : w.off ? { off: true } : { start: hm(w.start), end: hm(w.end), break_start: hrs.breaks ? hm(hrs.breakStart) : null, break_minutes: hrs.breaks ? hrs.breakLen : null };
+      body = { mode, text: aiText, tasks: open, events: todayEvents, available: av };
+    } else body = { mode, text: aiText, routines: routines.map(r => ({ title: r.title, steps: r.steps.map(x => x.title) })) };
     body.today = todayS;
     body.weekday = WEEKDAYS[now.getDay()];
     const opts = { body };
@@ -767,21 +784,27 @@ export default function App() {
   const renderRows = ds => {
     const nowD = new Date();
     const nowSlot = Math.floor((nowD.getHours() * 60 + nowD.getMinutes()) / 30) * 30;
-    const target = ds === today ? nowSlot : 480;
+    const w = dayWin(hrs, ds);
     const entries = tasks
       .filter(t => t.due_date === ds && t.start_time)
       .map(t => ({ kind: 'task', start: t.start_time, obj: t }))
       .concat(events.filter(e => e.event_date === ds && e.start_time).map(e => ({ kind: 'event', start: e.start_time, obj: e })));
     const inSlot = m => entries.filter(x => slotMin(x.start) === m);
+    const hideOn = hrs.on && hrs.hide && w && !w.off;
+    const rows = hideOn ? SLOTS.filter(m => isAvail(hrs, ds, m) || inSlot(m).length > 0) : SLOTS;
+    const want = ds === today ? nowSlot : (w && !w.off ? Math.floor(w.start / 30) * 30 : 480);
+    const hit = rows.find(m => m >= want);
+    const tgt = hit == null ? rows[rows.length - 1] : hit;
     return (
       <ScrollView ref={planRef} style={{ height: Math.round(winH * 0.56) }} nestedScrollEnabled showsVerticalScrollIndicator>
-        {SLOTS.map(m => {
+        {rows.map(m => {
           const list = inSlot(m);
+          const av = isAvail(hrs, ds, m);
           return (
             <View
               key={ds + '-' + m}
-              style={s.hourRow}
-              onLayout={m === target ? ev => {
+              style={[s.hourRow, !av && { opacity: 0.4 }]}
+              onLayout={m === tgt ? ev => {
                 if (scrolledRef.current) return;
                 scrolledRef.current = true;
                 const y = Math.max(0, ev.nativeEvent.layout.y - 60);
@@ -825,8 +848,10 @@ export default function App() {
       })
       .slice(0, 12);
     const dayLoad = loadOf(tasks, events, today);
-    const pct = cap > 0 ? dayLoad.hours / cap : 0;
+    const availH = availHours(hrs, today, cap);
+    const pct = availH > 0 ? dayLoad.hours / availH : (dayLoad.hours > 0 ? 2 : 0);
     const loadColor = pct > 1 ? '#ff9797' : pct >= 0.8 ? '#ffd180' : '#78e2c3';
+    const dayOff = hrs.on && availH === 0;
     const blanks = n => Array.from({ length: Math.max(0, n) }, (_, i) => i);
     return (
       <View>
@@ -834,13 +859,13 @@ export default function App() {
 
         <View style={{ marginBottom: 6 }}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-            <Text style={s.small}>{dayLoad.hours.toFixed(1) + ' of ' + cap + ' h booked'}</Text>
+            <Text style={s.small}>{dayOff ? 'Day off in your available hours' : dayLoad.hours.toFixed(1) + ' of ' + (availH % 1 === 0 ? availH : availH.toFixed(1)) + ' h ' + (hrs.on ? 'available' : 'booked')}</Text>
             {dayLoad.over > 0 && <Text style={[s.small, { color: '#ff9797' }]}>{dayLoad.over + (dayLoad.over > 1 ? ' overlaps' : ' overlap')}</Text>}
           </View>
           <View style={s.barTrack}>
             <View style={{ width: Math.min(100, Math.round(pct * 100)) + '%', height: 10, borderRadius: 5, backgroundColor: loadColor }} />
           </View>
-          {pct > 1 && <Text style={[s.small, { color: '#ff9797', marginTop: 4 }]}>{'Overbooked by ' + (dayLoad.hours - cap).toFixed(1) + ' h. Move something to tomorrow.'}</Text>}
+          {pct > 1 && !dayOff && <Text style={[s.small, { color: '#ff9797', marginTop: 4 }]}>{'Overbooked by ' + (dayLoad.hours - availH).toFixed(1) + ' h. Move something to tomorrow.'}</Text>}
         </View>
 
         <View style={s.row}>
@@ -982,7 +1007,7 @@ export default function App() {
 
             <View style={s.card}>
               <Text style={s.cardTitle}>Daily capacity</Text>
-              <Text style={s.small}>How many hours of scheduled time is a full day for you.</Text>
+              <Text style={s.small}>How many hours of scheduled time is a full day for you. Used when available hours are off in Settings.</Text>
               <View style={s.row}>
                 {CAPS.map(v => (
                   <Btn key={v} label={v + ' h'} color='#78e2c3' solid={cap === v} onPress={() => saveCap(v)} />
@@ -1201,6 +1226,8 @@ export default function App() {
           {tab === 'Calendar' && renderCalendar()}
 
           {tab === 'Report' && <Report tasks={tasks} routineLog={routineLog} openCount={openCount} />}
+
+          {tab === 'Settings' && <Settings hrs={hrs} setHrs={setHrs} />}
 
           {tab === 'Routines' && (
             <View>
