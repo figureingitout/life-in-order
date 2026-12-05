@@ -9,10 +9,11 @@ import { Input, Btn } from './src/ui';
 import Report from './src/Report';
 import Fan from './src/Fan';
 import Settings, { mergeHours, dayWin, isAvail, availHours } from './src/Settings';
+import Recorder from './src/Recorder';
 import { TimeWheels, LengthWheel } from './src/Wheel';
 import { AIPanel, FeedbackPanel, SiriPanel } from './src/Panels';
 
-const VERSION = 'v0.0.16';
+const VERSION = 'v0.0.17';
 const KEY_STORE = 'life_in_order_gemini_key';
 const CAP_STORE = 'life_in_order_capacity';
 const HRS_STORE = 'life_in_order_hours';
@@ -29,6 +30,7 @@ const FAN_ITEMS = [
   { key: 'Calendar', label: 'Calendar' },
   { key: 'Routines', label: 'Routines' },
   { key: 'Report', label: 'Report' },
+  { key: 'Recordings', label: 'Record', color: '#ff9797' },
   { key: 'Settings', label: 'Settings' },
   { key: 'ai', label: 'Ask AI', color: '#78e2c3' },
   { key: 'feedback', label: 'Feedback', color: '#ffd180' },
@@ -1228,6 +1230,8 @@ export default function App() {
           {tab === 'Report' && <Report tasks={tasks} routineLog={routineLog} openCount={openCount} />}
 
           {tab === 'Settings' && <Settings hrs={hrs} setHrs={setHrs} />}
+
+          <Recorder visible={tab === 'Recordings'} supabase={supabase} userId={session.user.id} geminiKey={geminiKey} onChanged={load} />
 
           {tab === 'Routines' && (
             <View>
