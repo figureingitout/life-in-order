@@ -30,15 +30,27 @@ const fmt = sec => {
   return (h > 0 ? h + ':' + two(m) : m) + ':' + two(x);
 };
 
+const splitParas = text => {
+  const body = String(text || '').trim();
+  if (!body) return [];
+  const lines = body.split(/\n+/).map(x => x.trim()).filter(Boolean);
+  if (lines.length > 1) return lines;
+  const sents = body.match(/[^.!?]+[.!?]+["')\]]*\s*|[^.!?]+$/g) || [body];
+  if (sents.length <= 3) return [body];
+  const out = [];
+  for (let i = 0; i < sents.length; i += 3) out.push(sents.slice(i, i + 3).join('').trim());
+  return out;
+};
+
 const parseTranscript = text => {
   const paras = String(text || '').split(/\n\s*\n/).map(p => p.trim()).filter(Boolean);
   const names = [];
   const turns = paras.map(p => {
     const m = p.match(TURN);
-    if (!m) return { plain: p };
+    if (!m) return { plain: splitParas(p) };
     const who = m[2].trim();
     if (names.indexOf(who) < 0) names.push(who);
-    return { time: m[1], who, text: m[3].trim(), color: SPK[names.indexOf(who) % SPK.length] };
+    return { time: m[1], who, text: splitParas(m[3]), color: SPK[names.indexOf(who) % SPK.length] };
   });
   return turns;
 };
@@ -197,21 +209,27 @@ export default function Recorder({ visible, supabase, userId, geminiKey, onChang
     setTrs(c => ({ ...c, [id]: r.data.transcript || '(no speech found)' }));
   };
 
+  const bodyStyle = { color: '#f2f6ff', fontSize: 17, lineHeight: 25 };
+
   const renderTranscript = text => {
     const turns = parseTranscript(text);
     return (
       <View style={{ marginTop: 8 }}>
         {turns.map((t, i) => (
-          <View key={i} style={{ marginBottom: 14 }}>
+          <View key={i} style={{ marginBottom: 18 }}>
             {t.plain ? (
-              <Text selectable style={{ color: '#f2f6ff', fontSize: 17, lineHeight: 25 }}>{t.plain}</Text>
+              t.plain.map((p, j) => (
+                <Text key={j} selectable style={[bodyStyle, j > 0 && { marginTop: 10 }]}>{p}</Text>
+              ))
             ) : (
               <View>
                 <View style={{ flexDirection: 'row', alignItems: 'baseline' }}>
                   <Text style={{ color: t.color, fontSize: 16, fontWeight: '800' }}>{t.who}</Text>
                   <Text style={{ color: '#8693a8', fontSize: 13, marginLeft: 8 }}>{t.time}</Text>
                 </View>
-                <Text selectable style={{ color: '#f2f6ff', fontSize: 17, lineHeight: 25, marginTop: 2 }}>{t.text}</Text>
+                {t.text.map((p, j) => (
+                  <Text key={j} selectable style={[bodyStyle, { marginTop: j === 0 ? 2 : 10 }]}>{p}</Text>
+                ))}
               </View>
             )}
           </View>
