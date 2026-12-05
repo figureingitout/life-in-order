@@ -1,9 +1,12 @@
-import React, { useState } from 'react';
-import { View, Text } from 'react-native';
+import React, { useState, useEffect } from 'react';
+import { View, Text, Alert } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { s } from './styles';
 import { Btn } from './ui';
 import { TimeWheels } from './Wheel';
 import { WEEKDAYS } from './util';
+
+export const REC_ASK_KEY = 'life_in_order_rec_confirm';
 
 const mkDays = () => {
   const d = {};
@@ -68,6 +71,27 @@ export function availHours(hrs, ds, cap) {
 
 export default function Settings({ hrs, setHrs }) {
   const [edit, setEdit] = useState(null);
+  const [recAsk, setRecAsk] = useState(true);
+  useEffect(() => {
+    AsyncStorage.getItem(REC_ASK_KEY).then(v => {
+      if (v === 'off') setRecAsk(false);
+    });
+  }, []);
+  const saveRecAsk = on => {
+    setRecAsk(on);
+    AsyncStorage.setItem(REC_ASK_KEY, on ? 'on' : 'off');
+  };
+  const toggleRecAsk = () => {
+    if (!recAsk) return saveRecAsk(true);
+    Alert.alert(
+      'Turn off the recording reminder?',
+      'Recording will start without asking you to confirm that everyone agreed. You are still responsible for making sure everyone in the conversation knows and agrees, since the law in many places requires it.',
+      [
+        { text: 'Keep it on', style: 'cancel' },
+        { text: 'Turn off', style: 'destructive', onPress: () => saveRecAsk(false) },
+      ]
+    );
+  };
   const upd = p => setHrs({ ...hrs, ...p });
   const updDay = (d, p) => setHrs({ ...hrs, days: { ...hrs.days, [d]: { ...hrs.days[d], ...p } } });
   const getVal = e => (e.f === 'brk' ? hrs.breakStart : e.d == null ? hrs[e.f] : hrs.days[e.d][e.f]);
@@ -148,6 +172,14 @@ export default function Settings({ hrs, setHrs }) {
             )}
           </View>
         )}
+      </View>
+
+      <View style={s.card}>
+        <Text style={s.cardTitle}>Recording</Text>
+        <Text style={s.small}>Before each recording, ask me to confirm that everyone in the conversation knows and has agreed to be recorded. Turn this off if you already handle that yourself.</Text>
+        <View style={[s.row, { justifyContent: 'flex-end' }]}>
+          <Btn label={recAsk ? 'Ask before recording: on' : 'Ask before recording: off'} color='#ff9797' solid={recAsk} onPress={toggleRecAsk} />
+        </View>
       </View>
     </View>
   );
