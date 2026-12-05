@@ -1,6 +1,6 @@
 import 'react-native-url-polyfill/auto';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { SafeAreaView, View, Text, Pressable, ScrollView, StatusBar, ActivityIndicator, KeyboardAvoidingView, Platform, Linking, Modal, AppState, useWindowDimensions } from 'react-native';
+import { SafeAreaView, View, Text, Pressable, ScrollView, StatusBar, ActivityIndicator, KeyboardAvoidingView, Platform, Linking, Modal, AppState, PanResponder, useWindowDimensions } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient } from '@supabase/supabase-js';
 import { Q, qOf, WEEKDAYS, MONTHS, pad, toStr, fromStr, addDays, niceDate, shortDate, clamp, hhmm, rangeStr, CAPS, SLOTS, slotMin, slotText, loadOf } from './src/util';
@@ -10,10 +10,11 @@ import Report from './src/Report';
 import Fan from './src/Fan';
 import Settings, { mergeHours, dayWin, isAvail, availHours } from './src/Settings';
 import Recorder from './src/Recorder';
+import SwipeSheet from './src/SwipeSheet';
 import { TimeWheels, LengthWheel } from './src/Wheel';
 import { AIPanel, FeedbackPanel, SiriPanel } from './src/Panels';
 
-const VERSION = 'v0.0.17';
+const VERSION = 'v0.0.18';
 const KEY_STORE = 'life_in_order_gemini_key';
 const CAP_STORE = 'life_in_order_capacity';
 const HRS_STORE = 'life_in_order_hours';
@@ -49,6 +50,19 @@ export default function App() {
 
   const [tab, setTab] = useState('Today');
   const [page, setPage] = useState('plan');
+  const tabRef = useRef('Today');
+  const pageRef = useRef('plan');
+  tabRef.current = tab;
+  pageRef.current = page;
+  const swipe = useRef(
+    PanResponder.create({
+      onMoveShouldSetPanResponder: (_e, g) => tabRef.current === 'Today' && Math.abs(g.dx) > 24 && Math.abs(g.dx) > Math.abs(g.dy) * 2,
+      onPanResponderRelease: (_e, g) => {
+        if (g.dx < -60 && pageRef.current === 'plan') setPage('notes');
+        else if (g.dx > 60 && pageRef.current === 'notes') setPage('plan');
+      },
+    })
+  ).current;
   const [sel, setSel] = useState(null);
   const [tasks, setTasks] = useState([]);
   const [events, setEvents] = useState([]);
@@ -856,7 +870,7 @@ export default function App() {
     const dayOff = hrs.on && availH === 0;
     const blanks = n => Array.from({ length: Math.max(0, n) }, (_, i) => i);
     return (
-      <View>
+      <View {...swipe.panHandlers}>
         <Text style={s.cardTitle}>{WEEKDAYS[nowD.getDay()] + ', ' + niceDate(today)}</Text>
 
         <View style={{ marginBottom: 6 }}>
@@ -1317,11 +1331,12 @@ export default function App() {
       <Modal visible={!!timeEdit} animationType='slide' transparent onRequestClose={() => setTimeEdit(null)}>
         <View style={s.backdrop}>
           <KeyboardAvoidingView style={{ flex: 1, justifyContent: 'flex-end' }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-            <View style={s.sheet}>
+            <Pressable style={{ flex: 1 }} onPress={() => setTimeEdit(null)} />
+            <SwipeSheet onClose={() => setTimeEdit(null)}>
               <ScrollView style={{ flexShrink: 1 }} contentContainerStyle={{ padding: 16 }} keyboardShouldPersistTaps='handled'>
                 {timeEdit ? renderTimeEditor() : null}
               </ScrollView>
-            </View>
+            </SwipeSheet>
           </KeyboardAvoidingView>
         </View>
       </Modal>
@@ -1329,7 +1344,8 @@ export default function App() {
       <Modal visible={!!sheet} animationType='slide' transparent onRequestClose={() => setSheet(null)}>
         <View style={s.backdrop}>
           <KeyboardAvoidingView style={{ flex: 1, justifyContent: 'flex-end' }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-            <View style={s.sheet}>
+            <Pressable style={{ flex: 1 }} onPress={() => setSheet(null)} />
+            <SwipeSheet onClose={() => setSheet(null)}>
               <ScrollView style={{ flexShrink: 1 }} contentContainerStyle={{ padding: 16 }} keyboardShouldPersistTaps='handled'>
                 {sheet === 'ai' ? <AIPanel {...aiProps} /> : sheet === 'siri' ? <SiriPanel {...siriProps} /> : <FeedbackPanel {...fbProps} />}
               </ScrollView>
@@ -1347,7 +1363,7 @@ export default function App() {
                   <Text style={s.navText}>Close</Text>
                 </Pressable>
               </View>
-            </View>
+            </SwipeSheet>
           </KeyboardAvoidingView>
         </View>
       </Modal>
