@@ -1,0 +1,314 @@
+import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { View, Text, Pressable, Alert } from 'react-native';
+import { useAudioRecorder, useAudioRecorderState, requestRecordingPermissionsAsync, setAudioModeAsync, IOSOutputFormat, AudioQuality } from 'expo-audio';
+import { s } from './styles';
+import { Btn } from './ui';
+import { toStr, niceDate, WEEKDAYS, rangeStr } from './util';
+
+const MAX_SEC = 3600;
+const SPEECH = {
+  extension: '.m4a',
+  sampleRate: 16000,
+  numberOfChannels: 1,
+  bitRate: 32000,
+  android: { outputFormat: 'mpeg4', audioEncoder: 'aac' },
+  ios: { outputFormat: IOSOutputFormat.MPEG4AAC, audioQuality: AudioQuality.MEDIUM },
+  web: { mimeType: 'audio/webm', bitsPerSecond: 32000 },
+};
+const COLS = 'id,created_at,title,duration_sec,status,error,summary,suggestions,audio_path';
+
+const fmt = sec => {
+  const t = Math.max(0, Math.round(sec || 0));
+  const h = Math.floor(t / 3600);
+  const m = Math.floor((t % 3600) / 60);
+  const x = t % 60;
+  const two = n => (n < 10 ? '0' + n : '' + n);
+  return (h > 0 ? h + ':' + two(m) : m) + ':' + two(x);
+};
+
+export default function Recorder({ visible, supabase, userId, geminiKey, onChanged }) {
+  const recorder = useAudioRecorder(SPEECH);
+  const rs = useAudioRecorderState(recorder, 500);
+  const [recs, setRecs] = useState([]);
+  const [consent, setConsent] = useState(false);
+  const [busy, setBusy] = useState('');
+  const [err, setErr] = useState('');
+  const [openId, setOpenId] = useState(null);
+  const [trs, setTrs] = useState({});
+  const [failed, setFailed] = useState(null);
+  const consentAt = useRef(null);
+  const lastDur = useRef(0);
+  const stopping = useRef(false);
+
+  const secs = Math.floor((rs.durationMillis || 0) / 1000);
+  if (rs.isRecording) lastDur.current = secs;
+
+  const loadRecs = useCallback(async () => {
+    const r = await supabase.from('life_recordings').select(COLS).order('created_at', { ascending: false }).limit(30);
+    if (r.error) setErr(r.error.message);
+    else setRecs(r.data || []);
+  }, [supabase]);
+
+  useEffect(() => {
+    if (visible) loadRecs();
+  }, [visible, loadRecs]);
+
+  const working = recs.some(r => r.status === 'queued' || r.status === 'processing');
+  useEffect(() => {
+    if (!working) return undefined;
+    const t = setInterval(loadRecs, 6000);
+    return () => clearInterval(t);
+  }, [working, loadRecs]);
+
+  const patchRow = (id, fields) => supabase.from('life_recordings').update(fields).eq('id', id);
+
+  const process = async id => {
+    const now = new Date();
+    const opts = { body: { recording_id: id, today: toStr(now), weekday: WEEKDAYS[now.getDay()] } };
+    if (geminiKey) opts.headers = { 'x-gemini-key': geminiKey };
+    const { data, error } = await supabase.functions.invoke('process-recording', opts);
+    if (error || (data && data.error)) {
+      let msg = (data && (data.detail || data.error)) || (error && error.message) || 'Could not start processing.';
+      try {
+        if (error && error.context) {
+          const j = await error.context.json();
+          if (j && j.error) msg = j.error + (j.detail ? ': ' + j.detail : '');
+        }
+      } catch (e) {}
+      await patchRow(id, { status: 'error', error: msg });
+    }
+    await loadRecs();
+  };
+
+  const uploadAndProcess = async (id, uri) => {
+    setBusy('Uploading audio...');
+    try {
+      const path = userId + '/' + id + '.m4a';
+      const res = await fetch(uri);
+      const buf = await res.arrayBuffer();
+      const up = await supabase.storage.from('recordings').upload(path, buf, { contentType: 'audio/mp4', upsert: true });
+      if (up.error) throw new Error(up.error.message);
+      const u = await patchRow(id, { audio_path: path, status: 'queued', error: null });
+      if (u.error) throw new Error(u.error.message);
+      setFailed(null);
+      setBusy('Starting AI...');
+      await process(id);
+    } catch (e) {
+      const msg = 'Upload failed: ' + String((e && e.message) || e);
+      await patchRow(id, { status: 'error', error: msg });
+      setFailed({ id, uri });
+      setErr(msg + ' Your recording is still on this phone. Tap Retry upload.');
+      await loadRecs();
+    }
+    setBusy('');
+  };
+
+  const startRec = async () => {
+    setErr('');
+    if (!consent) return;
+    try {
+      const p = await requestRecordingPermissionsAsync();
+      if (!p.granted) return setErr('Microphone access is off. Turn it on in Settings > Life In Order.');
+      await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
+      await recorder.prepareToRecordAsync();
+      consentAt.current = new Date().toISOString();
+      lastDur.current = 0;
+      stopping.current = false;
+      recorder.record();
+    } catch (e) {
+      setErr('Could not start recording: ' + String((e && e.message) || e));
+    }
+  };
+
+  const stopRec = async () => {
+    if (stopping.current) return;
+    stopping.current = true;
+    const dur = lastDur.current;
+    try {
+      await recorder.stop();
+      await setAudioModeAsync({ allowsRecording: false });
+      const uri = recorder.uri;
+      if (!uri) throw new Error('No audio file was produced.');
+      setBusy('Saving...');
+      const title = 'Conversation ' + niceDate(toStr(new Date()));
+      const ins = await supabase.from('life_recordings').insert({ title, duration_sec: dur, consent_at: consentAt.current || new Date().toISOString() }).select('id').single();
+      if (ins.error) throw new Error(ins.error.message);
+      setConsent(false);
+      await uploadAndProcess(ins.data.id, uri);
+    } catch (e) {
+      setBusy('');
+      setErr('Could not save the recording: ' + String((e && e.message) || e));
+    }
+  };
+
+  useEffect(() => {
+    if (rs.isRecording && secs >= MAX_SEC) stopRec();
+  }, [secs, rs.isRecording]);
+
+  const retry = async r => {
+    setErr('');
+    if (failed && failed.id === r.id) return uploadAndProcess(r.id, failed.uri);
+    if (!r.audio_path) return setErr('That recording never finished uploading, so there is nothing to retry. Delete it and record again.');
+    await patchRow(r.id, { status: 'queued', error: null });
+    setBusy('Starting AI...');
+    await process(r.id);
+    setBusy('');
+  };
+
+  const showTranscript = async id => {
+    if (trs[id] != null) {
+      setTrs(c => ({ ...c, [id]: null }));
+      return;
+    }
+    const r = await supabase.from('life_recordings').select('transcript').eq('id', id).single();
+    if (r.error) return setErr(r.error.message);
+    setTrs(c => ({ ...c, [id]: r.data.transcript || '(no speech found)' }));
+  };
+
+  const dropSuggestion = async (r, key) => {
+    const rest = (r.suggestions || []).filter(x => x.key !== key);
+    setRecs(c => c.map(x => (x.id === r.id ? { ...x, suggestions: rest } : x)));
+    await patchRow(r.id, { suggestions: rest });
+  };
+
+  const insertSuggestion = async sg => {
+    if (sg.kind === 'event' && sg.due_date) {
+      return supabase.from('life_events').insert({ title: sg.title, event_date: sg.due_date, start_time: sg.start_time || null, duration_min: sg.duration_min || 60 });
+    }
+    const timed = !!(sg.start_time && sg.due_date);
+    return supabase.from('life_tasks').insert({
+      title: sg.title,
+      quadrant: sg.quadrant,
+      area: sg.area,
+      due_date: sg.due_date || null,
+      start_time: timed ? sg.start_time : null,
+      duration_min: timed ? sg.duration_min || 60 : null,
+    });
+  };
+
+  const approve = async (r, sg) => {
+    const res = await insertSuggestion(sg);
+    if (res.error) return setErr(res.error.message);
+    await dropSuggestion(r, sg.key);
+    if (onChanged) onChanged();
+  };
+
+  const approveAll = async r => {
+    let rest = (r.suggestions || []).slice();
+    for (const sg of r.suggestions || []) {
+      const res = await insertSuggestion(sg);
+      if (res.error) {
+        setErr(res.error.message);
+        break;
+      }
+      rest = rest.filter(x => x.key !== sg.key);
+    }
+    setRecs(c => c.map(x => (x.id === r.id ? { ...x, suggestions: rest } : x)));
+    await patchRow(r.id, { suggestions: rest });
+    if (onChanged) onChanged();
+  };
+
+  const remove = r => {
+    Alert.alert('Delete this recording?', 'This permanently deletes the audio, transcript and summary. Tasks you already approved stay.', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Delete',
+        style: 'destructive',
+        onPress: async () => {
+          if (r.audio_path) await supabase.storage.from('recordings').remove([r.audio_path]);
+          const d = await supabase.from('life_recordings').delete().eq('id', r.id);
+          if (d.error) setErr(d.error.message);
+          if (failed && failed.id === r.id) setFailed(null);
+          await loadRecs();
+        },
+      },
+    ]);
+  };
+
+  const statusText = r => {
+    const stale = r.status === 'processing' && Date.now() - new Date(r.created_at).getTime() > 25 * 60 * 1000;
+    if (stale) return 'Stuck. Tap Retry.';
+    if (r.status === 'uploading') return 'Not uploaded';
+    if (r.status === 'queued') return 'Waiting for AI...';
+    if (r.status === 'processing') return 'AI is listening. This can take a few minutes.';
+    if (r.status === 'error') return 'Failed: ' + (r.error || 'unknown error');
+    return 'Ready';
+  };
+
+  const recording = rs.isRecording;
+
+  return (
+    <View style={visible ? null : { display: 'none' }}>
+      <Text style={s.muted}>Record a conversation, then the AI writes a summary and suggests tasks and appointments. Nothing is added until you approve it.</Text>
+
+      {!!err && <Text style={[s.small, { color: '#ff9797', marginTop: 8 }]}>{err}</Text>}
+      {!!failed && !busy && <View style={s.row}><Btn solid label='Retry upload' onPress={() => retry({ id: failed.id })} /></View>}
+
+      <View style={s.card}>
+        {recording ? (
+          <View>
+            <Text style={[s.cardTitle, { color: '#ff9797' }]}>{'Recording  ' + fmt(secs)}</Text>
+            <Text style={s.small}>{'Stops by itself at ' + fmt(MAX_SEC) + '. Keep the app open and the screen on.'}</Text>
+            <View style={s.row}>
+              <Btn solid color='#ff6b6b' label='Stop and process' onPress={stopRec} />
+            </View>
+          </View>
+        ) : (
+          <View>
+            <Text style={s.cardTitle}>New recording</Text>
+            <Text style={s.small}>Recording laws differ by state. Many require everyone in the conversation to agree.</Text>
+            <Pressable onPress={() => setConsent(v => !v)} style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 12 }}>
+              <View style={{ width: 26, height: 26, borderRadius: 6, borderWidth: 2, borderColor: '#78e2c3', alignItems: 'center', justifyContent: 'center', marginRight: 10, backgroundColor: consent ? '#78e2c3' : 'transparent' }}>
+                <Text style={{ color: '#0b1220', fontWeight: '800' }}>{consent ? '\u2713' : ''}</Text>
+              </View>
+              <Text style={[s.body, { flex: 1 }]}>Everyone in this conversation knows and has agreed to be recorded.</Text>
+            </Pressable>
+            {!!busy ? <Text style={s.small}>{busy}</Text> : <View style={s.row}><Btn solid={consent} color={consent ? '#78e2c3' : '#5b6a82'} label='Start recording' onPress={startRec} /></View>}
+            {!consent && !busy && <Text style={s.small}>Tick the box to enable recording.</Text>}
+          </View>
+        )}
+      </View>
+
+      {recs.length === 0 && <Text style={[s.muted, { marginTop: 12 }]}>No recordings yet.</Text>}
+      {recs.map(r => {
+        const open = openId === r.id;
+        const sugg = r.suggestions || [];
+        const stale = r.status === 'processing' && Date.now() - new Date(r.created_at).getTime() > 25 * 60 * 1000;
+        return (
+          <View key={r.id} style={s.card}>
+            <Pressable onPress={() => setOpenId(open ? null : r.id)}>
+              <Text style={s.cardTitle}>{r.title}</Text>
+              <Text style={s.small}>{fmt(r.duration_sec) + ' - ' + new Date(r.created_at).toLocaleString()}</Text>
+              <Text style={[s.small, r.status === 'error' || stale ? { color: '#ff9797' } : r.status === 'done' ? { color: '#78e2c3' } : { color: '#ffd180' }]}>{statusText(r)}</Text>
+            </Pressable>
+            {open && (
+              <View style={{ marginTop: 8 }}>
+                {!!r.summary && <Text style={s.body}>{r.summary}</Text>}
+                {r.status === 'done' && sugg.length === 0 && <Text style={[s.small, { marginTop: 8 }]}>No suggestions left to review.</Text>}
+                {sugg.length > 0 && <Text style={[s.small, { marginTop: 10 }]}>{'Suggestions (' + sugg.length + ')'}</Text>}
+                {sugg.map(sg => (
+                  <View key={sg.key} style={[s.task, { marginTop: 8 }]}>
+                    <Text style={s.body}>{sg.title}</Text>
+                    <Text style={s.small}>{(sg.kind === 'event' && sg.due_date ? 'Appointment' : 'Task - ' + sg.quadrant + ' - ' + sg.area) + (sg.due_date ? ' - ' + niceDate(sg.due_date) : '') + (sg.start_time ? ' - ' + rangeStr(sg.start_time, sg.duration_min || 60) : '') + ' - for ' + sg.who}</Text>
+                    {!!sg.reason && <Text style={s.small}>{sg.reason}</Text>}
+                    <View style={[s.row, { justifyContent: 'flex-end' }]}>
+                      <Btn label='Reject' color='#ff6b6b' onPress={() => dropSuggestion(r, sg.key)} />
+                      <Btn solid label='Approve' onPress={() => approve(r, sg)} />
+                    </View>
+                  </View>
+                ))}
+                {sugg.length > 1 && <View style={[s.row, { justifyContent: 'flex-end' }]}><Btn solid label='Approve all' onPress={() => approveAll(r)} /></View>}
+                {r.status === 'done' && <View style={s.row}><Btn label={trs[r.id] != null ? 'Hide transcript' : 'Show transcript'} color='#7ab8ff' onPress={() => showTranscript(r.id)} /></View>}
+                {trs[r.id] != null && <Text selectable style={[s.small, { marginTop: 6 }]}>{trs[r.id]}</Text>}
+                <View style={[s.row, { justifyContent: 'flex-end' }]}>
+                  {(r.status === 'error' || stale) && <Btn label='Retry' color='#ffd180' onPress={() => retry(r)} />}
+                  <Btn label='Delete' color='#ff6b6b' onPress={() => remove(r)} />
+                </View>
+              </View>
+            )}
+          </View>
+        );
+      })}
+    </View>
+  );
+}
