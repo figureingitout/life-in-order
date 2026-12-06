@@ -17,7 +17,7 @@ import TodayScreen from './src/TodayScreen';
 import { TimeWheels, LengthWheel } from './src/Wheel';
 import { AIPanel, FeedbackPanel, SiriPanel } from './src/Panels';
 
-const VERSION = 'v0.0.32';
+const VERSION = 'v0.0.33';
 const KEY_STORE = 'life_in_order_gemini_key';
 const CAP_STORE = 'life_in_order_capacity';
 const HRS_STORE = 'life_in_order_hours';
@@ -1141,7 +1141,7 @@ export default function App() {
           openAiSheet={() => setSheet('ai')}
           planRef={planRef} scrolledRef={scrolledRef}
           notesView={notesView} setNotesView={setNotesView} matrixEl={quad ? renderQuadrant() : renderMatrix()}
-          notesProps={{ pins, pinOpen, setPinOpen, pinText, setPinText, addPin, editPin, setEditPin, savePin, removePin, setDrawFor, topPick, setTopPick, saveCap }}
+          notesProps={{ pins, pinOpen, setPinOpen, pinText, setPinText, addPin, editPin, setEditPin, savePin, removePin, setDrawFor, topPick, setTopPick, saveCap, supabase, reload: load }}
         />
       )}
 
