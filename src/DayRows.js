@@ -1,0 +1,81 @@
+import React from 'react';
+import { View, Text, Pressable, ScrollView } from 'react-native';
+import { s } from './styles';
+import { Btn } from './ui';
+import { qOf, rangeStr, SLOTS, slotMin, slotText } from './util';
+import { dayWin, isAvail } from './Settings';
+
+export default function DayRows({
+  ds, head, foot, boxStyle, tasks, events, hrs, today, planRef, scrolledRef,
+  onNewEvent, onEditTask, onEditEvent, onToggle,
+}) {
+  const nowD = new Date();
+  const nowSlot = Math.floor((nowD.getHours() * 60 + nowD.getMinutes()) / 30) * 30;
+  const w = dayWin(hrs, ds);
+  const entries = tasks
+    .filter(t => t.due_date === ds && t.start_time)
+    .map(t => ({ kind: 'task', start: t.start_time, obj: t }))
+    .concat(events.filter(e => e.event_date === ds && e.start_time).map(e => ({ kind: 'event', start: e.start_time, obj: e })));
+  const inSlot = m => entries.filter(x => slotMin(x.start) === m);
+  const hideOn = hrs.on && hrs.hide && w && !w.off;
+  const rows = hideOn ? SLOTS.filter(m => isAvail(hrs, ds, m) || inSlot(m).length > 0) : SLOTS;
+  const want = ds === today ? nowSlot : (w && !w.off ? Math.floor(w.start / 60) * 60 : 480);
+  const hit = rows.find(m => m >= want);
+  const tgt = hit == null ? rows[rows.length - 1] : hit;
+
+  const rowEntry = x => {
+    if (x.kind === 'task') {
+      const t = x.obj;
+      const q = qOf(t.quadrant);
+      return (
+        <View key={'t' + t.id} style={[s.task, { flexDirection: 'row', alignItems: 'center', borderLeftWidth: 4, borderLeftColor: q.color, marginBottom: 6 }]}>
+          <Pressable style={{ flex: 1 }} onPress={() => onEditTask(t)}>
+            <Text style={[s.body, t.done && s.done]}>{t.title}</Text>
+            <Text style={s.small}>{rangeStr(t.start_time, t.duration_min)}</Text>
+          </Pressable>
+          <Btn solid={!t.done} label={t.done ? 'Undo' : 'Done'} onPress={() => onToggle(t)} />
+        </View>
+      );
+    }
+    const e = x.obj;
+    return (
+      <Pressable key={'e' + e.id} onPress={() => onEditEvent(e)} style={[s.event, { marginBottom: 6 }]}>
+        <Text style={s.body}>{e.title}</Text>
+        <Text style={s.small}>{'Appointment - ' + rangeStr(e.start_time, e.duration_min)}</Text>
+      </Pressable>
+    );
+  };
+
+  return (
+    <ScrollView ref={planRef} style={boxStyle} nestedScrollEnabled showsVerticalScrollIndicator>
+      {head}
+      {rows.map(m => {
+        const list = inSlot(m);
+        const av = isAvail(hrs, ds, m);
+        return (
+          <View
+            key={ds + '-' + m}
+            style={[s.hourRow, { height: undefined, minHeight: 56 }, !av && { opacity: 0.4 }]}
+            onLayout={m === tgt ? ev => {
+              if (scrolledRef.current) return;
+              scrolledRef.current = true;
+              const y = Math.max(0, ev.nativeEvent.layout.y - 60);
+              setTimeout(() => { if (planRef.current) planRef.current.scrollTo({ y, animated: false }); }, 60);
+            } : undefined}
+          >
+            <Text style={[s.hourLabel, ds === today && m === nowSlot && { color: '#78e2c3' }]}>{slotText(m)}</Text>
+            <View style={s.hourBody}>
+              {list.length === 0 && (
+                <Pressable style={s.hourEmpty} onPress={() => onNewEvent(Math.floor(m / 60), ds, m % 60)}>
+                  <Text style={s.hourPlus}>+</Text>
+                </Pressable>
+              )}
+              {list.map(x => rowEntry(x))}
+            </View>
+          </View>
+        );
+      })}
+      {foot}
+    </ScrollView>
+  );
+}
