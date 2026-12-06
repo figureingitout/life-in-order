@@ -8,10 +8,8 @@ import { qOf, niceDate, CAPS } from './util';
 export default function NotesPage({
   pins, pinOpen, setPinOpen, pinText, setPinText, addPin, editPin, setEditPin, savePin, removePin,
   setDrawFor, winW, topPick, setTopPick, topToday, cands, today, toggleTop, toggle, openTaskTime,
-  todoAll, doNow, cap, saveCap,
+  doNow, cap, saveCap,
 }) {
-  const blanks = n => Array.from({ length: Math.max(0, n) }, (_, i) => i);
-
   const miniRow = (t, tag, actions) => (
     <View key={t.id} style={s.task}>
       <Text style={s.body}>{t.title}</Text>
@@ -123,26 +121,6 @@ export default function NotesPage({
             {cands.length === 0 && <Text style={s.muted}>No open tasks to pick from.</Text>}
           </View>
         )}
-      </View>
-
-      <View style={s.paper}>
-        <View style={s.pHead}>
-          <Text style={s.pHeadText}>To Do List</Text>
-          <Text style={s.pHeadSub}>Tap a line to edit</Text>
-        </View>
-        {todoAll.map(t => (
-          <View key={t.id} style={s.pLine}>
-            <Pressable style={{ flex: 1 }} onPress={() => openTaskTime(t, true)}>
-              <Text style={[s.pText, t.done && s.pDone]}>{t.title}</Text>
-            </Pressable>
-            <Pressable onPress={() => toggle(t)} style={s.pBox}>
-              <Text style={s.pBoxText}>{t.done ? '\u2713' : ''}</Text>
-            </Pressable>
-          </View>
-        ))}
-        {blanks(6 - todoAll.length).map(i => (
-          <View key={'b' + i} style={s.pLine} />
-        ))}
       </View>
 
       {doNow.length > 0 && (
