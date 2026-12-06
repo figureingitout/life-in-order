@@ -17,7 +17,7 @@ import TodayScreen from './src/TodayScreen';
 import { TimeWheels, LengthWheel } from './src/Wheel';
 import { AIPanel, FeedbackPanel, SiriPanel } from './src/Panels';
 
-const VERSION = 'v0.0.26';
+const VERSION = 'v0.0.27';
 const KEY_STORE = 'life_in_order_gemini_key';
 const CAP_STORE = 'life_in_order_capacity';
 const HRS_STORE = 'life_in_order_hours';
@@ -28,6 +28,11 @@ const supabase = createClient(
   'sb_publishable_JJzQJmTJjSoTWl4y209OWg_uwmXjYOl',
   { auth: { storage: AsyncStorage, autoRefreshToken: true, persistSession: true, detectSessionInUrl: false } }
 );
+
+const IMPS = [['normal', 'Normal', '#b8c5d8'], ['important', 'Important', '#ffd180'], ['critical', 'Critical', '#ff6b6b']];
+const PREPS = [[0, 'None'], [30, '30 min'], [60, '1 h'], [120, '2 h'], [240, 'Half day'], [480, 'Full day']];
+const prepText = m => (PREPS.find(p => p[0] === m) || [m, m + ' min'])[1];
+const impText = v => (v === 'critical' ? 'Critical' : v === 'important' ? 'Important' : '');
 
 const FAN_ITEMS = [
   { key: 'Today', label: 'Today' },
@@ -692,11 +697,13 @@ export default function App() {
       allDay: keepNoTime ? !t.start_time : false,
       hadTime: !!t.start_time,
       isNew: false,
+      imp: t.importance || null,
+      prep: t.prep_min || 0,
     });
   };
   const openNewEvent = (h, d, m) => {
     setErr('');
-    setTimeEdit({ key: 'new', kind: 'event', id: null, date: d || calSel, title: '', h: h == null ? nextHour() : h, m: m || 0, dur: 60, allDay: false, hadTime: false, isNew: true });
+    setTimeEdit({ key: 'new', kind: 'event', id: null, date: d || calSel, title: '', h: h == null ? nextHour() : h, m: m || 0, dur: 60, allDay: false, hadTime: false, isNew: true, imp: null, prep: 0 });
   };
   const openEditEvent = e => {
     setErr('');
@@ -712,6 +719,8 @@ export default function App() {
       allDay: !e.start_time,
       hadTime: !!e.start_time,
       isNew: false,
+      imp: e.importance || null,
+      prep: e.prep_min || 0,
     });
   };
   const saveTimeEdit = async () => {
@@ -720,11 +729,13 @@ export default function App() {
     setErr('');
     if (!te.title.trim()) return setErr('Give it a title.');
     const start = te.allDay ? null : hhmm(te.h, te.m);
+    const imp = te.imp && te.imp !== 'normal' ? te.imp : null;
+    const prep = te.prep > 0 ? te.prep : null;
     let r;
     if (te.kind === 'task') {
-      r = await supabase.from('life_tasks').update({ title: te.title.trim(), start_time: start, duration_min: start ? te.dur : null, due_date: te.date }).eq('id', te.id);
+      r = await supabase.from('life_tasks').update({ title: te.title.trim(), start_time: start, duration_min: start ? te.dur : null, due_date: te.date, importance: imp, prep_min: prep }).eq('id', te.id);
     } else {
-      const row = { title: te.title.trim(), event_date: te.date, start_time: start, duration_min: te.dur };
+      const row = { title: te.title.trim(), event_date: te.date, start_time: start, duration_min: te.dur, importance: imp, prep_min: prep };
       r = te.isNew ? await supabase.from('life_events').insert(row) : await supabase.from('life_events').update(row).eq('id', te.id);
     }
     if (r.error) return setErr(r.error.message);
@@ -771,6 +782,18 @@ export default function App() {
             <Text style={[s.body, { marginTop: 4, textAlign: 'center' }]}>{rangeStr(hhmm(te.h, te.m), te.dur)}</Text>
           </View>
         )}
+        <Text style={[s.small, { marginTop: 10 }]}>How important is it?</Text>
+        <View style={s.row}>
+          {IMPS.map(x => (
+            <Btn key={x[0]} label={x[1]} color={x[2]} solid={(te.imp || 'normal') === x[0]} onPress={() => upd({ imp: x[0] === 'normal' ? null : x[0] })} />
+          ))}
+        </View>
+        <Text style={[s.small, { marginTop: 6 }]}>How long will it take to prepare?</Text>
+        <View style={s.row}>
+          {PREPS.map(x => (
+            <Btn key={x[0]} label={x[1]} color='#7ab8ff' solid={(te.prep || 0) === x[0]} onPress={() => upd({ prep: x[0] })} />
+          ))}
+        </View>
         <View style={[s.row, { justifyContent: 'flex-end' }]}>
           {te.kind === 'task' && te.hadTime && <Btn label='Clear time' color='#ff6b6b' onPress={clearTaskTime} />}
           {te.kind === 'task' && <Btn label='Delete' color='#ff6b6b' onPress={deleteTaskEdit} />}
@@ -797,7 +820,7 @@ export default function App() {
     return (
       <View key={t.id} style={[s.task, { marginTop: 10, borderLeftWidth: t.start_time ? 4 : 0, borderLeftColor: q.color }]}>
         <Text style={s.body}>{t.title}</Text>
-        <Text style={[s.small, overdue && { color: '#ff9797' }]}>{t.area + (t.start_time ? ' - ' + rangeStr(t.start_time, t.duration_min) : '') + (t.due_date ? ' - due ' + niceDate(t.due_date) + (overdue ? ' (overdue)' : '') : '') + (t.ai_quadrant ? ' - placed by AI' : '')}</Text>
+        <Text style={[s.small, overdue && { color: '#ff9797' }]}>{t.area + (t.start_time ? ' - ' + rangeStr(t.start_time, t.duration_min) : '') + (t.due_date ? ' - due ' + niceDate(t.due_date) + (overdue ? ' (overdue)' : '') : '') + (impText(t.importance) ? ' - ' + impText(t.importance) : '') + (t.prep_min ? ' - prep ' + prepText(t.prep_min) : '') + (t.ai_quadrant ? ' - placed by AI' : '')}</Text>
         <View style={[s.row, { justifyContent: 'flex-end' }]}>
           <Btn label='Delete' color='#ff6b6b' onPress={() => remove(t.id)} />
           {showMove && <Btn label={'Make ' + otherArea(t.area)} color='#b8c5d8' onPress={() => adjust(t, t.quadrant, otherArea(t.area))} />}
@@ -816,7 +839,7 @@ export default function App() {
   const eventCard = e => (
     <View key={e.id} style={s.event}>
       <Text style={s.body}>{e.title}</Text>
-      <Text style={s.small}>{'Appointment - ' + (e.start_time ? rangeStr(e.start_time, e.duration_min) : 'All day')}</Text>
+      <Text style={s.small}>{'Appointment - ' + (e.start_time ? rangeStr(e.start_time, e.duration_min) : 'All day') + (impText(e.importance) ? ' - ' + impText(e.importance) : '') + (e.prep_min ? ' - prep ' + prepText(e.prep_min) : '')}</Text>
       <View style={[s.row, { justifyContent: 'flex-end' }]}>
         <Btn label='Edit' color='#7ab8ff' onPress={() => openEditEvent(e)} />
       </View>
