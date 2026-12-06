@@ -16,7 +16,7 @@ import DrawEditor, { DrawingView } from './src/Draw';
 import { TimeWheels, LengthWheel } from './src/Wheel';
 import { AIPanel, FeedbackPanel, SiriPanel } from './src/Panels';
 
-const VERSION = 'v0.0.22';
+const VERSION = 'v0.0.23';
 const KEY_STORE = 'life_in_order_gemini_key';
 const CAP_STORE = 'life_in_order_capacity';
 const HRS_STORE = 'life_in_order_hours';
@@ -54,6 +54,7 @@ export default function App() {
   const [tab, setTab] = useState('Today');
   const [page, setPage] = useState('plan');
   const [viewOff, setViewOff] = useState(0);
+  const [overdueOpen, setOverdueOpen] = useState(false);
   const [themeMode, setThemeModeState] = useState('dark');
   const sysScheme = useColorScheme();
   const effMode = themeMode === 'system' ? (sysScheme === 'light' ? 'light' : 'dark') : themeMode;
@@ -917,7 +918,6 @@ export default function App() {
     const todoAll = tasks.filter(t => t.due_date === today && !t.start_time);
     const doNow = tasks.filter(t => !t.done && t.quadrant === 'do');
     const overdueAll = tasks.filter(t => !t.done && t.due_date && t.due_date < today);
-    const overdueL = overdueAll.filter(t => t.quadrant !== 'do');
     const topToday = topFor(today);
     const cands = tasks
       .filter(t => !t.done && (!t.top_date || t.top_date === today || t.top_date < today))
@@ -934,14 +934,30 @@ export default function App() {
     const loadColor = pct > 1 ? '#ff9797' : pct >= 0.8 ? '#ffd180' : '#78e2c3';
     const dayOff = hrs.on && availH === 0;
     const blanks = n => Array.from({ length: Math.max(0, n) }, (_, i) => i);
-    const heading = (shown === today ? 'Today, ' : WEEKDAYS[fromStr(shown).getDay()] + ', ') + niceDate(shown);
+    const prefix = shown === today ? 'Today, ' : shown < today ? 'Past: ' + WEEKDAYS[fromStr(shown).getDay()] + ', ' : 'Future: ' + WEEKDAYS[fromStr(shown).getDay()] + ', ';
+    const heading = prefix + niceDate(shown);
     return (
       <View style={pageLocked ? { flex: 1 } : undefined}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-          {onPlan ? <Btn label='<' onPress={() => setViewOff(v => v - 1)} /> : <View style={{ width: 8 }} />}
-          <Text style={[s.cardTitle, { marginBottom: 0, flex: 1, textAlign: 'center' }]}>{heading}</Text>
-          {onPlan ? <Btn label='>' onPress={() => setViewOff(v => v + 1)} /> : <View style={{ width: 8 }} />}
-        </View>
+        {overdueAll.length > 0 && (
+          <View style={{ backgroundColor: '#ff979722', borderColor: '#ff9797', borderWidth: 1, borderRadius: 12, padding: 10, marginBottom: 8 }}>
+            <Pressable onPress={() => setOverdueOpen(o => !o)} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+              <Text style={[s.body, { color: '#ff9797', flex: 1 }]}>{overdueAll.length + ' not finished'}</Text>
+              <Text style={[s.small, { color: '#ff9797' }]}>{overdueOpen ? 'Hide' : 'Review'}</Text>
+            </Pressable>
+            {overdueOpen && (
+              <View style={{ marginTop: 8 }}>
+                <View style={[s.row, { justifyContent: 'flex-end' }]}>
+                  <Btn solid color='#ffd180' label='Move all to today' onPress={() => { setOverdueOpen(false); moveTasks(overdueAll, today); }} />
+                </View>
+                <ScrollView style={{ maxHeight: Math.round(winH * 0.35) }} nestedScrollEnabled>
+                  {overdueAll.map(t => miniRow(t, 'Due ' + niceDate(t.due_date), [{ label: 'Today', color: '#ffd180', onPress: () => moveTasks([t], today) }, { label: 'Tomorrow', color: '#ffd180', onPress: () => moveTasks([t], addDays(today, 1)) }, { solid: true, label: 'Done', onPress: () => toggle(t) }]))}
+                </ScrollView>
+              </View>
+            )}
+          </View>
+        )}
+
+        <Text style={[s.cardTitle, { textAlign: 'center' }]}>{heading}</Text>
 
         <View style={{ marginBottom: 6 }}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
@@ -958,8 +974,6 @@ export default function App() {
           <Btn label='Day' color='#78e2c3' solid={page === 'plan'} onPress={() => { backRef.current = 'Today'; setPage('plan'); }} />
           <Btn label='Notes and lists' color='#78e2c3' solid={page === 'notes'} onPress={() => { backRef.current = 'Today'; setPage('notes'); }} />
           {onPlan && <Btn solid color='#7ab8ff' label='+ Add appointment' onPress={() => openNewEvent(null, day)} />}
-          {onPlan && viewOff !== 0 && <Btn label='Back to today' color='#ffd180' onPress={() => setViewOff(0)} />}
-          {overdueAll.length > 0 && <Btn label={'Move ' + overdueAll.length + ' overdue to today'} color='#ff9797' onPress={() => moveTasks(overdueAll, today)} />}
         </View>
 
         {onPlan && renderRows(
@@ -972,6 +986,14 @@ export default function App() {
             </View>
           ) : null,
           'fill'
+        )}
+
+        {onPlan && (
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: 8 }}>
+            <Btn label='< Previous' onPress={() => setViewOff(v => v - 1)} />
+            {viewOff !== 0 ? <Btn label='Back to today' color='#ffd180' onPress={() => setViewOff(0)} /> : <Text style={s.small}>Today</Text>}
+            <Btn label='Next >' onPress={() => setViewOff(v => v + 1)} />
+          </View>
         )}
 
         {page === 'notes' && (
@@ -1095,15 +1117,12 @@ export default function App() {
               ))}
             </View>
 
-            {(doNow.length > 0 || overdueL.length > 0) && (
+            {doNow.length > 0 && (
               <View style={s.card}>
                 <Text style={s.cardTitle}>On your radar</Text>
-                {doNow.length > 0 && <Text style={[s.small, { color: '#ff9797', marginBottom: 6 }]}>{'Do now (' + doNow.length + ')'}</Text>}
+                <Text style={[s.small, { color: '#ff9797', marginBottom: 6 }]}>{'Do now (' + doNow.length + ')'}</Text>
                 {doNow.slice(0, 5).map(t => miniRow(t, t.due_date && t.due_date < today ? 'Overdue - due ' + niceDate(t.due_date) : '', [{ solid: true, label: 'Done', onPress: () => toggle(t) }]))}
                 {doNow.length > 5 && <Text style={s.small}>{'+' + (doNow.length - 5) + ' more in the Matrix'}</Text>}
-                {overdueL.length > 0 && <Text style={[s.small, { color: '#ff9797', marginVertical: 6 }]}>{'Overdue (' + overdueL.length + ')'}</Text>}
-                {overdueL.slice(0, 5).map(t => miniRow(t, 'Due ' + niceDate(t.due_date), [{ label: 'Today', color: '#ffd180', onPress: () => moveTasks([t], today) }, { label: 'Tomorrow', color: '#ffd180', onPress: () => moveTasks([t], addDays(today, 1)) }, { solid: true, label: 'Done', onPress: () => toggle(t) }]))}
-                {overdueL.length > 5 && <Text style={s.small}>{'+' + (overdueL.length - 5) + ' more in Calendar'}</Text>}
               </View>
             )}
 
@@ -1306,11 +1325,16 @@ export default function App() {
   const siriProps = { siriToken, siriUrl, createSiri, resetSiri };
   const pq = placed ? qOf(placed.q) : null;
 
+  const titleEl = (
+    <View style={s.titleRow}>
+      <Text style={s.brand}>{'LIFE / IN ORDER  ' + VERSION}</Text>
+      <Text style={s.title}>{tab}</Text>
+      {tab === 'Matrix' && !quad && <Text style={s.muted}>{openCount + ' open tasks. Tap a box to open it.'}</Text>}
+    </View>
+  );
+
   const content = (
     <>
-      <View style={{ alignItems: 'flex-start', marginTop: 4 }}>
-        <Btn label={'Sign out ' + (session.user.email || '')} color='#92a2b9' onPress={() => supabase.auth.signOut()} />
-      </View>
       {!!err && !timeEdit && <Text style={[s.small, { color: '#ff9797', marginBottom: 6 }]}>{err}</Text>}
 
       {tab === 'Today' && renderToday()}
@@ -1321,7 +1345,18 @@ export default function App() {
 
       {tab === 'Report' && <Report tasks={tasks} routineLog={routineLog} openCount={openCount} />}
 
-      {tab === 'Settings' && <Settings hrs={hrs} setHrs={setHrs} themeMode={themeMode} setThemeMode={saveTheme} />}
+      {tab === 'Settings' && (
+        <View>
+          <Settings hrs={hrs} setHrs={setHrs} themeMode={themeMode} setThemeMode={saveTheme} />
+          <View style={s.card}>
+            <Text style={s.cardTitle}>Account</Text>
+            <Text style={s.small}>{'Signed in as ' + (session.user.email || '')}</Text>
+            <View style={[s.row, { justifyContent: 'flex-end' }]}>
+              <Btn label='Sign out' color='#ff6b6b' onPress={() => supabase.auth.signOut()} />
+            </View>
+          </View>
+        </View>
+      )}
 
       <Recorder visible={tab === 'Recordings'} supabase={supabase} userId={session.user.id} geminiKey={geminiKey} onChanged={load} />
 
@@ -1356,12 +1391,6 @@ export default function App() {
           </View>
         </View>
       )}
-
-      <View style={s.titleRow}>
-        <Text style={s.brand}>{'LIFE / IN ORDER  ' + VERSION}</Text>
-        <Text style={s.title}>{tab}</Text>
-        {tab === 'Matrix' && !quad && <Text style={s.muted}>{openCount + ' open tasks. Tap a box to open it.'}</Text>}
-      </View>
     </>
   );
 
@@ -1370,6 +1399,7 @@ export default function App() {
       <StatusBar barStyle={barStyle} />
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <View style={{ flex: 1 }} {...swipe.panHandlers}>
+          <View style={[s.inner, { paddingBottom: 0 }]}>{titleEl}</View>
           {pageLocked ? (
             <View style={[s.inner, { flex: 1 }]}>{content}</View>
           ) : (
