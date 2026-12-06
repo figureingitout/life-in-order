@@ -14,6 +14,7 @@ export default function TodayScreen({
   page, setPage, viewOff, setViewOff, overdueOpen, setOverdueOpen, backRef,
   moveTasks, toggle, toggleTop, openTaskTime, openNewEvent, openEditEvent, openAiSheet,
   planRef, scrolledRef, notesProps,
+  notesView, setNotesView, matrixEl,
 }) {
   const [openCard, setOpenCard] = React.useState(null);
   const flipCard = k => setOpenCard(c => (c === k ? null : k));
@@ -149,7 +150,7 @@ export default function TodayScreen({
 
       <View style={s.row}>
         <Btn label='Day' color='#78e2c3' solid={onPlan} onPress={() => goPage('plan')} />
-        <Btn label='Notes' color='#78e2c3' solid={page === 'notes'} onPress={() => goPage('notes')} />
+        <Btn label='Notes' color='#78e2c3' solid={page === 'notes' && notesView === 'notes'} onPress={() => { setNotesView('notes'); goPage('notes'); }} />
         {onPlan && <Btn label='+ Add' color='#7ab8ff' onPress={() => openNewEvent(null, day)} />}
       </View>
 
@@ -193,6 +194,13 @@ export default function TodayScreen({
       )}
 
       {page === 'notes' && (
+        <View style={s.row}>
+          <Btn label='Matrix' color='#b8c5d8' solid={notesView === 'matrix'} onPress={() => setNotesView(notesView === 'matrix' ? 'notes' : 'matrix')} />
+          <Btn label='Record' color='#ff9797' solid={notesView === 'record'} onPress={() => setNotesView(notesView === 'record' ? 'notes' : 'record')} />
+        </View>
+      )}
+
+      {page === 'notes' && notesView === 'notes' && (
         <NotesPage
           {...notesProps}
           winW={winW}
@@ -207,6 +215,8 @@ export default function TodayScreen({
           cap={cap}
         />
       )}
+
+      {page === 'notes' && notesView === 'matrix' && matrixEl}
     </View>
   );
 }

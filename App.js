@@ -17,7 +17,7 @@ import TodayScreen from './src/TodayScreen';
 import { TimeWheels, LengthWheel } from './src/Wheel';
 import { AIPanel, FeedbackPanel, SiriPanel } from './src/Panels';
 
-const VERSION = 'v0.0.28';
+const VERSION = 'v0.0.32';
 const KEY_STORE = 'life_in_order_gemini_key';
 const CAP_STORE = 'life_in_order_capacity';
 const HRS_STORE = 'life_in_order_hours';
@@ -36,11 +36,9 @@ const impText = v => (v === 'critical' ? 'Critical' : v === 'important' ? 'Impor
 
 const FAN_ITEMS = [
   { key: 'Today', label: 'Today' },
-  { key: 'Matrix', label: 'Matrix' },
   { key: 'Calendar', label: 'Calendar' },
   { key: 'Routines', label: 'Routines' },
   { key: 'Report', label: 'Report' },
-  { key: 'Recordings', label: 'Record', color: '#ff9797' },
   { key: 'Settings', label: 'Settings' },
   { key: 'ai', label: 'Ask AI', color: '#78e2c3' },
   { key: 'feedback', label: 'Feedback', color: '#ffd180' },
@@ -59,6 +57,7 @@ export default function App() {
 
   const [tab, setTab] = useState('Today');
   const [page, setPage] = useState('plan');
+  const [notesView, setNotesView] = useState('notes');
   const [viewOff, setViewOff] = useState(0);
   const [overdueOpen, setOverdueOpen] = useState(false);
   const [themeMode, setThemeModeState] = useState('dark');
@@ -68,24 +67,28 @@ export default function App() {
   const tabRef = useRef('Today');
   const pageRef = useRef('plan');
   const backRef = useRef('Today');
+  const recRef = useRef(false);
   tabRef.current = tab;
   pageRef.current = page;
+  recRef.current = tab === 'Today' && page === 'notes' && notesView === 'record';
   const swipe = useRef(
     PanResponder.create({
-      onMoveShouldSetPanResponder: (_e, g) => tabRef.current !== 'Recordings' && Math.abs(g.dx) > 30 && Math.abs(g.dx) > Math.abs(g.dy) * 2,
+      onMoveShouldSetPanResponder: (_e, g) => tabRef.current !== 'Recordings' && !recRef.current && Math.abs(g.dx) > 30 && Math.abs(g.dx) > Math.abs(g.dy) * 2,
       onPanResponderRelease: (_e, g) => {
         const t = tabRef.current;
-        if (t === 'Recordings') return;
+        if (t === 'Recordings' || recRef.current) return;
         if (g.dx < -70) {
           if (t === 'Today') {
             if (pageRef.current === 'plan') {
               backRef.current = 'Today';
+              setNotesView('notes');
               setPage('notes');
             }
           } else {
             backRef.current = t;
             setSel(null);
             setTab('Today');
+            setNotesView('notes');
             setPage('notes');
           }
         } else if (g.dx > 70) {
@@ -185,7 +188,7 @@ export default function App() {
       else scrollRef.current.scrollToEnd({ animated: false });
     }, 80);
     return () => clearTimeout(t);
-  }, [tab, sel, page, calSel, viewOff]);
+  }, [tab, sel, page, notesView, calSel, viewOff]);
 
   const load = useCallback(async () => {
     const t = await supabase.from('life_tasks').select('*').order('created_at');
@@ -610,6 +613,7 @@ export default function App() {
     setTab(key);
     setSel(null);
     setTimeEdit(null);
+    setNotesView('notes');
     setPage('plan');
   };
   const fanDouble = () => {
@@ -617,6 +621,7 @@ export default function App() {
     setTab('Today');
     setSel(null);
     setTimeEdit(null);
+    setNotesView('notes');
     setPage('plan');
     setViewOff(0);
   };
@@ -1135,6 +1140,7 @@ export default function App() {
           openTaskTime={openTaskTime} openNewEvent={openNewEvent} openEditEvent={openEditEvent}
           openAiSheet={() => setSheet('ai')}
           planRef={planRef} scrolledRef={scrolledRef}
+          notesView={notesView} setNotesView={setNotesView} matrixEl={quad ? renderQuadrant() : renderMatrix()}
           notesProps={{ pins, pinOpen, setPinOpen, pinText, setPinText, addPin, editPin, setEditPin, savePin, removePin, setDrawFor, topPick, setTopPick, saveCap }}
         />
       )}
@@ -1158,7 +1164,7 @@ export default function App() {
         </View>
       )}
 
-      <Recorder visible={tab === 'Recordings'} supabase={supabase} userId={session.user.id} geminiKey={geminiKey} onChanged={load} />
+      <Recorder visible={tab === 'Recordings' || (tab === 'Today' && page === 'notes' && notesView === 'record')} supabase={supabase} userId={session.user.id} geminiKey={geminiKey} onChanged={load} />
 
       {tab === 'Routines' && (
         <View>
