@@ -30,7 +30,7 @@ export default function NotesPage({
   return (
     <View>
       {!!supabase && (
-        <NotesHub supabase={supabase} notes={pins} reload={reload} setDrawFor={setDrawFor} winW={winW} onEditing={setEditing} />
+        <NotesHub supabase={supabase} notes={pins} reload={reload} winW={winW} onEditing={setEditing} />
       )}
 
       {!supabase && (

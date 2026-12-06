@@ -1,18 +1,27 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { View, Text, Pressable, ScrollView, Alert, useWindowDimensions } from 'react-native';
-import { s } from './styles';
-import { Input, Btn } from './ui';
-import { DrawingView } from './Draw';
+import { Input } from './ui';
+import DrawEditor, { DrawingView } from './Draw';
 
-const GREEN = '#2f6f5d';
+const MINT = '#78e2c3';
+const CARD = '#252e40';
+const FIELD = '#1b2230';
+const LINE = '#3a4659';
+const TXT = '#f2f6ff';
+const MUT = '#9fb0c8';
+const DARK = '#10241f';
+const EDGES = ['#78e2c3', '#ffd180', '#7ab8ff', '#ff9797', '#c3a6ff', '#ffb870'];
+const NOFILE = '#6b7a93';
+
 const lines = b => String(b || '').split('\n').map(x => x.trim()).filter(Boolean);
 const stampOf = p => new Date(p.updated_at || p.created_at);
 const shortStamp = p => {
   const d = stampOf(p);
   return d.getMonth() + 1 + '/' + d.getDate();
 };
+const textOf = p => (p.drawing && p.body === 'Drawing' ? '' : p.body || '');
 
-export default function NotesHub({ supabase, notes, reload, setDrawFor, winW, onEditing }) {
+export default function NotesHub({ supabase, notes, reload, winW, onEditing }) {
   const { height: winH } = useWindowDimensions();
   const [folders, setFolders] = useState([]);
   const [sel, setSel] = useState('all');
@@ -20,6 +29,7 @@ export default function NotesHub({ supabase, notes, reload, setDrawFor, winW, on
   const [addF, setAddF] = useState(null);
   const [editF, setEditF] = useState(null);
   const [pickF, setPickF] = useState(false);
+  const [drawOpen, setDrawOpen] = useState(false);
   const [msg, setMsg] = useState('');
   const timer = useRef(null);
   const saving = useRef(false);
@@ -43,25 +53,32 @@ export default function NotesHub({ supabase, notes, reload, setDrawFor, winW, on
   }, [isOpen]);
 
   const folderName = id => (folders.find(f => f.id === id) || { name: 'Not filed' }).name;
+  const edgeOf = id => {
+    const i = folders.findIndex(f => f.id === id);
+    return i < 0 ? NOFILE : EDGES[i % EDGES.length];
+  };
 
   const persist = async (o, final) => {
     const body = o.text;
+    const has = !!body.trim() || !!o.drawing;
     if (!o.id) {
-      if (!body.trim()) return null;
-      const r = await supabase.from('life_notes').insert({ body, folder_id: o.folder || null }).select().single();
+      if (!has) return null;
+      const r = await supabase.from('life_notes').insert({ body, drawing: o.drawing || null, folder_id: o.folder || null }).select().single();
       if (r.error) {
         setMsg(r.error.message);
         return null;
       }
       return r.data.id;
     }
-    if (final && !body.trim()) {
-      const d = await supabase.from('life_notes').delete().eq('id', o.id);
-      if (d.error) setMsg(d.error.message);
-      return null;
+    if (!has) {
+      if (final) {
+        const d = await supabase.from('life_notes').delete().eq('id', o.id);
+        if (d.error) setMsg(d.error.message);
+        return null;
+      }
+      return o.id;
     }
-    if (!body.trim()) return o.id;
-    const r = await supabase.from('life_notes').update({ body, folder_id: o.folder || null, updated_at: new Date().toISOString() }).eq('id', o.id);
+    const r = await supabase.from('life_notes').update({ body, drawing: o.drawing || null, folder_id: o.folder || null, updated_at: new Date().toISOString() }).eq('id', o.id);
     if (r.error) setMsg(r.error.message);
     return o.id;
   };
@@ -81,7 +98,7 @@ export default function NotesHub({ supabase, notes, reload, setDrawFor, winW, on
       setOpen(c => (c ? { ...c, id } : c));
     }
     const n = openRef.current;
-    if (n && n.text !== o.text) timer.current = setTimeout(flush, 400);
+    if (n && (n.text !== o.text || n.drawing !== o.drawing || n.folder !== o.folder)) timer.current = setTimeout(flush, 400);
   };
 
   const edit = v => {
@@ -101,6 +118,7 @@ export default function NotesHub({ supabase, notes, reload, setDrawFor, winW, on
     if (o) await persist(o, true);
     setOpen(null);
     setPickF(false);
+    setDrawOpen(false);
     await reload();
   };
 
@@ -130,12 +148,25 @@ export default function NotesHub({ supabase, notes, reload, setDrawFor, winW, on
     ]);
   };
 
-  const openNote = p => setOpen({ id: p.id, text: p.body || '', folder: p.folder_id || null });
-  const newNote = () => setOpen({ id: null, text: '', folder: sel !== 'all' && sel !== 'none' ? sel : null });
+  const openNote = p => setOpen({ id: p.id, text: textOf(p), folder: p.folder_id || null, drawing: p.drawing || null });
+  const newNote = () => setOpen({ id: null, text: '', folder: sel !== 'all' && sel !== 'none' ? sel : null, drawing: null });
 
   const pickFolder = id => {
     setOpen(c => ({ ...c, folder: id }));
     setPickF(false);
+    clearTimeout(timer.current);
+    timer.current = setTimeout(flush, 300);
+  };
+
+  const saveSketch = str => {
+    setDrawOpen(false);
+    setOpen(c => ({ ...c, drawing: str || null }));
+    clearTimeout(timer.current);
+    timer.current = setTimeout(flush, 300);
+  };
+
+  const removeSketch = () => {
+    setOpen(c => ({ ...c, drawing: null }));
     clearTimeout(timer.current);
     timer.current = setTimeout(flush, 300);
   };
@@ -182,43 +213,66 @@ export default function NotesHub({ supabase, notes, reload, setDrawFor, winW, on
     ]);
   };
 
-  const chip = (key, label, on, onPress) => (
-    <Pressable key={key} onPress={onPress} style={{ paddingHorizontal: 12, paddingVertical: 8, borderRadius: 16, borderWidth: 1, borderColor: GREEN, backgroundColor: on ? GREEN : 'transparent', marginRight: 8 }}>
-      <Text style={{ color: on ? '#ffffff' : GREEN, fontWeight: '700', fontSize: 14 }}>{label}</Text>
+  const pill = (key, label, on, onPress, edge) => (
+    <Pressable key={key} onPress={onPress} style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, paddingVertical: 9, borderRadius: 20, borderWidth: 1, borderColor: on ? MINT : LINE, backgroundColor: on ? MINT : 'transparent', marginRight: 8 }}>
+      {!!edge && !on && <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: edge, marginRight: 7 }} />}
+      <Text style={{ color: on ? DARK : '#b8c5d8', fontWeight: '700', fontSize: 14 }}>{label}</Text>
     </Pressable>
+  );
+
+  const action = (label, color, onPress, solid) => (
+    <Pressable onPress={onPress} style={{ paddingHorizontal: 16, paddingVertical: 10, borderRadius: 12, borderWidth: 1, borderColor: color, backgroundColor: solid ? color : 'transparent', marginLeft: 8, marginTop: 6 }}>
+      <Text style={{ color: solid ? DARK : color, fontWeight: '800', fontSize: 15 }}>{label}</Text>
+    </Pressable>
+  );
+
+  const drawEl = (
+    <DrawEditor visible={drawOpen} initial={open ? open.drawing : null} onSave={saveSketch} onCancel={() => setDrawOpen(false)} />
   );
 
   if (open) {
     return (
-      <View style={s.paper}>
-        <View style={s.pHead}>
-          <Pressable onPress={close} style={{ paddingVertical: 4, paddingRight: 12 }}>
-            <Text style={s.pHeadText}>{'< Notes'}</Text>
+      <View style={{ marginBottom: 12 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
+          <Pressable onPress={close} style={{ paddingVertical: 6, paddingRight: 12 }}>
+            <Text style={{ color: MINT, fontSize: 16, fontWeight: '800' }}>{'< Notes'}</Text>
           </Pressable>
-          <Btn label={'Folder: ' + folderName(open.folder)} color='#8a6200' onPress={() => setPickF(v => !v)} />
+          <Pressable onPress={() => setPickF(v => !v)} style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 16, borderWidth: 1, borderColor: LINE }}>
+            <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: edgeOf(open.folder), marginRight: 7 }} />
+            <Text style={{ color: '#b8c5d8', fontWeight: '700', fontSize: 14 }}>{folderName(open.folder)}</Text>
+          </Pressable>
         </View>
-        <View style={{ padding: 12 }}>
-          {!!msg && <Text style={[s.small, { color: '#b03a3a', marginBottom: 6 }]}>{msg}</Text>}
-          {pickF && (
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 10 }} keyboardShouldPersistTaps='handled'>
-              {chip('none', 'Not filed', !open.folder, () => pickFolder(null))}
-              {folders.map(f => chip(f.id, f.name, open.folder === f.id, () => pickFolder(f.id)))}
-            </ScrollView>
-          )}
+        {!!msg && <Text style={{ color: '#ff9797', marginBottom: 6 }}>{msg}</Text>}
+        {pickF && (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 10 }} keyboardShouldPersistTaps='handled'>
+            {pill('none', 'Not filed', !open.folder, () => pickFolder(null), NOFILE)}
+            {folders.map(f => pill(f.id, f.name, open.folder === f.id, () => pickFolder(f.id), edgeOf(f.id)))}
+          </ScrollView>
+        )}
+        <View style={{ backgroundColor: CARD, borderRadius: 16, borderLeftWidth: 4, borderLeftColor: edgeOf(open.folder), padding: 12 }}>
           <Input
-            style={[s.input, { minHeight: Math.round(winH * 0.5), textAlignVertical: 'top' }]}
+            style={{ backgroundColor: FIELD, color: TXT, borderRadius: 12, padding: 14, fontSize: 17, lineHeight: 24, minHeight: Math.round(winH * 0.3), textAlignVertical: 'top' }}
             multiline
             autoFocus={!open.id}
             placeholder='Start writing. The first line is the title.'
-            placeholderTextColor='#8693a8'
+            placeholderTextColor='#6b7a93'
             value={open.text}
             onChangeText={edit}
           />
-          <View style={[s.row, { justifyContent: 'flex-end' }]}>
-            {!!open.id && <Btn label='Delete' color='#b03a3a' onPress={removeNote} />}
-            <Btn solid color={GREEN} label='Done' onPress={close} />
+          {!!open.drawing && (
+            <Pressable onPress={() => setDrawOpen(true)} style={{ marginTop: 12 }}>
+              <DrawingView drawing={open.drawing} width={winW - 64} />
+              <Text style={{ color: MUT, fontSize: 12, marginTop: 4 }}>Tap the sketch to edit it</Text>
+            </Pressable>
+          )}
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', marginTop: 8 }}>
+            {action(open.drawing ? 'Edit sketch' : 'Draw', '#ffd180', () => setDrawOpen(true))}
+            {!!open.drawing && action('Remove sketch', '#ff9797', removeSketch)}
+            {!!open.id && action('Delete note', '#ff6b6b', removeNote)}
+            {action('Done', MINT, close, true)}
           </View>
         </View>
+        {drawEl}
       </View>
     );
   }
@@ -230,71 +284,61 @@ export default function NotesHub({ supabase, notes, reload, setDrawFor, winW, on
     .sort((a, b) => stampOf(b) - stampOf(a));
 
   return (
-    <View style={s.paper}>
-      <View style={s.pHead}>
-        <Text style={s.pHeadText}>Notes</Text>
-        <View style={{ flexDirection: 'row' }}>
-          <Btn label='Draw' color='#8a6200' onPress={() => setDrawFor({ id: null, initial: null })} />
-          <Btn solid color={GREEN} label='+ New note' onPress={newNote} />
+    <View style={{ marginBottom: 12 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
+        <Text style={{ color: TXT, fontSize: 24, fontWeight: '800' }}>Notes</Text>
+        <Pressable onPress={newNote} style={{ paddingHorizontal: 16, paddingVertical: 10, borderRadius: 14, backgroundColor: MINT }}>
+          <Text style={{ color: DARK, fontWeight: '800', fontSize: 15 }}>+ New note</Text>
+        </Pressable>
+      </View>
+      {!!msg && <Text style={{ color: '#ff9797', marginBottom: 6 }}>{msg}</Text>}
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 10 }} keyboardShouldPersistTaps='handled'>
+        {pill('all', 'All notes', sel === 'all', () => setSel('all'))}
+        {folders.map(f => pill(f.id, f.name, sel === f.id, () => setSel(f.id), edgeOf(f.id)))}
+        {pill('none', 'Not filed', sel === 'none', () => setSel('none'), NOFILE)}
+        {pill('add', '+ Folder', false, () => setAddF(''))}
+      </ScrollView>
+
+      {addF !== null && (
+        <View style={{ backgroundColor: CARD, borderRadius: 16, padding: 12, marginBottom: 10 }}>
+          <Input style={{ backgroundColor: FIELD, color: TXT, borderRadius: 12, padding: 12, fontSize: 16 }} autoFocus placeholder='Folder name' placeholderTextColor='#6b7a93' value={addF} onChangeText={setAddF} onSubmitEditing={addFolder} returnKeyType='done' />
+          <View style={{ flexDirection: 'row', justifyContent: 'flex-end' }}>
+            {action('Cancel', '#b8c5d8', () => setAddF(null))}
+            {action('Add folder', MINT, addFolder, true)}
+          </View>
         </View>
-      </View>
-      <View style={{ padding: 12, minHeight: Math.round(winH * 0.4) }}>
-        {!!msg && <Text style={[s.small, { color: '#b03a3a', marginBottom: 6 }]}>{msg}</Text>}
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 8 }} keyboardShouldPersistTaps='handled'>
-          {chip('all', 'All notes', sel === 'all', () => setSel('all'))}
-          {folders.map(f => chip(f.id, f.name, sel === f.id, () => setSel(f.id)))}
-          {chip('none', 'Not filed', sel === 'none', () => setSel('none'))}
-          {chip('add', '+ Folder', false, () => setAddF(''))}
-        </ScrollView>
+      )}
 
-        {addF !== null && (
-          <View>
-            <Input style={s.input} autoFocus placeholder='Folder name' placeholderTextColor='#8693a8' value={addF} onChangeText={setAddF} onSubmitEditing={addFolder} returnKeyType='done' />
-            <View style={s.row}>
-              <Btn solid color={GREEN} label='Add folder' onPress={addFolder} />
-              <Btn label='Cancel' color='#6b6558' onPress={() => setAddF(null)} />
+      {!!fol && (editF ? (
+        <View style={{ backgroundColor: CARD, borderRadius: 16, padding: 12, marginBottom: 10 }}>
+          <Input style={{ backgroundColor: FIELD, color: TXT, borderRadius: 12, padding: 12, fontSize: 16 }} autoFocus value={editF.name} onChangeText={v => setEditF({ id: fol.id, name: v })} onSubmitEditing={renameFolder} returnKeyType='done' />
+          <View style={{ flexDirection: 'row', justifyContent: 'flex-end' }}>
+            {action('Cancel', '#b8c5d8', () => setEditF(null))}
+            {action('Save name', MINT, renameFolder, true)}
+          </View>
+        </View>
+      ) : (
+        <View style={{ flexDirection: 'row', justifyContent: 'flex-end', marginBottom: 6 }}>
+          {action('Rename folder', '#ffd180', () => setEditF({ id: fol.id, name: fol.name }))}
+          {action('Delete folder', '#ff6b6b', () => deleteFolder(fol))}
+        </View>
+      ))}
+
+      {list.length === 0 && <Text style={{ color: MUT, fontSize: 15, paddingVertical: 20, textAlign: 'center' }}>{sel === 'all' ? 'No notes yet. Tap + New note.' : 'Nothing in here yet.'}</Text>}
+      {list.map(p => {
+        const ls = lines(textOf(p));
+        return (
+          <Pressable key={p.id} onPress={() => openNote(p)} style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: CARD, borderRadius: 16, borderLeftWidth: 4, borderLeftColor: edgeOf(p.folder_id), padding: 14, marginBottom: 10 }}>
+            <View style={{ flex: 1, paddingRight: p.drawing ? 10 : 0 }}>
+              <Text style={{ color: TXT, fontSize: 18, fontWeight: '800' }} numberOfLines={1}>{ls[0] || (p.drawing ? 'Sketch' : 'Empty note')}</Text>
+              {!!ls[1] && <Text style={{ color: MUT, fontSize: 14, marginTop: 3 }} numberOfLines={1}>{ls[1]}</Text>}
+              <Text style={{ color: '#6b7a93', fontSize: 12, marginTop: 6 }}>{shortStamp(p) + (sel === 'all' && p.folder_id ? '  -  ' + folderName(p.folder_id) : '')}</Text>
             </View>
-          </View>
-        )}
-
-        {!!fol && (editF ? (
-          <View>
-            <Input style={s.input} autoFocus value={editF.name} onChangeText={v => setEditF({ id: fol.id, name: v })} onSubmitEditing={renameFolder} returnKeyType='done' />
-            <View style={s.row}>
-              <Btn solid color={GREEN} label='Save name' onPress={renameFolder} />
-              <Btn label='Cancel' color='#6b6558' onPress={() => setEditF(null)} />
-            </View>
-          </View>
-        ) : (
-          <View style={s.row}>
-            <Btn label='Rename folder' color='#8a6200' onPress={() => setEditF({ id: fol.id, name: fol.name })} />
-            <Btn label='Delete folder' color='#b03a3a' onPress={() => deleteFolder(fol)} />
-          </View>
-        ))}
-
-        {list.length === 0 && <Text style={s.pSub}>{sel === 'all' ? 'No notes yet. Tap + New note.' : 'Nothing in here yet.'}</Text>}
-        {list.map(p => {
-          const ls = lines(p.body);
-          return (
-            <Pressable key={p.id} onPress={() => (p.drawing ? setDrawFor({ id: p.id, initial: p.drawing }) : openNote(p))} style={[s.pLineIn, { paddingVertical: 8 }]}>
-              <View style={{ flex: 1 }}>
-                {p.drawing ? (
-                  <View>
-                    <Text style={s.pText}>Drawing</Text>
-                    <DrawingView drawing={p.drawing} width={winW - 80} />
-                  </View>
-                ) : (
-                  <View>
-                    <Text style={[s.pText, { fontWeight: '800' }]} numberOfLines={1}>{ls[0] || 'Empty note'}</Text>
-                    {!!ls[1] && <Text style={s.pSub} numberOfLines={1}>{ls[1]}</Text>}
-                  </View>
-                )}
-                <Text style={s.pSub}>{shortStamp(p) + (sel === 'all' && p.folder_id ? '  -  ' + folderName(p.folder_id) : '')}</Text>
-              </View>
-            </Pressable>
-          );
-        })}
-      </View>
+            {!!p.drawing && <DrawingView drawing={p.drawing} width={100} />}
+          </Pressable>
+        );
+      })}
+      {drawEl}
     </View>
   );
 }
