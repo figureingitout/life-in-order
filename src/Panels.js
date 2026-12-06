@@ -4,22 +4,24 @@ import { s } from './styles';
 import { Btn, Input } from './ui';
 import { KINDS, qOf, niceDate, rangeStr } from './util';
 
+const SHOW_ROUTINES = false;
+
 export function AIPanel({ aiErr, aiBusy, aiText, setAiText, askAI, openCount, aiSummary, aiOut, approve, reject, aiPlan, setAiPlan, approvePlan, approveAllPlan, aiRoutines, approveRoutine, rejectRoutine, geminiKey, keyDraft, setKeyDraft, saveKey, clearKey }) {
   return (
     <View>
       <Text style={s.cardTitle}>Ask AI</Text>
-      <Text style={s.muted}>Sort a longer brain dump, review the matrix, plan your day hour by hour, or get routine ideas. The assistant only suggests, and nothing changes until you approve it. Text you send goes to Google Gemini, so keep sensitive details out.</Text>
+      <Text style={s.muted}>{(SHOW_ROUTINES ? 'Sort a longer brain dump, review the matrix, plan your day hour by hour, or get routine ideas.' : 'Sort a longer brain dump, review the matrix, or plan your day hour by hour.') + ' The assistant only suggests, and nothing changes until you approve it. Text you send goes to Google Gemini, so keep sensitive details out.'}</Text>
 
       <View style={s.card}>
         <Text style={s.cardTitle}>Ask the assistant</Text>
         {!!aiErr && <Text style={[s.small, { color: '#ff9797', marginBottom: 8 }]}>{aiErr}</Text>}
         {aiBusy && <ActivityIndicator color='#78e2c3' style={{ marginBottom: 8 }} />}
-        <Input style={[s.input, { minHeight: 100 }]} multiline placeholder='A brain dump to sort, a routine goal, or notes about your day...' placeholderTextColor='#8693a8' value={aiText} onChangeText={setAiText} />
+        <Input style={[s.input, { minHeight: 100 }]} multiline placeholder={SHOW_ROUTINES ? 'A brain dump to sort, a routine goal, or notes about your day...' : 'A brain dump to sort, or notes about your day...'} placeholderTextColor='#8693a8' value={aiText} onChangeText={setAiText} />
         <View style={s.row}>
           <Btn solid disabled={aiBusy || !aiText.trim()} label='Sort it' onPress={() => askAI('sort')} />
           <Btn disabled={aiBusy || openCount === 0} label='Review my matrix' color='#b8c5d8' onPress={() => askAI('review')} />
           <Btn disabled={aiBusy || openCount === 0} label='Plan my day' color='#ffd180' onPress={() => askAI('plan')} />
-          <Btn disabled={aiBusy || !aiText.trim()} label='Suggest a routine' color='#b6afff' onPress={() => askAI('routine')} />
+          {SHOW_ROUTINES && <Btn disabled={aiBusy || !aiText.trim()} label='Suggest a routine' color='#b6afff' onPress={() => askAI('routine')} />}
         </View>
       </View>
 
@@ -61,7 +63,7 @@ export function AIPanel({ aiErr, aiBusy, aiText, setAiText, askAI, openCount, ai
         </View>
       )}
 
-      {aiRoutines.map(rt => (
+      {(SHOW_ROUTINES ? aiRoutines : []).map(rt => (
         <View key={rt.key} style={[s.task, { borderLeftWidth: 4, borderLeftColor: '#b6afff' }]}>
           <Text style={s.body}>{rt.title}</Text>
           {(rt.steps || []).map((st, i2) => (
