@@ -9,7 +9,7 @@ import { qOf, niceDate, CAPS } from './util';
 export default function NotesPage({
   pins, pinOpen, setPinOpen, pinText, setPinText, addPin, editPin, setEditPin, savePin, removePin,
   setDrawFor, winW, topPick, setTopPick, topToday, cands, today, toggleTop, toggle, openTaskTime,
-  doNow, cap, saveCap, supabase, reload,
+  doNow, cap, saveCap, supabase, reload, onRecord,
 }) {
   const [editing, setEditing] = React.useState(false);
   const [moreOpen, setMoreOpen] = React.useState(false);
@@ -30,7 +30,7 @@ export default function NotesPage({
   return (
     <View>
       {!!supabase && (
-        <NotesHub supabase={supabase} notes={pins} reload={reload} winW={winW} onEditing={setEditing} />
+        <NotesHub supabase={supabase} notes={pins} reload={reload} winW={winW} onEditing={setEditing} onRecord={onRecord} />
       )}
 
       {!supabase && (

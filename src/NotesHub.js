@@ -12,16 +12,32 @@ const MUT = '#9fb0c8';
 const DARK = '#10241f';
 const EDGES = ['#78e2c3', '#ffd180', '#7ab8ff', '#ff9797', '#c3a6ff', '#ffb870'];
 const NOFILE = '#6b7a93';
+const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const MONS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
 const lines = b => String(b || '').split('\n').map(x => x.trim()).filter(Boolean);
 const stampOf = p => new Date(p.updated_at || p.created_at);
-const shortStamp = p => {
-  const d = stampOf(p);
-  return d.getMonth() + 1 + '/' + d.getDate();
-};
 const textOf = p => (p.drawing && p.body === 'Drawing' ? '' : p.body || '');
+const dayKey = d => d.getFullYear() + '-' + d.getMonth() + '-' + d.getDate();
+const timeText = d => {
+  const h = d.getHours();
+  const m = d.getMinutes();
+  return (h % 12 === 0 ? 12 : h % 12) + ':' + (m < 10 ? '0' + m : m) + (h < 12 ? ' am' : ' pm');
+};
+const dayLabel = d => {
+  const now = new Date();
+  const k = dayKey(d);
+  if (k === dayKey(now)) return 'Today';
+  const y = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+  if (k === dayKey(y)) return 'Yesterday';
+  return DAYS[d.getDay()] + ', ' + MONS[d.getMonth()].slice(0, 3) + ' ' + d.getDate() + (d.getFullYear() !== now.getFullYear() ? ', ' + d.getFullYear() : '');
+};
+const todayFull = () => {
+  const n = new Date();
+  return DAYS[n.getDay()] + ', ' + MONS[n.getMonth()] + ' ' + n.getDate();
+};
 
-export default function NotesHub({ supabase, notes, reload, winW, onEditing }) {
+export default function NotesHub({ supabase, notes, reload, winW, onEditing, onRecord }) {
   const { height: winH } = useWindowDimensions();
   const [folders, setFolders] = useState([]);
   const [sel, setSel] = useState('all');
@@ -283,13 +299,34 @@ export default function NotesHub({ supabase, notes, reload, winW, onEditing }) {
     .slice()
     .sort((a, b) => stampOf(b) - stampOf(a));
 
+  const groups = [];
+  list.forEach(p => {
+    const d = stampOf(p);
+    const k = dayKey(d);
+    let g = groups[groups.length - 1];
+    if (!g || g.key !== k) {
+      g = { key: k, label: dayLabel(d), items: [] };
+      groups.push(g);
+    }
+    g.items.push(p);
+  });
+  if (!groups.length || groups[0].label !== 'Today') groups.unshift({ key: dayKey(new Date()), label: 'Today', items: [] });
+
   return (
     <View style={{ marginBottom: 12 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
         <Text style={{ color: TXT, fontSize: 24, fontWeight: '800' }}>Notes</Text>
-        <Pressable onPress={newNote} style={{ paddingHorizontal: 16, paddingVertical: 10, borderRadius: 14, backgroundColor: MINT }}>
-          <Text style={{ color: DARK, fontWeight: '800', fontSize: 15 }}>+ New note</Text>
-        </Pressable>
+        <View style={{ flexDirection: 'row' }}>
+          {!!onRecord && (
+            <Pressable onPress={onRecord} style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, paddingVertical: 10, borderRadius: 14, borderWidth: 1, borderColor: '#ff9797', marginRight: 8 }}>
+              <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: '#ff6b6b', marginRight: 7 }} />
+              <Text style={{ color: '#ff9797', fontWeight: '800', fontSize: 15 }}>Record</Text>
+            </Pressable>
+          )}
+          <Pressable onPress={newNote} style={{ paddingHorizontal: 16, paddingVertical: 10, borderRadius: 14, backgroundColor: MINT }}>
+            <Text style={{ color: DARK, fontWeight: '800', fontSize: 15 }}>+ New note</Text>
+          </Pressable>
+        </View>
       </View>
       {!!msg && <Text style={{ color: '#ff9797', marginBottom: 6 }}>{msg}</Text>}
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 10 }} keyboardShouldPersistTaps='handled'>
@@ -324,20 +361,29 @@ export default function NotesHub({ supabase, notes, reload, winW, onEditing }) {
         </View>
       ))}
 
-      {list.length === 0 && <Text style={{ color: MUT, fontSize: 15, paddingVertical: 20, textAlign: 'center' }}>{sel === 'all' ? 'No notes yet. Tap + New note.' : 'Nothing in here yet.'}</Text>}
-      {list.map(p => {
-        const ls = lines(textOf(p));
-        return (
-          <Pressable key={p.id} onPress={() => openNote(p)} style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: CARD, borderRadius: 16, borderLeftWidth: 4, borderLeftColor: edgeOf(p.folder_id), padding: 14, marginBottom: 10 }}>
-            <View style={{ flex: 1, paddingRight: p.drawing ? 10 : 0 }}>
-              <Text style={{ color: TXT, fontSize: 18, fontWeight: '800' }} numberOfLines={1}>{ls[0] || (p.drawing ? 'Sketch' : 'Empty note')}</Text>
-              {!!ls[1] && <Text style={{ color: MUT, fontSize: 14, marginTop: 3 }} numberOfLines={1}>{ls[1]}</Text>}
-              <Text style={{ color: '#6b7a93', fontSize: 12, marginTop: 6 }}>{shortStamp(p) + (sel === 'all' && p.folder_id ? '  -  ' + folderName(p.folder_id) : '')}</Text>
-            </View>
-            {!!p.drawing && <DrawingView drawing={p.drawing} width={100} />}
-          </Pressable>
-        );
-      })}
+      {groups.map(g => (
+        <View key={g.key} style={{ marginBottom: 6 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'baseline', marginTop: 6, marginBottom: 8 }}>
+            <Text style={{ color: g.label === 'Today' ? MINT : MUT, fontSize: g.label === 'Today' ? 18 : 14, fontWeight: '800' }}>{g.label}</Text>
+            {g.label === 'Today' && <Text style={{ color: MUT, fontSize: 14, marginLeft: 10 }}>{todayFull()}</Text>}
+          </View>
+          {g.items.length === 0 && <Text style={{ color: '#6b7a93', fontSize: 14, marginBottom: 10 }}>{list.length === 0 && sel === 'all' ? 'No notes yet. Tap + New note.' : 'Nothing yet today.'}</Text>}
+          {g.items.map(p => {
+            const ls = lines(textOf(p));
+            const t = stampOf(p);
+            return (
+              <Pressable key={p.id} onPress={() => openNote(p)} style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: CARD, borderRadius: 16, borderLeftWidth: 4, borderLeftColor: edgeOf(p.folder_id), padding: 14, marginBottom: 10 }}>
+                <View style={{ flex: 1, paddingRight: p.drawing ? 10 : 0 }}>
+                  <Text style={{ color: TXT, fontSize: 18, fontWeight: '800' }} numberOfLines={1}>{ls[0] || (p.drawing ? 'Sketch' : 'Empty note')}</Text>
+                  {!!ls[1] && <Text style={{ color: MUT, fontSize: 14, marginTop: 3 }} numberOfLines={1}>{ls[1]}</Text>}
+                  <Text style={{ color: '#6b7a93', fontSize: 12, marginTop: 6 }}>{timeText(t) + (sel === 'all' && p.folder_id ? '  -  ' + folderName(p.folder_id) : '')}</Text>
+                </View>
+                {!!p.drawing && <DrawingView drawing={p.drawing} width={100} />}
+              </Pressable>
+            );
+          })}
+        </View>
+      ))}
       {drawEl}
     </View>
   );

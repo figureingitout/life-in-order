@@ -213,6 +213,7 @@ export default function TodayScreen({
           toggleTop={toggleTop}
           openTaskTime={openTaskTime}
           cap={cap}
+          onRecord={() => setNotesView('record')}
         />
       )}
 
