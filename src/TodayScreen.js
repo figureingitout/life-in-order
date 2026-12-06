@@ -149,7 +149,7 @@ export default function TodayScreen({
 
       <View style={s.row}>
         <Btn label='Day' color='#78e2c3' solid={onPlan} onPress={() => goPage('plan')} />
-        <Btn label='Notes and lists' color='#78e2c3' solid={page === 'notes'} onPress={() => goPage('notes')} />
+        <Btn label='Notes' color='#78e2c3' solid={page === 'notes'} onPress={() => goPage('notes')} />
         {onPlan && <Btn label='+ Add' color='#7ab8ff' onPress={() => openNewEvent(null, day)} />}
       </View>
 

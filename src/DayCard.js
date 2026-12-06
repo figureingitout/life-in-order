@@ -47,7 +47,7 @@ export default function DayCard({ tasks, events, today, hour, onMoveTomorrow, on
             </Text>
           ))}
           <Text style={[s.small, { marginTop: 8 }]}>Goals for today</Text>
-          {goals.length === 0 && <Text style={s.body}>No goals picked. Set up to 3 on Notes and lists.</Text>}
+          {goals.length === 0 && <Text style={s.body}>No goals picked. Set up to 3 on Notes.</Text>}
           {goals.map(t => (
             <Text key={t.id} style={s.body}>{'- ' + t.title}</Text>
           ))}
