@@ -17,7 +17,7 @@ import TodayScreen from './src/TodayScreen';
 import { TimeWheels, LengthWheel } from './src/Wheel';
 import { AIPanel, FeedbackPanel, SiriPanel } from './src/Panels';
 
-const VERSION = 'v0.0.24';
+const VERSION = 'v0.0.25';
 const KEY_STORE = 'life_in_order_gemini_key';
 const CAP_STORE = 'life_in_order_capacity';
 const HRS_STORE = 'life_in_order_hours';
@@ -1183,7 +1183,7 @@ export default function App() {
             <ScrollView
               ref={scrollRef}
               style={{ flex: 1 }}
-              contentContainerStyle={[s.inner, { flexGrow: 1, justifyContent: 'flex-end' }]}
+              contentContainerStyle={[s.inner, { flexGrow: 1, justifyContent: 'flex-end', paddingBottom: 96 }]}
               keyboardShouldPersistTaps='handled'
             >
               {content}
