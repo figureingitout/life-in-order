@@ -14,7 +14,7 @@ import SwipeSheet from './src/SwipeSheet';
 import { TimeWheels, LengthWheel } from './src/Wheel';
 import { AIPanel, FeedbackPanel, SiriPanel } from './src/Panels';
 
-const VERSION = 'v0.0.18';
+const VERSION = 'v0.0.19';
 const KEY_STORE = 'life_in_order_gemini_key';
 const CAP_STORE = 'life_in_order_capacity';
 const HRS_STORE = 'life_in_order_hours';
@@ -52,14 +52,35 @@ export default function App() {
   const [page, setPage] = useState('plan');
   const tabRef = useRef('Today');
   const pageRef = useRef('plan');
+  const backRef = useRef('Today');
   tabRef.current = tab;
   pageRef.current = page;
   const swipe = useRef(
     PanResponder.create({
-      onMoveShouldSetPanResponder: (_e, g) => tabRef.current === 'Today' && Math.abs(g.dx) > 24 && Math.abs(g.dx) > Math.abs(g.dy) * 2,
+      onMoveShouldSetPanResponder: (_e, g) => tabRef.current !== 'Recordings' && Math.abs(g.dx) > 30 && Math.abs(g.dx) > Math.abs(g.dy) * 2,
       onPanResponderRelease: (_e, g) => {
-        if (g.dx < -60 && pageRef.current === 'plan') setPage('notes');
-        else if (g.dx > 60 && pageRef.current === 'notes') setPage('plan');
+        const t = tabRef.current;
+        if (t === 'Recordings') return;
+        if (g.dx < -70) {
+          if (t === 'Today') {
+            if (pageRef.current === 'plan') {
+              backRef.current = 'Today';
+              setPage('notes');
+            }
+          } else {
+            backRef.current = t;
+            setSel(null);
+            setTab('Today');
+            setPage('notes');
+          }
+        } else if (g.dx > 70) {
+          if (t === 'Today' && pageRef.current === 'notes') {
+            const back = backRef.current;
+            backRef.current = 'Today';
+            setPage('plan');
+            if (back && back !== 'Today') setTab(back);
+          }
+        }
       },
     })
   ).current;
@@ -551,12 +572,14 @@ export default function App() {
 
   const fanSelect = key => {
     if (key === 'ai' || key === 'feedback') return openSheet(key);
+    backRef.current = 'Today';
     setTab(key);
     setSel(null);
     setTimeEdit(null);
     setPage('plan');
   };
   const fanDouble = () => {
+    backRef.current = 'Today';
     setTab('Today');
     setSel(null);
     setTimeEdit(null);
@@ -870,7 +893,7 @@ export default function App() {
     const dayOff = hrs.on && availH === 0;
     const blanks = n => Array.from({ length: Math.max(0, n) }, (_, i) => i);
     return (
-      <View {...swipe.panHandlers}>
+      <View>
         <Text style={s.cardTitle}>{WEEKDAYS[nowD.getDay()] + ', ' + niceDate(today)}</Text>
 
         <View style={{ marginBottom: 6 }}>
@@ -885,8 +908,8 @@ export default function App() {
         </View>
 
         <View style={s.row}>
-          <Btn label='Day' color='#78e2c3' solid={page === 'plan'} onPress={() => setPage('plan')} />
-          <Btn label='Notes and lists' color='#78e2c3' solid={page === 'notes'} onPress={() => setPage('notes')} />
+          <Btn label='Day' color='#78e2c3' solid={page === 'plan'} onPress={() => { backRef.current = 'Today'; setPage('plan'); }} />
+          <Btn label='Notes and lists' color='#78e2c3' solid={page === 'notes'} onPress={() => { backRef.current = 'Today'; setPage('notes'); }} />
           {overdueAll.length > 0 && <Btn label={'Move ' + overdueAll.length + ' overdue to today'} color='#ff9797' onPress={() => moveTasks(overdueAll, today)} />}
         </View>
 
@@ -1224,6 +1247,7 @@ export default function App() {
     <SafeAreaView style={s.app}>
       <StatusBar barStyle='light-content' />
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <View style={{ flex: 1 }} {...swipe.panHandlers}>
         <ScrollView
           ref={scrollRef}
           style={{ flex: 1 }}
@@ -1285,6 +1309,7 @@ export default function App() {
             {tab === 'Matrix' && !quad && <Text style={s.muted}>{openCount + ' open tasks. Tap a box to open it.'}</Text>}
           </View>
         </ScrollView>
+        </View>
 
         {!!pending && (
           <View style={s.banner}>
