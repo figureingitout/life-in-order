@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { View, Text, Pressable, Alert } from 'react-native';
+import { View, Text, Pressable, Alert, Linking } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useAudioRecorder, useAudioRecorderState, requestRecordingPermissionsAsync, setAudioModeAsync, IOSOutputFormat, AudioQuality } from 'expo-audio';
 import { s } from './styles';
@@ -17,7 +17,7 @@ const SPEECH = {
   ios: { outputFormat: IOSOutputFormat.MPEG4AAC, audioQuality: AudioQuality.MEDIUM },
   web: { mimeType: 'audio/webm', bitsPerSecond: 32000 },
 };
-const COLS = 'id,created_at,title,duration_sec,status,error,summary,suggestions,audio_path';
+const COLS = 'id,created_at,title,duration_sec,status,error,summary,suggestions,audio_path,speakers';
 const SPK = ['#78e2c3', '#7ab8ff', '#ffd180', '#ff9797', '#b6afff', '#f2a6e8'];
 const TURN = /^\[?(\d{1,2}:\d{2}(?::\d{2})?)\]?\s*([^:\n]{1,40}):\s*([\s\S]*)$/;
 
@@ -67,6 +67,7 @@ export default function Recorder({ visible, supabase, userId, geminiKey, onChang
   const [trs, setTrs] = useState({});
   const [failed, setFailed] = useState(null);
   const [editT, setEditT] = useState(null);
+  const [spkOpen, setSpkOpen] = useState({});
   const consentAt = useRef(null);
   const lastDur = useRef(0);
   const stopping = useRef(false);
@@ -104,6 +105,13 @@ export default function Recorder({ visible, supabase, userId, geminiKey, onChang
     setRecs(c => c.map(x => (x.id === e.id ? { ...x, title } : x)));
     const r = await patchRow(e.id, { title });
     if (r.error) setErr(r.error.message);
+  };
+
+  const saveAudio = async r => {
+    setErr('');
+    const u = await supabase.storage.from('recordings').createSignedUrl(r.audio_path, 3600, { download: true });
+    if (u.error || !u.data || !u.data.signedUrl) return setErr('Could not make a download link: ' + (u.error ? u.error.message : 'unknown error'));
+    Linking.openURL(u.data.signedUrl).catch(() => setErr('Could not open the download link.'));
   };
 
   const process = async id => {
@@ -223,6 +231,29 @@ export default function Recorder({ visible, supabase, userId, geminiKey, onChang
   };
 
   const bodyStyle = { color: '#f2f6ff', fontSize: 17, lineHeight: 25 };
+
+  const renderSpeakers = (r, text) => {
+    const list = Array.isArray(r.speakers) ? r.speakers : [];
+    if (list.length === 0) return null;
+    const colors = {};
+    parseTranscript(text).forEach(t => {
+      if (t.who) colors[t.who] = t.color;
+    });
+    const open = !!spkOpen[r.id];
+    return (
+      <View style={{ marginTop: 8 }}>
+        <Pressable onPress={() => setSpkOpen(c => ({ ...c, [r.id]: !c[r.id] }))} style={{ paddingVertical: 8 }}>
+          <Text style={{ color: '#7ab8ff', fontSize: 14, fontWeight: '700' }}>{open ? 'Hide speaker details' : 'Speakers (' + list.length + ') - tap to see why'}</Text>
+        </Pressable>
+        {open && list.map((p, i) => (
+          <View key={i} style={{ borderLeftWidth: 4, borderLeftColor: colors[p.label] || '#5b6a82', paddingLeft: 10, marginBottom: 8 }}>
+            <Text style={{ color: colors[p.label] || '#f2f6ff', fontSize: 15, fontWeight: '800' }}>{p.label}</Text>
+            {!!p.reason && <Text style={s.small}>{p.reason}</Text>}
+          </View>
+        ))}
+      </View>
+    );
+  };
 
   const renderTranscript = text => {
     const turns = parseTranscript(text);
@@ -406,8 +437,10 @@ export default function Recorder({ visible, supabase, userId, geminiKey, onChang
                 ))}
                 {sugg.length > 1 && <View style={[s.row, { justifyContent: 'flex-end' }]}><Btn solid label='Approve all' onPress={() => approveAll(r)} /></View>}
                 {r.status === 'done' && <View style={s.row}><Btn label={trs[r.id] != null ? 'Hide transcript' : 'Show transcript'} color='#7ab8ff' onPress={() => showTranscript(r.id)} />{!!r.audio_path && <Btn label='Redo transcript' color='#ffd180' onPress={() => redo(r)} />}</View>}
+                {trs[r.id] != null && renderSpeakers(r, trs[r.id])}
                 {trs[r.id] != null && renderTranscript(trs[r.id])}
                 <View style={[s.row, { justifyContent: 'flex-end' }]}>
+                  {!!r.audio_path && <Btn label='Save audio' color='#b8c5d8' onPress={() => saveAudio(r)} />}
                   {(r.status === 'error' || stale) && <Btn label='Retry' color='#ffd180' onPress={() => retry(r)} />}
                   <Btn label='Delete' color='#ff6b6b' onPress={() => remove(r)} />
                 </View>
