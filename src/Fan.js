@@ -3,8 +3,10 @@ import { View, Text, Pressable, Animated } from 'react-native';
 
 const BTN = 60;
 const GAP = 52;
+const HIDDEN = ['Routines'];
 
-export default function Fan({ items, active, onSelect, onDouble, bottom }) {
+export default function Fan({ items: allItems, active, onSelect, onDouble, bottom }) {
+  const items = allItems.filter(it => HIDDEN.indexOf(it.key) < 0);
   const [open, setOpen] = useState(false);
   const t = useRef(new Animated.Value(0)).current;
   const timer = useRef(null);
