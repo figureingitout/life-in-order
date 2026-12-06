@@ -1,6 +1,7 @@
 import 'react-native-url-polyfill/auto';
+import { setThemeMode as applyMode } from './src/theme';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { SafeAreaView, View, Text, Pressable, ScrollView, StatusBar, ActivityIndicator, KeyboardAvoidingView, Platform, Linking, Modal, AppState, PanResponder, useWindowDimensions } from 'react-native';
+import { SafeAreaView, View, Text, Pressable, ScrollView, StatusBar, ActivityIndicator, KeyboardAvoidingView, Platform, Linking, Modal, AppState, PanResponder, useWindowDimensions, useColorScheme } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient } from '@supabase/supabase-js';
 import { Q, qOf, WEEKDAYS, MONTHS, pad, toStr, fromStr, addDays, niceDate, shortDate, clamp, hhmm, rangeStr, CAPS, SLOTS, slotMin, slotText, loadOf } from './src/util';
@@ -15,10 +16,11 @@ import DrawEditor, { DrawingView } from './src/Draw';
 import { TimeWheels, LengthWheel } from './src/Wheel';
 import { AIPanel, FeedbackPanel, SiriPanel } from './src/Panels';
 
-const VERSION = 'v0.0.21';
+const VERSION = 'v0.0.22';
 const KEY_STORE = 'life_in_order_gemini_key';
 const CAP_STORE = 'life_in_order_capacity';
 const HRS_STORE = 'life_in_order_hours';
+const THEME_STORE = 'life_in_order_theme';
 const SUPABASE_URL = 'https://xysxvehorhzhcdvpwfhq.supabase.co';
 const supabase = createClient(
   SUPABASE_URL,
@@ -51,6 +53,11 @@ export default function App() {
 
   const [tab, setTab] = useState('Today');
   const [page, setPage] = useState('plan');
+  const [viewOff, setViewOff] = useState(0);
+  const [themeMode, setThemeModeState] = useState('dark');
+  const sysScheme = useColorScheme();
+  const effMode = themeMode === 'system' ? (sysScheme === 'light' ? 'light' : 'dark') : themeMode;
+  applyMode(effMode);
   const tabRef = useRef('Today');
   const pageRef = useRef('plan');
   const backRef = useRef('Today');
@@ -158,6 +165,9 @@ export default function App() {
         setHrsState(mergeHours(JSON.parse(v)));
       } catch (e) {}
     });
+    AsyncStorage.getItem(THEME_STORE).then(v => {
+      if (v === 'light' || v === 'dark' || v === 'system') setThemeModeState(v);
+    });
   }, []);
 
   useEffect(() => {
@@ -168,7 +178,7 @@ export default function App() {
       else scrollRef.current.scrollToEnd({ animated: false });
     }, 80);
     return () => clearTimeout(t);
-  }, [tab, sel, page, calSel]);
+  }, [tab, sel, page, calSel, viewOff]);
 
   const load = useCallback(async () => {
     const t = await supabase.from('life_tasks').select('*').order('created_at');
@@ -270,6 +280,10 @@ export default function App() {
     }
     if (d.id) await run(supabase.from('life_notes').update({ drawing: str }).eq('id', d.id));
     else await run(supabase.from('life_notes').insert({ body: 'Drawing', drawing: str }));
+  };
+  const saveTheme = v => {
+    setThemeModeState(v);
+    AsyncStorage.setItem(THEME_STORE, v);
   };
 
   const logCorrection = async (t, q, a) => {
@@ -597,7 +611,10 @@ export default function App() {
     setSel(null);
     setTimeEdit(null);
     setPage('plan');
+    setViewOff(0);
   };
+
+  const barStyle = 'light-content';
 
   if (session === undefined) {
     return (
@@ -610,7 +627,7 @@ export default function App() {
   if (!session) {
     return (
       <SafeAreaView style={s.app}>
-        <StatusBar barStyle='light-content' />
+        <StatusBar barStyle={barStyle} />
         <KeyboardAvoidingView style={{ flex: 1, justifyContent: 'flex-end' }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
           <View style={s.header}>
             <Text style={s.brand}>LIFE / IN ORDER</Text>
@@ -643,6 +660,7 @@ export default function App() {
   const feedUrl = feedToken ? SUPABASE_URL + '/functions/v1/calendar-feed?t=' + feedToken : '';
   const siriUrl = SUPABASE_URL + '/functions/v1/siri-capture';
   const nextHour = () => clamp(new Date().getHours() + 1, 0, 23);
+  const pageLocked = tab === 'Today' && page === 'plan';
 
   const topFor = d => tasks.filter(t => t.top_date === d);
   const toggleTop = t => {
@@ -849,11 +867,12 @@ export default function App() {
     const inSlot = m => entries.filter(x => slotMin(x.start) === m);
     const hideOn = hrs.on && hrs.hide && w && !w.off;
     const rows = hideOn ? SLOTS.filter(m => isAvail(hrs, ds, m) || inSlot(m).length > 0) : SLOTS;
-    const want = ds === today ? nowSlot : (w && !w.off ? Math.floor(w.start / 30) * 30 : 480);
+    const want = ds === today ? nowSlot : (w && !w.off ? Math.floor(w.start / 60) * 60 : 480);
     const hit = rows.find(m => m >= want);
     const tgt = hit == null ? rows[rows.length - 1] : hit;
+    const boxStyle = frac === 'fill' ? { flex: 1 } : { height: Math.round(winH * (frac || 0.56)) };
     return (
-      <ScrollView ref={planRef} style={{ height: Math.round(winH * (frac || 0.56)) }} nestedScrollEnabled showsVerticalScrollIndicator>
+      <ScrollView ref={planRef} style={boxStyle} nestedScrollEnabled showsVerticalScrollIndicator>
         {head}
         {rows.map(m => {
           const list = inSlot(m);
@@ -887,12 +906,15 @@ export default function App() {
   };
 
   const renderToday = () => {
-    const nowD = new Date();
-    const dayTasks = tasks.filter(t => t.due_date === today);
-    const dayEvents = events.filter(e => e.event_date === today);
+    const day = addDays(today, viewOff);
+    const onPlan = page === 'plan';
+    const shown = onPlan ? day : today;
+    const dayTasks = tasks.filter(t => t.due_date === day);
+    const dayEvents = events.filter(e => e.event_date === day);
     const allDayEv = dayEvents.filter(e => !e.start_time);
-    const todoAll = dayTasks.filter(t => !t.start_time);
-    const todoOpen = todoAll.filter(t => !t.done);
+    const todoDay = dayTasks.filter(t => !t.start_time);
+    const todoOpen = todoDay.filter(t => !t.done);
+    const todoAll = tasks.filter(t => t.due_date === today && !t.start_time);
     const doNow = tasks.filter(t => !t.done && t.quadrant === 'do');
     const overdueAll = tasks.filter(t => !t.done && t.due_date && t.due_date < today);
     const overdueL = overdueAll.filter(t => t.quadrant !== 'do');
@@ -906,15 +928,20 @@ export default function App() {
         return (a.due_date || '9999') < (b.due_date || '9999') ? -1 : 1;
       })
       .slice(0, 12);
-    const dayLoad = loadOf(tasks, events, today);
-    const availH = availHours(hrs, today, cap);
+    const dayLoad = loadOf(tasks, events, shown);
+    const availH = availHours(hrs, shown, cap);
     const pct = availH > 0 ? dayLoad.hours / availH : (dayLoad.hours > 0 ? 2 : 0);
     const loadColor = pct > 1 ? '#ff9797' : pct >= 0.8 ? '#ffd180' : '#78e2c3';
     const dayOff = hrs.on && availH === 0;
     const blanks = n => Array.from({ length: Math.max(0, n) }, (_, i) => i);
+    const heading = (shown === today ? 'Today, ' : WEEKDAYS[fromStr(shown).getDay()] + ', ') + niceDate(shown);
     return (
-      <View>
-        <Text style={s.cardTitle}>{WEEKDAYS[nowD.getDay()] + ', ' + niceDate(today)}</Text>
+      <View style={pageLocked ? { flex: 1 } : undefined}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+          {onPlan ? <Btn label='<' onPress={() => setViewOff(v => v - 1)} /> : <View style={{ width: 8 }} />}
+          <Text style={[s.cardTitle, { marginBottom: 0, flex: 1, textAlign: 'center' }]}>{heading}</Text>
+          {onPlan ? <Btn label='>' onPress={() => setViewOff(v => v + 1)} /> : <View style={{ width: 8 }} />}
+        </View>
 
         <View style={{ marginBottom: 6 }}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
@@ -924,26 +951,27 @@ export default function App() {
           <View style={s.barTrack}>
             <View style={{ width: Math.min(100, Math.round(pct * 100)) + '%', height: 10, borderRadius: 5, backgroundColor: loadColor }} />
           </View>
-          {pct > 1 && !dayOff && <Text style={[s.small, { color: '#ff9797', marginTop: 4 }]}>{'Overbooked by ' + (dayLoad.hours - availH).toFixed(1) + ' h. Move something to tomorrow.'}</Text>}
+          {pct > 1 && !dayOff && <Text style={[s.small, { color: '#ff9797', marginTop: 4 }]}>{'Overbooked by ' + (dayLoad.hours - availH).toFixed(1) + ' h. Move something to another day.'}</Text>}
         </View>
 
         <View style={s.row}>
           <Btn label='Day' color='#78e2c3' solid={page === 'plan'} onPress={() => { backRef.current = 'Today'; setPage('plan'); }} />
           <Btn label='Notes and lists' color='#78e2c3' solid={page === 'notes'} onPress={() => { backRef.current = 'Today'; setPage('notes'); }} />
-          <Btn solid color='#7ab8ff' label='+ Add appointment' onPress={() => openNewEvent(null, today)} />
+          {onPlan && <Btn solid color='#7ab8ff' label='+ Add appointment' onPress={() => openNewEvent(null, day)} />}
+          {onPlan && viewOff !== 0 && <Btn label='Back to today' color='#ffd180' onPress={() => setViewOff(0)} />}
           {overdueAll.length > 0 && <Btn label={'Move ' + overdueAll.length + ' overdue to today'} color='#ff9797' onPress={() => moveTasks(overdueAll, today)} />}
         </View>
 
-        {page === 'plan' && renderRows(
-          today,
+        {onPlan && renderRows(
+          day,
           allDayEv.map(e => eventCard(e)),
           todoOpen.length > 0 ? (
             <View>
-              <Text style={[s.small, { marginTop: 10 }]}>{'Today, no time yet (' + todoOpen.length + ')'}</Text>
+              <Text style={[s.small, { marginTop: 10 }]}>{'No time yet (' + todoOpen.length + ')'}</Text>
               {todoOpen.map(t => miniRow(t, '', [{ label: 'Set time', color: '#7ab8ff', onPress: () => openTaskTime(t, false) }, { solid: true, label: 'Done', onPress: () => toggle(t) }]))}
             </View>
           ) : null,
-          0.46
+          'fill'
         )}
 
         {page === 'notes' && (
@@ -1277,76 +1305,83 @@ export default function App() {
   const fbProps = { fbKind, setFbKind, fbText, setFbText, fbMsg, fbBusy, sendFeedback };
   const siriProps = { siriToken, siriUrl, createSiri, resetSiri };
   const pq = placed ? qOf(placed.q) : null;
-  const pageLocked = tab === 'Today' && page === 'plan';
+
+  const content = (
+    <>
+      <View style={{ alignItems: 'flex-start', marginTop: 4 }}>
+        <Btn label={'Sign out ' + (session.user.email || '')} color='#92a2b9' onPress={() => supabase.auth.signOut()} />
+      </View>
+      {!!err && !timeEdit && <Text style={[s.small, { color: '#ff9797', marginBottom: 6 }]}>{err}</Text>}
+
+      {tab === 'Today' && renderToday()}
+
+      {tab === 'Matrix' && (quad ? renderQuadrant() : renderMatrix())}
+
+      {tab === 'Calendar' && renderCalendar()}
+
+      {tab === 'Report' && <Report tasks={tasks} routineLog={routineLog} openCount={openCount} />}
+
+      {tab === 'Settings' && <Settings hrs={hrs} setHrs={setHrs} themeMode={themeMode} setThemeMode={saveTheme} />}
+
+      <Recorder visible={tab === 'Recordings'} supabase={supabase} userId={session.user.id} geminiKey={geminiKey} onChanged={load} />
+
+      {tab === 'Routines' && (
+        <View>
+          <Text style={s.muted}>Routines are saved to your account. Tap a step to check it off.</Text>
+          {routines.length === 0 && <Text style={[s.muted, { marginTop: 12 }]}>No routines yet. Create one below, or ask the AI to suggest some.</Text>}
+          {routines.map(r => (
+            <View key={r.id} style={s.card}>
+              <Text style={s.cardTitle}>{r.title}</Text>
+              {r.steps.map(x => (
+                <View key={x.id} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <Pressable onPress={() => toggleStep(x, r)} style={{ paddingVertical: 12, flex: 1 }}>
+                    <Text style={[s.body, x.done && s.done]}>{(x.done ? '[x] ' : '[ ] ') + x.title}</Text>
+                  </Pressable>
+                  <Pressable onPress={() => removeStep(x.id)}>
+                    <Text style={[s.small, { color: '#ff6b6b', padding: 10 }]}>Remove</Text>
+                  </Pressable>
+                </View>
+              ))}
+              <Input style={[s.input, { marginTop: 10 }]} placeholder='Add a step' placeholderTextColor='#8693a8' value={drafts[r.id] || ''} onChangeText={v => setDrafts(c => ({ ...c, [r.id]: v }))} onSubmitEditing={() => addStep(r)} />
+              <View style={[s.row, { justifyContent: 'flex-end' }]}>
+                <Btn label='Delete routine' color='#ff6b6b' onPress={() => removeRoutine(r.id)} />
+                <Btn label='Reset' color='#b8c5d8' onPress={() => resetRoutine(r)} />
+                <Btn label='Add step' onPress={() => addStep(r)} />
+              </View>
+            </View>
+          ))}
+          <View style={s.card}>
+            <Input style={s.input} placeholder='Name a new routine' placeholderTextColor='#8693a8' value={rText} onChangeText={setRText} onSubmitEditing={addRoutine} />
+            <Btn solid label='Create routine' onPress={addRoutine} />
+          </View>
+        </View>
+      )}
+
+      <View style={s.titleRow}>
+        <Text style={s.brand}>{'LIFE / IN ORDER  ' + VERSION}</Text>
+        <Text style={s.title}>{tab}</Text>
+        {tab === 'Matrix' && !quad && <Text style={s.muted}>{openCount + ' open tasks. Tap a box to open it.'}</Text>}
+      </View>
+    </>
+  );
 
   return (
     <SafeAreaView style={s.app}>
-      <StatusBar barStyle='light-content' />
+      <StatusBar barStyle={barStyle} />
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <View style={{ flex: 1 }} {...swipe.panHandlers}>
-        <ScrollView
-          ref={scrollRef}
-          style={{ flex: 1 }}
-          scrollEnabled={!pageLocked}
-          bounces={!pageLocked}
-          contentContainerStyle={[s.inner, { flexGrow: 1, justifyContent: 'flex-end' }]}
-          keyboardShouldPersistTaps='handled'
-        >
-          <View style={{ alignItems: 'flex-start', marginTop: 4 }}>
-            <Btn label={'Sign out ' + (session.user.email || '')} color='#92a2b9' onPress={() => supabase.auth.signOut()} />
-          </View>
-          {!!err && !timeEdit && <Text style={[s.small, { color: '#ff9797', marginBottom: 6 }]}>{err}</Text>}
-
-          {tab === 'Today' && renderToday()}
-
-          {tab === 'Matrix' && (quad ? renderQuadrant() : renderMatrix())}
-
-          {tab === 'Calendar' && renderCalendar()}
-
-          {tab === 'Report' && <Report tasks={tasks} routineLog={routineLog} openCount={openCount} />}
-
-          {tab === 'Settings' && <Settings hrs={hrs} setHrs={setHrs} />}
-
-          <Recorder visible={tab === 'Recordings'} supabase={supabase} userId={session.user.id} geminiKey={geminiKey} onChanged={load} />
-
-          {tab === 'Routines' && (
-            <View>
-              <Text style={s.muted}>Routines are saved to your account. Tap a step to check it off.</Text>
-              {routines.length === 0 && <Text style={[s.muted, { marginTop: 12 }]}>No routines yet. Create one below, or ask the AI to suggest some.</Text>}
-              {routines.map(r => (
-                <View key={r.id} style={s.card}>
-                  <Text style={s.cardTitle}>{r.title}</Text>
-                  {r.steps.map(x => (
-                    <View key={x.id} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-                      <Pressable onPress={() => toggleStep(x, r)} style={{ paddingVertical: 12, flex: 1 }}>
-                        <Text style={[s.body, x.done && s.done]}>{(x.done ? '[x] ' : '[ ] ') + x.title}</Text>
-                      </Pressable>
-                      <Pressable onPress={() => removeStep(x.id)}>
-                        <Text style={[s.small, { color: '#ff6b6b', padding: 10 }]}>Remove</Text>
-                      </Pressable>
-                    </View>
-                  ))}
-                  <Input style={[s.input, { marginTop: 10 }]} placeholder='Add a step' placeholderTextColor='#8693a8' value={drafts[r.id] || ''} onChangeText={v => setDrafts(c => ({ ...c, [r.id]: v }))} onSubmitEditing={() => addStep(r)} />
-                  <View style={[s.row, { justifyContent: 'flex-end' }]}>
-                    <Btn label='Delete routine' color='#ff6b6b' onPress={() => removeRoutine(r.id)} />
-                    <Btn label='Reset' color='#b8c5d8' onPress={() => resetRoutine(r)} />
-                    <Btn label='Add step' onPress={() => addStep(r)} />
-                  </View>
-                </View>
-              ))}
-              <View style={s.card}>
-                <Input style={s.input} placeholder='Name a new routine' placeholderTextColor='#8693a8' value={rText} onChangeText={setRText} onSubmitEditing={addRoutine} />
-                <Btn solid label='Create routine' onPress={addRoutine} />
-              </View>
-            </View>
+          {pageLocked ? (
+            <View style={[s.inner, { flex: 1 }]}>{content}</View>
+          ) : (
+            <ScrollView
+              ref={scrollRef}
+              style={{ flex: 1 }}
+              contentContainerStyle={[s.inner, { flexGrow: 1, justifyContent: 'flex-end' }]}
+              keyboardShouldPersistTaps='handled'
+            >
+              {content}
+            </ScrollView>
           )}
-
-          <View style={s.titleRow}>
-            <Text style={s.brand}>{'LIFE / IN ORDER  ' + VERSION}</Text>
-            <Text style={s.title}>{tab}</Text>
-            {tab === 'Matrix' && !quad && <Text style={s.muted}>{openCount + ' open tasks. Tap a box to open it.'}</Text>}
-          </View>
-        </ScrollView>
         </View>
 
         {!!pending && (

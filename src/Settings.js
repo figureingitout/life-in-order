@@ -69,7 +69,7 @@ export function availHours(hrs, ds, cap) {
   return Math.max(0, mins) / 60;
 }
 
-export default function Settings({ hrs, setHrs }) {
+export default function Settings({ hrs, setHrs, themeMode, setThemeMode }) {
   const [edit, setEdit] = useState(null);
   const [recAsk, setRecAsk] = useState(true);
   useEffect(() => {
@@ -108,6 +108,16 @@ export default function Settings({ hrs, setHrs }) {
 
   return (
     <View>
+      <View style={s.card}>
+        <Text style={s.cardTitle}>Appearance</Text>
+        <Text style={s.small}>Choose light or dark, or follow your phone's setting.</Text>
+        <View style={[s.row, { justifyContent: 'flex-end' }]}>
+          {[['system', 'System'], ['light', 'Light'], ['dark', 'Dark']].map(x => (
+            <Btn key={x[0]} label={x[1]} color='#78e2c3' solid={themeMode === x[0]} onPress={() => setThemeMode(x[0])} />
+          ))}
+        </View>
+      </View>
+
       <Text style={s.muted}>All of these are optional. With available hours off, the app uses your daily capacity from the Notes and lists page.</Text>
 
       <View style={s.card}>
