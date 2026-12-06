@@ -13,10 +13,11 @@ import Settings, { mergeHours, dayWin, isAvail, availHours } from './src/Setting
 import Recorder from './src/Recorder';
 import SwipeSheet from './src/SwipeSheet';
 import DrawEditor, { DrawingView } from './src/Draw';
+import TodayScreen from './src/TodayScreen';
 import { TimeWheels, LengthWheel } from './src/Wheel';
 import { AIPanel, FeedbackPanel, SiriPanel } from './src/Panels';
 
-const VERSION = 'v0.0.23';
+const VERSION = 'v0.0.24';
 const KEY_STORE = 'life_in_order_gemini_key';
 const CAP_STORE = 'life_in_order_capacity';
 const HRS_STORE = 'life_in_order_hours';
@@ -906,241 +907,6 @@ export default function App() {
     );
   };
 
-  const renderToday = () => {
-    const day = addDays(today, viewOff);
-    const onPlan = page === 'plan';
-    const shown = onPlan ? day : today;
-    const dayTasks = tasks.filter(t => t.due_date === day);
-    const dayEvents = events.filter(e => e.event_date === day);
-    const allDayEv = dayEvents.filter(e => !e.start_time);
-    const todoDay = dayTasks.filter(t => !t.start_time);
-    const todoOpen = todoDay.filter(t => !t.done);
-    const todoAll = tasks.filter(t => t.due_date === today && !t.start_time);
-    const doNow = tasks.filter(t => !t.done && t.quadrant === 'do');
-    const overdueAll = tasks.filter(t => !t.done && t.due_date && t.due_date < today);
-    const topToday = topFor(today);
-    const cands = tasks
-      .filter(t => !t.done && (!t.top_date || t.top_date === today || t.top_date < today))
-      .sort((a, b) => {
-        const qa = Q.findIndex(x => x.id === a.quadrant);
-        const qb = Q.findIndex(x => x.id === b.quadrant);
-        if (qa !== qb) return qa - qb;
-        return (a.due_date || '9999') < (b.due_date || '9999') ? -1 : 1;
-      })
-      .slice(0, 12);
-    const dayLoad = loadOf(tasks, events, shown);
-    const availH = availHours(hrs, shown, cap);
-    const pct = availH > 0 ? dayLoad.hours / availH : (dayLoad.hours > 0 ? 2 : 0);
-    const loadColor = pct > 1 ? '#ff9797' : pct >= 0.8 ? '#ffd180' : '#78e2c3';
-    const dayOff = hrs.on && availH === 0;
-    const blanks = n => Array.from({ length: Math.max(0, n) }, (_, i) => i);
-    const prefix = shown === today ? 'Today, ' : shown < today ? 'Past: ' + WEEKDAYS[fromStr(shown).getDay()] + ', ' : 'Future: ' + WEEKDAYS[fromStr(shown).getDay()] + ', ';
-    const heading = prefix + niceDate(shown);
-    return (
-      <View style={pageLocked ? { flex: 1 } : undefined}>
-        {overdueAll.length > 0 && (
-          <View style={{ backgroundColor: '#ff979722', borderColor: '#ff9797', borderWidth: 1, borderRadius: 12, padding: 10, marginBottom: 8 }}>
-            <Pressable onPress={() => setOverdueOpen(o => !o)} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-              <Text style={[s.body, { color: '#ff9797', flex: 1 }]}>{overdueAll.length + ' not finished'}</Text>
-              <Text style={[s.small, { color: '#ff9797' }]}>{overdueOpen ? 'Hide' : 'Review'}</Text>
-            </Pressable>
-            {overdueOpen && (
-              <View style={{ marginTop: 8 }}>
-                <View style={[s.row, { justifyContent: 'flex-end' }]}>
-                  <Btn solid color='#ffd180' label='Move all to today' onPress={() => { setOverdueOpen(false); moveTasks(overdueAll, today); }} />
-                </View>
-                <ScrollView style={{ maxHeight: Math.round(winH * 0.35) }} nestedScrollEnabled>
-                  {overdueAll.map(t => miniRow(t, 'Due ' + niceDate(t.due_date), [{ label: 'Today', color: '#ffd180', onPress: () => moveTasks([t], today) }, { label: 'Tomorrow', color: '#ffd180', onPress: () => moveTasks([t], addDays(today, 1)) }, { solid: true, label: 'Done', onPress: () => toggle(t) }]))}
-                </ScrollView>
-              </View>
-            )}
-          </View>
-        )}
-
-        <Text style={[s.cardTitle, { textAlign: 'center' }]}>{heading}</Text>
-
-        <View style={{ marginBottom: 6 }}>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-            <Text style={s.small}>{dayOff ? 'Day off in your available hours' : dayLoad.hours.toFixed(1) + ' of ' + (availH % 1 === 0 ? availH : availH.toFixed(1)) + ' h ' + (hrs.on ? 'available' : 'booked')}</Text>
-            {dayLoad.over > 0 && <Text style={[s.small, { color: '#ff9797' }]}>{dayLoad.over + (dayLoad.over > 1 ? ' overlaps' : ' overlap')}</Text>}
-          </View>
-          <View style={s.barTrack}>
-            <View style={{ width: Math.min(100, Math.round(pct * 100)) + '%', height: 10, borderRadius: 5, backgroundColor: loadColor }} />
-          </View>
-          {pct > 1 && !dayOff && <Text style={[s.small, { color: '#ff9797', marginTop: 4 }]}>{'Overbooked by ' + (dayLoad.hours - availH).toFixed(1) + ' h. Move something to another day.'}</Text>}
-        </View>
-
-        <View style={s.row}>
-          <Btn label='Day' color='#78e2c3' solid={page === 'plan'} onPress={() => { backRef.current = 'Today'; setPage('plan'); }} />
-          <Btn label='Notes and lists' color='#78e2c3' solid={page === 'notes'} onPress={() => { backRef.current = 'Today'; setPage('notes'); }} />
-          {onPlan && <Btn solid color='#7ab8ff' label='+ Add appointment' onPress={() => openNewEvent(null, day)} />}
-        </View>
-
-        {onPlan && renderRows(
-          day,
-          allDayEv.map(e => eventCard(e)),
-          todoOpen.length > 0 ? (
-            <View>
-              <Text style={[s.small, { marginTop: 10 }]}>{'No time yet (' + todoOpen.length + ')'}</Text>
-              {todoOpen.map(t => miniRow(t, '', [{ label: 'Set time', color: '#7ab8ff', onPress: () => openTaskTime(t, false) }, { solid: true, label: 'Done', onPress: () => toggle(t) }]))}
-            </View>
-          ) : null,
-          'fill'
-        )}
-
-        {onPlan && (
-          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: 8 }}>
-            <Btn label='< Previous' onPress={() => setViewOff(v => v - 1)} />
-            {viewOff !== 0 ? <Btn label='Back to today' color='#ffd180' onPress={() => setViewOff(0)} /> : <Text style={s.small}>Today</Text>}
-            <Btn label='Next >' onPress={() => setViewOff(v => v + 1)} />
-          </View>
-        )}
-
-        {page === 'notes' && (
-          <View>
-            <View style={s.paper}>
-              <View style={s.pHead}>
-                <Text style={s.pHeadText}>Notes</Text>
-                <Text style={s.pHeadSub}>Tap a note to edit</Text>
-              </View>
-              <View style={{ padding: 12, minHeight: 120 }}>
-                {pins.length === 0 && <Text style={s.pSub}>Nothing pinned. Pin anything you want to see every day.</Text>}
-                {pins.map(p => (
-                  <View key={p.id} style={s.pLineIn}>
-                    {p.drawing ? (
-                      <View style={{ flex: 1, paddingVertical: 6 }}>
-                        <Pressable onPress={() => setDrawFor({ id: p.id, initial: p.drawing })}>
-                          <DrawingView drawing={p.drawing} width={winW - 80} />
-                        </Pressable>
-                        <View style={s.row}>
-                          <Btn label='Edit drawing' color='#2f6f5d' onPress={() => setDrawFor({ id: p.id, initial: p.drawing })} />
-                          <Btn label='Delete' color='#b03a3a' onPress={() => removePin(p.id)} />
-                        </View>
-                      </View>
-                    ) : editPin && editPin.id === p.id ? (
-                      <View style={{ flex: 1 }}>
-                        <Input style={s.input} multiline autoFocus value={editPin.text} onChangeText={v => setEditPin({ id: p.id, text: v })} />
-                        <View style={s.row}>
-                          <Btn solid color='#2f6f5d' label='Save' onPress={savePin} />
-                          <Btn label='Cancel' color='#6b6558' onPress={() => setEditPin(null)} />
-                          <Btn label='Clear' color='#b03a3a' onPress={() => { setEditPin(null); removePin(p.id); }} />
-                        </View>
-                      </View>
-                    ) : (
-                      <Pressable style={{ flex: 1, paddingVertical: 6 }} onPress={() => setEditPin({ id: p.id, text: p.body })}>
-                        <Text style={s.pText}>{p.body}</Text>
-                      </Pressable>
-                    )}
-                  </View>
-                ))}
-                {pinOpen && (
-                  <View style={{ marginTop: 8 }}>
-                    <Input style={s.input} placeholder='A note to keep in mind' placeholderTextColor='#8693a8' value={pinText} onChangeText={setPinText} onSubmitEditing={addPin} returnKeyType='done' autoFocus />
-                    <View style={s.row}>
-                      <Btn solid color='#2f6f5d' label='Pin note' onPress={addPin} />
-                      <Btn label='Cancel' color='#6b6558' onPress={() => { setPinOpen(false); setPinText(''); }} />
-                    </View>
-                  </View>
-                )}
-                {!pinOpen && (
-                  <View style={s.row}>
-                    <Btn label='+ Pin a note' color='#8a6200' onPress={() => setPinOpen(true)} />
-                    <Btn label='Draw' color='#8a6200' onPress={() => setDrawFor({ id: null, initial: null })} />
-                  </View>
-                )}
-              </View>
-            </View>
-
-            <View style={s.paper}>
-              <View style={s.pHead}>
-                <Text style={s.pHeadText}>Goals for Today</Text>
-                <Btn label={topPick ? 'Done' : 'Pick'} color='#2b2a26' onPress={() => setTopPick(v => !v)} />
-              </View>
-              {[0, 1, 2].map(i => {
-                const t = topToday[i];
-                return (
-                  <View key={i} style={s.pLine}>
-                    <Text style={s.pNum}>{i + 1}</Text>
-                    {t ? (
-                      <Pressable style={{ flex: 1 }} onPress={() => openTaskTime(t, true)}>
-                        <Text style={[s.pText, t.done && s.pDone]}>{t.title}</Text>
-                      </Pressable>
-                    ) : (
-                      <View style={{ flex: 1 }} />
-                    )}
-                    {!!t && (
-                      <Pressable onPress={() => toggle(t)} style={s.pBox}>
-                        <Text style={s.pBoxText}>{t.done ? '\u2713' : ''}</Text>
-                      </Pressable>
-                    )}
-                  </View>
-                );
-              })}
-              {topPick && (
-                <View style={[s.editor, { margin: 10 }]}>
-                  <Text style={s.small}>{'Tap to pick (' + topToday.length + ' of 3)'}</Text>
-                  {cands.map(t => {
-                    const on = t.top_date === today;
-                    const q = qOf(t.quadrant);
-                    return (
-                      <View key={t.id} style={s.mini}>
-                        <View style={{ flex: 1, paddingRight: 8 }}>
-                          <Text style={s.body}>{t.title}</Text>
-                          <Text style={[s.small, { color: q.color }]}>{q.action + (t.due_date ? ' - due ' + niceDate(t.due_date) : '')}</Text>
-                        </View>
-                        <Btn solid={on} label={on ? 'Picked' : 'Pick'} color='#ffd180' onPress={() => toggleTop(t)} />
-                      </View>
-                    );
-                  })}
-                  {cands.length === 0 && <Text style={s.muted}>No open tasks to pick from.</Text>}
-                </View>
-              )}
-            </View>
-
-            <View style={s.paper}>
-              <View style={s.pHead}>
-                <Text style={s.pHeadText}>To Do List</Text>
-                <Text style={s.pHeadSub}>Tap a line to edit</Text>
-              </View>
-              {todoAll.map(t => (
-                <View key={t.id} style={s.pLine}>
-                  <Pressable style={{ flex: 1 }} onPress={() => openTaskTime(t, true)}>
-                    <Text style={[s.pText, t.done && s.pDone]}>{t.title}</Text>
-                  </Pressable>
-                  <Pressable onPress={() => toggle(t)} style={s.pBox}>
-                    <Text style={s.pBoxText}>{t.done ? '\u2713' : ''}</Text>
-                  </Pressable>
-                </View>
-              ))}
-              {blanks(6 - todoAll.length).map(i => (
-                <View key={'b' + i} style={s.pLine} />
-              ))}
-            </View>
-
-            {doNow.length > 0 && (
-              <View style={s.card}>
-                <Text style={s.cardTitle}>On your radar</Text>
-                <Text style={[s.small, { color: '#ff9797', marginBottom: 6 }]}>{'Do now (' + doNow.length + ')'}</Text>
-                {doNow.slice(0, 5).map(t => miniRow(t, t.due_date && t.due_date < today ? 'Overdue - due ' + niceDate(t.due_date) : '', [{ solid: true, label: 'Done', onPress: () => toggle(t) }]))}
-                {doNow.length > 5 && <Text style={s.small}>{'+' + (doNow.length - 5) + ' more in the Matrix'}</Text>}
-              </View>
-            )}
-
-            <View style={s.card}>
-              <Text style={s.cardTitle}>Daily capacity</Text>
-              <Text style={s.small}>How many hours of scheduled time is a full day for you. Used when available hours are off in Settings.</Text>
-              <View style={s.row}>
-                {CAPS.map(v => (
-                  <Btn key={v} label={v + ' h'} color='#78e2c3' solid={cap === v} onPress={() => saveCap(v)} />
-                ))}
-              </View>
-            </View>
-          </View>
-        )}
-      </View>
-    );
-  };
-
   const renderMatrix = () => (
     <View style={s.grid}>
       {Q.map(q => {
@@ -1337,7 +1103,18 @@ export default function App() {
     <>
       {!!err && !timeEdit && <Text style={[s.small, { color: '#ff9797', marginBottom: 6 }]}>{err}</Text>}
 
-      {tab === 'Today' && renderToday()}
+      {tab === 'Today' && (
+        <TodayScreen
+          tasks={tasks} events={events} hrs={hrs} cap={cap} today={today} winH={winH} winW={winW}
+          page={page} setPage={setPage} viewOff={viewOff} setViewOff={setViewOff}
+          overdueOpen={overdueOpen} setOverdueOpen={setOverdueOpen} backRef={backRef}
+          moveTasks={moveTasks} toggle={toggle} toggleTop={toggleTop}
+          openTaskTime={openTaskTime} openNewEvent={openNewEvent} openEditEvent={openEditEvent}
+          openAiSheet={() => setSheet('ai')}
+          planRef={planRef} scrolledRef={scrolledRef}
+          notesProps={{ pins, pinOpen, setPinOpen, pinText, setPinText, addPin, editPin, setEditPin, savePin, removePin, setDrawFor, topPick, setTopPick, saveCap }}
+        />
+      )}
 
       {tab === 'Matrix' && (quad ? renderQuadrant() : renderMatrix())}
 
