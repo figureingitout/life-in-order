@@ -11,10 +11,11 @@ import Fan from './src/Fan';
 import Settings, { mergeHours, dayWin, isAvail, availHours } from './src/Settings';
 import Recorder from './src/Recorder';
 import SwipeSheet from './src/SwipeSheet';
+import DrawEditor, { DrawingView } from './src/Draw';
 import { TimeWheels, LengthWheel } from './src/Wheel';
 import { AIPanel, FeedbackPanel, SiriPanel } from './src/Panels';
 
-const VERSION = 'v0.0.20';
+const VERSION = 'v0.0.21';
 const KEY_STORE = 'life_in_order_gemini_key';
 const CAP_STORE = 'life_in_order_capacity';
 const HRS_STORE = 'life_in_order_hours';
@@ -42,7 +43,7 @@ export default function App() {
   const planRef = useRef(null);
   const scrolledRef = useRef(false);
   const legacyRef = useRef(false);
-  const { height: winH } = useWindowDimensions();
+  const { height: winH, width: winW } = useWindowDimensions();
   const [session, setSession] = useState(undefined);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -92,6 +93,7 @@ export default function App() {
   const [pinText, setPinText] = useState('');
   const [pinOpen, setPinOpen] = useState(false);
   const [editPin, setEditPin] = useState(null);
+  const [drawFor, setDrawFor] = useState(null);
   const [topPick, setTopPick] = useState(false);
   const [cap, setCap] = useState(8);
   const [hrs, setHrsState] = useState(() => mergeHours(null));
@@ -257,6 +259,17 @@ export default function App() {
     if (!body) return setErr('A note cannot be empty. Use Clear to remove it.');
     setEditPin(null);
     await run(supabase.from('life_notes').update({ body }).eq('id', ep.id));
+  };
+  const saveDrawing = async str => {
+    const d = drawFor;
+    setDrawFor(null);
+    if (!d) return;
+    if (!str) {
+      if (d.id) await removePin(d.id);
+      return;
+    }
+    if (d.id) await run(supabase.from('life_notes').update({ drawing: str }).eq('id', d.id));
+    else await run(supabase.from('life_notes').insert({ body: 'Drawing', drawing: str }));
   };
 
   const logCorrection = async (t, q, a) => {
@@ -646,6 +659,7 @@ export default function App() {
   };
 
   const openTaskTime = (t, keepNoTime) => {
+    setErr('');
     setTimeEdit({
       key: 't' + t.id,
       kind: 'task',
@@ -661,9 +675,11 @@ export default function App() {
     });
   };
   const openNewEvent = (h, d, m) => {
+    setErr('');
     setTimeEdit({ key: 'new', kind: 'event', id: null, date: d || calSel, title: '', h: h == null ? nextHour() : h, m: m || 0, dur: 60, allDay: false, hadTime: false, isNew: true });
   };
   const openEditEvent = e => {
+    setErr('');
     setTimeEdit({
       key: 'e' + e.id,
       kind: 'event',
@@ -681,6 +697,7 @@ export default function App() {
   const saveTimeEdit = async () => {
     const te = timeEdit;
     if (!te) return;
+    setErr('');
     if (!te.title.trim()) return setErr('Give it a title.');
     const start = te.allDay ? null : hhmm(te.h, te.m);
     let r;
@@ -719,6 +736,7 @@ export default function App() {
     return (
       <View>
         <Text style={s.small}>{(te.kind === 'event' ? (te.isNew ? 'New appointment' : 'Edit appointment') : 'Edit task') + ' - ' + niceDate(te.date)}</Text>
+        {!!err && <Text style={[s.small, { color: '#ff9797', marginTop: 6 }]}>{err}</Text>}
         <Input style={[s.input, { marginTop: 8 }]} placeholder={te.kind === 'event' ? 'Appointment (for example, Dentist)' : 'Task'} placeholderTextColor='#8693a8' value={te.title} onChangeText={v => upd({ title: v })} />
         <View style={s.row}>
           <Btn label={te.kind === 'event' ? 'Specific time' : 'Set a time'} color='#b8c5d8' solid={!te.allDay} onPress={() => upd({ allDay: false })} />
@@ -912,6 +930,7 @@ export default function App() {
         <View style={s.row}>
           <Btn label='Day' color='#78e2c3' solid={page === 'plan'} onPress={() => { backRef.current = 'Today'; setPage('plan'); }} />
           <Btn label='Notes and lists' color='#78e2c3' solid={page === 'notes'} onPress={() => { backRef.current = 'Today'; setPage('notes'); }} />
+          <Btn solid color='#7ab8ff' label='+ Add appointment' onPress={() => openNewEvent(null, today)} />
           {overdueAll.length > 0 && <Btn label={'Move ' + overdueAll.length + ' overdue to today'} color='#ff9797' onPress={() => moveTasks(overdueAll, today)} />}
         </View>
 
@@ -924,7 +943,7 @@ export default function App() {
               {todoOpen.map(t => miniRow(t, '', [{ label: 'Set time', color: '#7ab8ff', onPress: () => openTaskTime(t, false) }, { solid: true, label: 'Done', onPress: () => toggle(t) }]))}
             </View>
           ) : null,
-          0.5
+          0.46
         )}
 
         {page === 'notes' && (
@@ -938,7 +957,17 @@ export default function App() {
                 {pins.length === 0 && <Text style={s.pSub}>Nothing pinned. Pin anything you want to see every day.</Text>}
                 {pins.map(p => (
                   <View key={p.id} style={s.pLineIn}>
-                    {editPin && editPin.id === p.id ? (
+                    {p.drawing ? (
+                      <View style={{ flex: 1, paddingVertical: 6 }}>
+                        <Pressable onPress={() => setDrawFor({ id: p.id, initial: p.drawing })}>
+                          <DrawingView drawing={p.drawing} width={winW - 80} />
+                        </Pressable>
+                        <View style={s.row}>
+                          <Btn label='Edit drawing' color='#2f6f5d' onPress={() => setDrawFor({ id: p.id, initial: p.drawing })} />
+                          <Btn label='Delete' color='#b03a3a' onPress={() => removePin(p.id)} />
+                        </View>
+                      </View>
+                    ) : editPin && editPin.id === p.id ? (
                       <View style={{ flex: 1 }}>
                         <Input style={s.input} multiline autoFocus value={editPin.text} onChangeText={v => setEditPin({ id: p.id, text: v })} />
                         <View style={s.row}>
@@ -966,6 +995,7 @@ export default function App() {
                 {!pinOpen && (
                   <View style={s.row}>
                     <Btn label='+ Pin a note' color='#8a6200' onPress={() => setPinOpen(true)} />
+                    <Btn label='Draw' color='#8a6200' onPress={() => setDrawFor({ id: null, initial: null })} />
                   </View>
                 )}
               </View>
@@ -1265,7 +1295,7 @@ export default function App() {
           <View style={{ alignItems: 'flex-start', marginTop: 4 }}>
             <Btn label={'Sign out ' + (session.user.email || '')} color='#92a2b9' onPress={() => supabase.auth.signOut()} />
           </View>
-          {!!err && <Text style={[s.small, { color: '#ff9797', marginBottom: 6 }]}>{err}</Text>}
+          {!!err && !timeEdit && <Text style={[s.small, { color: '#ff9797', marginBottom: 6 }]}>{err}</Text>}
 
           {tab === 'Today' && renderToday()}
 
@@ -1400,6 +1430,8 @@ export default function App() {
           </KeyboardAvoidingView>
         </View>
       </Modal>
+
+      <DrawEditor visible={!!drawFor} initial={drawFor ? drawFor.initial : null} onSave={saveDrawing} onCancel={() => setDrawFor(null)} />
     </SafeAreaView>
   );
 }
