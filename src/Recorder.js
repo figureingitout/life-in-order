@@ -199,6 +199,19 @@ export default function Recorder({ visible, supabase, userId, geminiKey, onChang
     setBusy('');
   };
 
+  const redo = r => {
+    Alert.alert('Redo the transcript?', 'The AI listens again. The transcript, summary and suggestions are replaced. Tasks you already approved stay.', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Redo',
+        onPress: async () => {
+          setTrs(c => ({ ...c, [r.id]: null }));
+          await retry(r);
+        },
+      },
+    ]);
+  };
+
   const showTranscript = async id => {
     if (trs[id] != null) {
       setTrs(c => ({ ...c, [id]: null }));
@@ -216,13 +229,13 @@ export default function Recorder({ visible, supabase, userId, geminiKey, onChang
     return (
       <View style={{ marginTop: 8 }}>
         {turns.map((t, i) => (
-          <View key={i} style={{ marginBottom: 18 }}>
+          <View key={i} style={{ marginBottom: 14 }}>
             {t.plain ? (
               t.plain.map((p, j) => (
                 <Text key={j} selectable style={[bodyStyle, j > 0 && { marginTop: 10 }]}>{p}</Text>
               ))
             ) : (
-              <View>
+              <View style={{ borderLeftWidth: 4, borderLeftColor: t.color, backgroundColor: t.color + '1f', borderRadius: 8, paddingLeft: 12, paddingRight: 10, paddingVertical: 10 }}>
                 <View style={{ flexDirection: 'row', alignItems: 'baseline' }}>
                   <Text style={{ color: t.color, fontSize: 16, fontWeight: '800' }}>{t.who}</Text>
                   <Text style={{ color: '#8693a8', fontSize: 13, marginLeft: 8 }}>{t.time}</Text>
@@ -392,7 +405,7 @@ export default function Recorder({ visible, supabase, userId, geminiKey, onChang
                   </View>
                 ))}
                 {sugg.length > 1 && <View style={[s.row, { justifyContent: 'flex-end' }]}><Btn solid label='Approve all' onPress={() => approveAll(r)} /></View>}
-                {r.status === 'done' && <View style={s.row}><Btn label={trs[r.id] != null ? 'Hide transcript' : 'Show transcript'} color='#7ab8ff' onPress={() => showTranscript(r.id)} /></View>}
+                {r.status === 'done' && <View style={s.row}><Btn label={trs[r.id] != null ? 'Hide transcript' : 'Show transcript'} color='#7ab8ff' onPress={() => showTranscript(r.id)} />{!!r.audio_path && <Btn label='Redo transcript' color='#ffd180' onPress={() => redo(r)} />}</View>}
                 {trs[r.id] != null && renderTranscript(trs[r.id])}
                 <View style={[s.row, { justifyContent: 'flex-end' }]}>
                   {(r.status === 'error' || stale) && <Btn label='Retry' color='#ffd180' onPress={() => retry(r)} />}
