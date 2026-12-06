@@ -12,8 +12,8 @@ const dayName = ds => WEEKDAYS[fromStr(ds).getDay()].slice(0, 3) + ' ' + niceDat
 const leadDays = (imp, prep) => (BUFFER[imp] || 0) + (prep >= 240 ? Math.max(1, Math.ceil(prep / 480)) : 0);
 const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
-export default function WeekCard({ tasks, events, today, winH }) {
-  const [open, setOpen] = useState(false);
+export default function WeekCard({ tasks, events, today, winH, open: openProp, onToggle, compact }) {
+  const open = !!openProp;
   const [tab, setTab] = useState('ahead');
 
   const end = addDays(today, 6);
@@ -54,14 +54,14 @@ export default function WeekCard({ tasks, events, today, winH }) {
 
   return (
     <View style={box}>
-      <Pressable onPress={() => setOpen(o => !o)} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-        <View style={{ flex: 1 }}>
+      <Pressable onPress={onToggle} style={compact ? undefined : { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+        <View style={compact ? undefined : { flex: 1 }}>
           <Text style={[s.body, { color: '#7ab8ff' }]}>This week</Text>
           <Text style={[s.small, amber && { color: '#ffd180' }]}>
             {items.length + (items.length === 1 ? ' thing' : ' things') + ' in the next 7 days' + (amber ? ' - ' + startNow.length + ' to start prepping' : '')}
           </Text>
         </View>
-        <Text style={[s.small, { color: '#7ab8ff' }]}>{open ? 'Hide' : 'Open'}</Text>
+        <Text style={[s.small, { color: '#7ab8ff' }, compact && { marginTop: 4 }]}>{open ? 'Hide' : 'Open'}</Text>
       </Pressable>
 
       {open && (
