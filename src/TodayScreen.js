@@ -5,6 +5,7 @@ import { Btn } from './ui';
 import DayCard from './DayCard';
 import DayRows from './DayRows';
 import NotesPage from './NotesPage';
+import WeekCard from './WeekCard';
 import { availHours } from './Settings';
 import { WEEKDAYS, addDays, fromStr, niceDate, loadOf, Q } from './util';
 
@@ -107,6 +108,10 @@ export default function TodayScreen({
           onMoveTomorrow={list => moveTasks(list, addDays(today, 1))}
           onPlan={openAiSheet}
         />
+      )}
+
+      {onPlan && viewOff === 0 && (
+        <WeekCard tasks={tasks} events={events} today={today} winH={winH} />
       )}
 
       <Text style={[s.cardTitle, { textAlign: 'center' }]}>{heading}</Text>
