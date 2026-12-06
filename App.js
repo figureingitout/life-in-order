@@ -823,6 +823,18 @@ export default function App() {
     </View>
   );
 
+  const miniRow = (t, tag, actions) => (
+    <View key={t.id} style={s.task}>
+      <Text style={s.body}>{t.title}</Text>
+      {!!tag && <Text style={[s.small, { color: '#ff9797' }]}>{tag}</Text>}
+      <View style={[s.row, { justifyContent: 'flex-end' }]}>
+        {actions.map((a, i) => (
+          <Btn key={i} solid={a.solid} label={a.label} color={a.color} onPress={a.onPress} />
+        ))}
+      </View>
+    </View>
+  );
+
   const rowEntry = x => {
     if (x.kind === 'task') {
       const t = x.obj;
