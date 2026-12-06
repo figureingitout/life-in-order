@@ -15,6 +15,8 @@ export default function TodayScreen({
   moveTasks, toggle, toggleTop, openTaskTime, openNewEvent, openEditEvent, openAiSheet,
   planRef, scrolledRef, notesProps,
 }) {
+  const [openCard, setOpenCard] = React.useState(null);
+  const flipCard = k => setOpenCard(c => (c === k ? null : k));
   const day = addDays(today, viewOff);
   const onPlan = page === 'plan';
   const shown = onPlan ? day : today;
@@ -100,18 +102,32 @@ export default function TodayScreen({
       )}
 
       {onPlan && viewOff === 0 && (
-        <DayCard
-          tasks={tasks}
-          events={events}
-          today={today}
-          hour={new Date().getHours()}
-          onMoveTomorrow={list => moveTasks(list, addDays(today, 1))}
-          onPlan={openAiSheet}
-        />
-      )}
-
-      {onPlan && viewOff === 0 && (
-        <WeekCard tasks={tasks} events={events} today={today} winH={winH} />
+        <View style={openCard ? undefined : { flexDirection: 'row' }}>
+          <View style={openCard ? undefined : { flex: 1, marginRight: 8 }}>
+            <DayCard
+              tasks={tasks}
+              events={events}
+              today={today}
+              hour={new Date().getHours()}
+              onMoveTomorrow={list => moveTasks(list, addDays(today, 1))}
+              onPlan={openAiSheet}
+              open={openCard === 'day'}
+              onToggle={() => flipCard('day')}
+              compact={!openCard}
+            />
+          </View>
+          <View style={openCard ? undefined : { flex: 1 }}>
+            <WeekCard
+              tasks={tasks}
+              events={events}
+              today={today}
+              winH={winH}
+              open={openCard === 'week'}
+              onToggle={() => flipCard('week')}
+              compact={!openCard}
+            />
+          </View>
+        </View>
       )}
 
       <Text style={[s.cardTitle, { textAlign: 'center' }]}>{heading}</Text>

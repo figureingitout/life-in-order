@@ -1,11 +1,11 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 import { Btn } from './ui';
 import { toStr, rangeStr } from './util';
 
-export default function DayCard({ tasks, events, today, hour, onMoveTomorrow, onPlan }) {
-  const [open, setOpen] = useState(false);
+export default function DayCard({ tasks, events, today, hour, onMoveTomorrow, onPlan, open: openProp, onToggle, compact }) {
+  const open = !!openProp;
   const evening = hour >= 17;
 
   const dueToday = tasks.filter(t => t.due_date === today);
@@ -27,14 +27,14 @@ export default function DayCard({ tasks, events, today, hour, onMoveTomorrow, on
   return (
     <View style={[s.card, { marginBottom: 8 }]}>
       <Pressable
-        onPress={() => setOpen(o => !o)}
-        style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}
+        onPress={onToggle}
+        style={compact ? undefined : { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}
       >
-        <View style={{ flex: 1 }}>
+        <View style={compact ? undefined : { flex: 1 }}>
           <Text style={s.cardTitle}>{title}</Text>
           <Text style={s.small}>{summary}</Text>
         </View>
-        <Text style={[s.small, { color: '#78e2c3' }]}>{open ? 'Hide' : 'Show'}</Text>
+        <Text style={[s.small, { color: '#78e2c3' }, compact && { marginTop: 4 }]}>{open ? 'Hide' : 'Show'}</Text>
       </Pressable>
 
       {open && !evening && (
