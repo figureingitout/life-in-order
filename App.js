@@ -14,7 +14,7 @@ import SwipeSheet from './src/SwipeSheet';
 import { TimeWheels, LengthWheel } from './src/Wheel';
 import { AIPanel, FeedbackPanel, SiriPanel } from './src/Panels';
 
-const VERSION = 'v0.0.19';
+const VERSION = 'v0.0.20';
 const KEY_STORE = 'life_in_order_gemini_key';
 const CAP_STORE = 'life_in_order_capacity';
 const HRS_STORE = 'life_in_order_hours';
@@ -820,7 +820,7 @@ export default function App() {
     );
   };
 
-  const renderRows = ds => {
+  const renderRows = (ds, head, foot, frac) => {
     const nowD = new Date();
     const nowSlot = Math.floor((nowD.getHours() * 60 + nowD.getMinutes()) / 30) * 30;
     const w = dayWin(hrs, ds);
@@ -835,7 +835,8 @@ export default function App() {
     const hit = rows.find(m => m >= want);
     const tgt = hit == null ? rows[rows.length - 1] : hit;
     return (
-      <ScrollView ref={planRef} style={{ height: Math.round(winH * 0.56) }} nestedScrollEnabled showsVerticalScrollIndicator>
+      <ScrollView ref={planRef} style={{ height: Math.round(winH * (frac || 0.56)) }} nestedScrollEnabled showsVerticalScrollIndicator>
+        {head}
         {rows.map(m => {
           const list = inSlot(m);
           const av = isAvail(hrs, ds, m);
@@ -862,6 +863,7 @@ export default function App() {
             </View>
           );
         })}
+        {foot}
       </ScrollView>
     );
   };
@@ -913,13 +915,16 @@ export default function App() {
           {overdueAll.length > 0 && <Btn label={'Move ' + overdueAll.length + ' overdue to today'} color='#ff9797' onPress={() => moveTasks(overdueAll, today)} />}
         </View>
 
-        {page === 'plan' && (
-          <View>
-            {allDayEv.map(e => eventCard(e))}
-            {renderRows(today)}
-            {todoOpen.length > 0 && <Text style={[s.small, { marginTop: 10 }]}>{'Today, no time yet (' + todoOpen.length + ')'}</Text>}
-            {todoOpen.map(t => miniRow(t, '', [{ label: 'Set time', color: '#7ab8ff', onPress: () => openTaskTime(t, false) }, { solid: true, label: 'Done', onPress: () => toggle(t) }]))}
-          </View>
+        {page === 'plan' && renderRows(
+          today,
+          allDayEv.map(e => eventCard(e)),
+          todoOpen.length > 0 ? (
+            <View>
+              <Text style={[s.small, { marginTop: 10 }]}>{'Today, no time yet (' + todoOpen.length + ')'}</Text>
+              {todoOpen.map(t => miniRow(t, '', [{ label: 'Set time', color: '#7ab8ff', onPress: () => openTaskTime(t, false) }, { solid: true, label: 'Done', onPress: () => toggle(t) }]))}
+            </View>
+          ) : null,
+          0.5
         )}
 
         {page === 'notes' && (
@@ -1242,6 +1247,7 @@ export default function App() {
   const fbProps = { fbKind, setFbKind, fbText, setFbText, fbMsg, fbBusy, sendFeedback };
   const siriProps = { siriToken, siriUrl, createSiri, resetSiri };
   const pq = placed ? qOf(placed.q) : null;
+  const pageLocked = tab === 'Today' && page === 'plan';
 
   return (
     <SafeAreaView style={s.app}>
@@ -1251,6 +1257,8 @@ export default function App() {
         <ScrollView
           ref={scrollRef}
           style={{ flex: 1 }}
+          scrollEnabled={!pageLocked}
+          bounces={!pageLocked}
           contentContainerStyle={[s.inner, { flexGrow: 1, justifyContent: 'flex-end' }]}
           keyboardShouldPersistTaps='handled'
         >
