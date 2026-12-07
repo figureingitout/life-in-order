@@ -50,18 +50,19 @@ export default function WeekCard({ tasks, events, today, winH, open: openProp, o
   const late = tasks.filter(t => !t.done && t.due_date && t.due_date < today).sort((a, b) => cmp(a.due_date, b.due_date));
 
   const amber = startNow.length > 0;
-  const box = { backgroundColor: '#7ab8ff22', borderColor: amber ? '#ffd180' : '#7ab8ff', borderWidth: 1, borderRadius: 12, padding: 10, marginBottom: 8 };
+  const box = { backgroundColor: '#7ab8ff22', borderColor: amber ? '#ffd180' : '#7ab8ff', borderWidth: 1, borderRadius: 12, padding: compact ? 8 : 10, marginBottom: compact ? 6 : 8 };
+  const summary = compact
+    ? items.length + ' in 7 days' + (amber ? ', ' + startNow.length + ' to prep' : '')
+    : items.length + (items.length === 1 ? ' thing' : ' things') + ' in the next 7 days' + (amber ? ' - ' + startNow.length + ' to start prepping' : '');
 
   return (
     <View style={box}>
-      <Pressable onPress={onToggle} style={compact ? undefined : { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-        <View style={compact ? undefined : { flex: 1 }}>
-          <Text style={[s.body, { color: '#7ab8ff' }]}>This week</Text>
-          <Text style={[s.small, amber && { color: '#ffd180' }]}>
-            {items.length + (items.length === 1 ? ' thing' : ' things') + ' in the next 7 days' + (amber ? ' - ' + startNow.length + ' to start prepping' : '')}
-          </Text>
+      <Pressable onPress={onToggle}>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
+          <Text style={[s.body, { color: '#7ab8ff', flexShrink: 1, marginRight: 6 }, compact && { fontSize: 14 }]} numberOfLines={1}>This week</Text>
+          <Text style={[s.small, { color: '#7ab8ff', fontSize: 12 }]}>{open ? 'Hide' : 'Open'}</Text>
         </View>
-        <Text style={[s.small, { color: '#7ab8ff' }, compact && { marginTop: 4 }]}>{open ? 'Hide' : 'Open'}</Text>
+        <Text style={[s.small, compact && { fontSize: 12 }, amber && { color: '#ffd180' }]} numberOfLines={compact ? 1 : undefined}>{summary}</Text>
       </Pressable>
 
       {open && (

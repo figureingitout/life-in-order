@@ -22,19 +22,16 @@ export default function DayCard({ tasks, events, today, hour, onMoveTomorrow, on
   const title = evening ? 'Evening recap' : hour < 12 ? 'Good morning' : 'Good afternoon';
   const summary = evening
     ? doneToday.length + ' done, ' + left.length + ' left'
-    : appts.length + ' appointments, ' + goals.length + ' goals, ' + left.length + ' tasks';
+    : appts.length + ' appts, ' + goals.length + ' goals, ' + left.length + ' tasks';
 
   return (
-    <View style={[s.card, { marginBottom: 8 }]}>
-      <Pressable
-        onPress={onToggle}
-        style={compact ? undefined : { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}
-      >
-        <View style={compact ? undefined : { flex: 1 }}>
-          <Text style={s.cardTitle}>{title}</Text>
-          <Text style={s.small}>{summary}</Text>
+    <View style={[s.card, { marginBottom: compact ? 6 : 8 }, compact && { paddingVertical: 8, paddingHorizontal: 10 }]}>
+      <Pressable onPress={onToggle}>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
+          <Text style={[s.cardTitle, compact && { fontSize: 14 }, { flexShrink: 1, marginRight: 6 }]} numberOfLines={1}>{title}</Text>
+          <Text style={[s.small, { color: '#78e2c3', fontSize: 12 }]}>{open ? 'Hide' : 'Show'}</Text>
         </View>
-        <Text style={[s.small, { color: '#78e2c3' }, compact && { marginTop: 4 }]}>{open ? 'Hide' : 'Show'}</Text>
+        <Text style={[s.small, compact && { fontSize: 12 }]} numberOfLines={compact ? 1 : undefined}>{summary}</Text>
       </Pressable>
 
       {open && !evening && (
