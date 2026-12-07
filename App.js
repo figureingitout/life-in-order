@@ -17,7 +17,7 @@ import TodayScreen from './src/TodayScreen';
 import { TimeWheels, LengthWheel } from './src/Wheel';
 import { AIPanel, FeedbackPanel, SiriPanel } from './src/Panels';
 
-const VERSION = 'v0.0.34';
+const VERSION = 'v0.0.35';
 const KEY_STORE = 'life_in_order_gemini_key';
 const CAP_STORE = 'life_in_order_capacity';
 const HRS_STORE = 'life_in_order_hours';
