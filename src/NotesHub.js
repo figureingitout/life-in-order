@@ -32,12 +32,8 @@ const dayLabel = d => {
   if (k === dayKey(y)) return 'Yesterday';
   return DAYS[d.getDay()] + ', ' + MONS[d.getMonth()].slice(0, 3) + ' ' + d.getDate() + (d.getFullYear() !== now.getFullYear() ? ', ' + d.getFullYear() : '');
 };
-const todayFull = () => {
-  const n = new Date();
-  return DAYS[n.getDay()] + ', ' + MONS[n.getMonth()] + ' ' + n.getDate();
-};
 
-export default function NotesHub({ supabase, notes, reload, winW, onEditing, onRecord }) {
+export default function NotesHub({ supabase, notes, reload, winW, onEditing, newTick }) {
   const { height: winH } = useWindowDimensions();
   const [folders, setFolders] = useState([]);
   const [sel, setSel] = useState('all');
@@ -61,6 +57,10 @@ export default function NotesHub({ supabase, notes, reload, winW, onEditing, onR
   useEffect(() => {
     loadFolders();
     return () => clearTimeout(timer.current);
+  }, []);
+
+  useEffect(() => () => {
+    if (onEditing) onEditing(false);
   }, []);
 
   const isOpen = !!open;
@@ -166,6 +166,10 @@ export default function NotesHub({ supabase, notes, reload, winW, onEditing, onR
 
   const openNote = p => setOpen({ id: p.id, text: textOf(p), folder: p.folder_id || null, drawing: p.drawing || null });
   const newNote = () => setOpen({ id: null, text: '', folder: sel !== 'all' && sel !== 'none' ? sel : null, drawing: null });
+
+  useEffect(() => {
+    if (newTick > 0 && !openRef.current) newNote();
+  }, [newTick]);
 
   const pickFolder = id => {
     setOpen(c => ({ ...c, folder: id }));
@@ -314,22 +318,8 @@ export default function NotesHub({ supabase, notes, reload, winW, onEditing, onR
 
   return (
     <View style={{ marginBottom: 12 }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
-        <Text style={{ color: TXT, fontSize: 24, fontWeight: '800' }}>Notes</Text>
-        <View style={{ flexDirection: 'row' }}>
-          {!!onRecord && (
-            <Pressable onPress={onRecord} style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, paddingVertical: 10, borderRadius: 14, borderWidth: 1, borderColor: '#ff9797', marginRight: 8 }}>
-              <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: '#ff6b6b', marginRight: 7 }} />
-              <Text style={{ color: '#ff9797', fontWeight: '800', fontSize: 15 }}>Record</Text>
-            </Pressable>
-          )}
-          <Pressable onPress={newNote} style={{ paddingHorizontal: 16, paddingVertical: 10, borderRadius: 14, backgroundColor: MINT }}>
-            <Text style={{ color: DARK, fontWeight: '800', fontSize: 15 }}>+ New note</Text>
-          </Pressable>
-        </View>
-      </View>
       {!!msg && <Text style={{ color: '#ff9797', marginBottom: 6 }}>{msg}</Text>}
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 10 }} keyboardShouldPersistTaps='handled'>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 10, marginTop: 6 }} keyboardShouldPersistTaps='handled'>
         {pill('all', 'All notes', sel === 'all', () => setSel('all'))}
         {folders.map(f => pill(f.id, f.name, sel === f.id, () => setSel(f.id), edgeOf(f.id)))}
         {pill('none', 'Not filed', sel === 'none', () => setSel('none'), NOFILE)}
@@ -363,10 +353,7 @@ export default function NotesHub({ supabase, notes, reload, winW, onEditing, onR
 
       {groups.map(g => (
         <View key={g.key} style={{ marginBottom: 6 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'baseline', marginTop: 6, marginBottom: 8 }}>
-            <Text style={{ color: g.label === 'Today' ? MINT : MUT, fontSize: g.label === 'Today' ? 18 : 14, fontWeight: '800' }}>{g.label}</Text>
-            {g.label === 'Today' && <Text style={{ color: MUT, fontSize: 14, marginLeft: 10 }}>{todayFull()}</Text>}
-          </View>
+          <Text style={{ color: g.label === 'Today' ? MINT : MUT, fontSize: g.label === 'Today' ? 18 : 14, fontWeight: '800', marginTop: 6, marginBottom: 8 }}>{g.label}</Text>
           {g.items.length === 0 && <Text style={{ color: '#6b7a93', fontSize: 14, marginBottom: 10 }}>{list.length === 0 && sel === 'all' ? 'No notes yet. Tap + New note.' : 'Nothing yet today.'}</Text>}
           {g.items.map(p => {
             const ls = lines(textOf(p));
