@@ -14,10 +14,10 @@ import Recorder from './src/Recorder';
 import SwipeSheet from './src/SwipeSheet';
 import DrawEditor, { DrawingView } from './src/Draw';
 import TodayScreen from './src/TodayScreen';
-import { TimeWheels, LengthWheel } from './src/Wheel';
+import { TimeWheels, LengthWheel, TimeRow } from './src/Wheel';
 import { AIPanel, FeedbackPanel, SiriPanel } from './src/Panels';
 
-const VERSION = 'v0.0.35';
+const VERSION = 'v0.0.36';
 const KEY_STORE = 'life_in_order_gemini_key';
 const CAP_STORE = 'life_in_order_capacity';
 const HRS_STORE = 'life_in_order_hours';
@@ -31,6 +31,7 @@ const supabase = createClient(
 
 const IMPS = [['normal', 'Normal', '#b8c5d8'], ['important', 'Important', '#ffd180'], ['critical', 'Critical', '#ff6b6b']];
 const PREPS = [[0, 'None'], [30, '30 min'], [60, '1 h'], [120, '2 h'], [240, 'Half day'], [480, 'Full day']];
+const PREP_SHORT = [[0, 'None'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [480, '8h']];
 const prepText = m => (PREPS.find(p => p[0] === m) || [m, m + ' min'])[1];
 const impText = v => (v === 'critical' ? 'Critical' : v === 'important' ? 'Important' : '');
 
@@ -112,6 +113,8 @@ export default function App() {
   const [editPin, setEditPin] = useState(null);
   const [drawFor, setDrawFor] = useState(null);
   const [topPick, setTopPick] = useState(false);
+  const [noteTick, setNoteTick] = useState(0);
+  const [noteEditing, setNoteEditing] = useState(false);
   const [cap, setCap] = useState(8);
   const [hrs, setHrsState] = useState(() => mergeHours(null));
   const [routineLog, setRoutineLog] = useState([]);
@@ -769,6 +772,11 @@ export default function App() {
   const renderTimeEditor = () => {
     const te = timeEdit;
     const upd = p => setTimeEdit(c => ({ ...c, ...p }));
+    const chip = (key, label, on, color, onPress) => (
+      <Pressable key={key} onPress={onPress} style={{ flex: 1, marginRight: 6, paddingVertical: 10, borderRadius: 14, borderWidth: 1, borderColor: color, backgroundColor: on ? color : 'transparent', alignItems: 'center' }}>
+        <Text style={{ color: on ? '#10241f' : color, fontWeight: '700', fontSize: 14 }}>{label}</Text>
+      </Pressable>
+    );
     return (
       <View>
         <Text style={s.small}>{(te.kind === 'event' ? (te.isNew ? 'New appointment' : 'Edit appointment') : 'Edit task') + ' - ' + niceDate(te.date)}</Text>
@@ -779,27 +787,20 @@ export default function App() {
           <Btn label={te.kind === 'event' ? 'All day' : 'No time'} color='#b8c5d8' solid={te.allDay} onPress={() => upd({ allDay: true })} />
         </View>
         {!te.allDay && (
-          <View>
-            <Text style={[s.small, { marginTop: 6, textAlign: 'center' }]}>Start time</Text>
-            <TimeWheels h={te.h} m={te.m} onChange={p => upd(p)} />
-            <Text style={[s.small, { marginTop: 6, textAlign: 'center' }]}>Length</Text>
-            <LengthWheel dur={te.dur} onChange={d => upd({ dur: d })} />
-            <Text style={[s.body, { marginTop: 4, textAlign: 'center' }]}>{rangeStr(hhmm(te.h, te.m), te.dur)}</Text>
+          <View style={{ marginTop: 6 }}>
+            <TimeRow h={te.h} m={te.m} dur={te.dur} onTime={p => upd(p)} onDur={d => upd({ dur: d })} />
+            <Text style={[s.body, { marginTop: 6, textAlign: 'center' }]}>{rangeStr(hhmm(te.h, te.m), te.dur)}</Text>
           </View>
         )}
-        <Text style={[s.small, { marginTop: 10 }]}>How important is it?</Text>
-        <View style={s.row}>
-          {IMPS.map(x => (
-            <Btn key={x[0]} label={x[1]} color={x[2]} solid={(te.imp || 'normal') === x[0]} onPress={() => upd({ imp: x[0] === 'normal' ? null : x[0] })} />
-          ))}
+        <Text style={[s.small, { marginTop: 12, marginBottom: 6 }]}>Importance</Text>
+        <View style={{ flexDirection: 'row' }}>
+          {IMPS.map(x => chip(x[0], x[1], (te.imp || 'normal') === x[0], x[2], () => upd({ imp: x[0] === 'normal' ? null : x[0] })))}
         </View>
-        <Text style={[s.small, { marginTop: 6 }]}>How long will it take to prepare?</Text>
-        <View style={s.row}>
-          {PREPS.map(x => (
-            <Btn key={x[0]} label={x[1]} color='#7ab8ff' solid={(te.prep || 0) === x[0]} onPress={() => upd({ prep: x[0] })} />
-          ))}
+        <Text style={[s.small, { marginTop: 12, marginBottom: 6 }]}>Prep time</Text>
+        <View style={{ flexDirection: 'row' }}>
+          {PREP_SHORT.map(x => chip(x[0], x[1], (te.prep || 0) === x[0], '#7ab8ff', () => upd({ prep: x[0] })))}
         </View>
-        <View style={[s.row, { justifyContent: 'flex-end' }]}>
+        <View style={[s.row, { justifyContent: 'flex-end', marginTop: 12 }]}>
           {te.kind === 'task' && te.hadTime && <Btn label='Clear time' color='#ff6b6b' onPress={clearTaskTime} />}
           {te.kind === 'task' && <Btn label='Delete' color='#ff6b6b' onPress={deleteTaskEdit} />}
           {te.kind === 'event' && !te.isNew && <Btn label='Delete' color='#ff6b6b' onPress={deleteEvent} />}
@@ -1141,7 +1142,7 @@ export default function App() {
           openAiSheet={() => setSheet('ai')}
           planRef={planRef} scrolledRef={scrolledRef}
           notesView={notesView} setNotesView={setNotesView} matrixEl={quad ? renderQuadrant() : renderMatrix()}
-          notesProps={{ pins, pinOpen, setPinOpen, pinText, setPinText, addPin, editPin, setEditPin, savePin, removePin, setDrawFor, topPick, setTopPick, saveCap, supabase, reload: load }}
+          notesProps={{ pins, pinOpen, setPinOpen, pinText, setPinText, addPin, editPin, setEditPin, savePin, removePin, setDrawFor, topPick, setTopPick, saveCap, supabase, reload: load, newTick: noteTick, onEditing: setNoteEditing }}
         />
       )}
 
@@ -1259,6 +1260,12 @@ export default function App() {
           </View>
         )}
       </KeyboardAvoidingView>
+
+      {tab === 'Today' && page === 'notes' && notesView === 'notes' && !noteEditing && (
+        <Pressable onPress={() => setNoteTick(n => n + 1)} style={{ position: 'absolute', right: 78, bottom: 92, height: 54, paddingHorizontal: 20, borderRadius: 27, backgroundColor: '#78e2c3', alignItems: 'center', justifyContent: 'center' }}>
+          <Text style={{ color: '#10241f', fontWeight: '800', fontSize: 16 }}>+ New note</Text>
+        </Pressable>
+      )}
 
       <Fan items={FAN_ITEMS} active={tab} onSelect={fanSelect} onDouble={fanDouble} bottom={showCapture ? 92 : 24} />
 
