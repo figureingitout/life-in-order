@@ -55,7 +55,7 @@ const parseTranscript = text => {
   return turns;
 };
 
-export default function Recorder({ visible, supabase, userId, geminiKey, onChanged, startTick }) {
+export default function Recorder({ visible, supabase, userId, geminiKey, onChanged, startTick, stopTick, onState }) {
   const recorder = useAudioRecorder(SPEECH);
   const rs = useAudioRecorderState(recorder, 500);
   const [recs, setRecs] = useState([]);
@@ -66,6 +66,7 @@ export default function Recorder({ visible, supabase, userId, geminiKey, onChang
   const [trs, setTrs] = useState({});
   const [failed, setFailed] = useState(null);
   const [editT, setEditT] = useState(null);
+  const [editTr, setEditTr] = useState(null);
   const [spkOpen, setSpkOpen] = useState({});
   const consentAt = useRef(null);
   const lastDur = useRef(0);
@@ -73,6 +74,10 @@ export default function Recorder({ visible, supabase, userId, geminiKey, onChang
 
   const secs = Math.floor((rs.durationMillis || 0) / 1000);
   if (rs.isRecording) lastDur.current = secs;
+
+  useEffect(() => {
+    if (onState) onState({ rec: !!rs.isRecording, secs: rs.isRecording ? secs : 0 });
+  }, [rs.isRecording, secs]);
 
   const loadRecs = useCallback(async () => {
     const r = await supabase.from('life_recordings').select(COLS).order('created_at', { ascending: false }).limit(30);
@@ -104,6 +109,23 @@ export default function Recorder({ visible, supabase, userId, geminiKey, onChang
     setRecs(c => c.map(x => (x.id === e.id ? { ...x, title } : x)));
     const r = await patchRow(e.id, { title });
     if (r.error) setErr(r.error.message);
+  };
+
+  const startEditTr = id => {
+    const cur = trs[id];
+    if (cur == null) return;
+    setEditTr({ id, text: cur });
+  };
+
+  const saveTr = async () => {
+    const e = editTr;
+    if (!e) return;
+    const text = e.text.trim();
+    if (!text) return setErr('A transcript cannot be empty.');
+    const r = await patchRow(e.id, { transcript: text });
+    if (r.error) return setErr(r.error.message);
+    setTrs(c => ({ ...c, [e.id]: text }));
+    setEditTr(null);
   };
 
   const saveAudio = async r => {
@@ -210,6 +232,10 @@ export default function Recorder({ visible, supabase, userId, geminiKey, onChang
   };
 
   useEffect(() => {
+    if (stopTick > 0 && rs.isRecording) stopRec();
+  }, [stopTick]);
+
+  useEffect(() => {
     if (rs.isRecording && secs >= MAX_SEC) stopRec();
   }, [secs, rs.isRecording]);
 
@@ -224,12 +250,13 @@ export default function Recorder({ visible, supabase, userId, geminiKey, onChang
   };
 
   const redo = r => {
-    Alert.alert('Redo the transcript?', 'The AI listens again. The transcript, summary and suggestions are replaced. Tasks you already approved stay.', [
+    Alert.alert('Redo the transcript?', 'The AI listens again. The transcript, summary and suggestions are replaced, including any edits you made. Tasks you already approved stay.', [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Redo',
         onPress: async () => {
           setTrs(c => ({ ...c, [r.id]: null }));
+          setEditTr(null);
           await retry(r);
         },
       },
@@ -239,6 +266,7 @@ export default function Recorder({ visible, supabase, userId, geminiKey, onChang
   const showTranscript = async id => {
     if (trs[id] != null) {
       setTrs(c => ({ ...c, [id]: null }));
+      if (editTr && editTr.id === id) setEditTr(null);
       return;
     }
     const r = await supabase.from('life_recordings').select('transcript').eq('id', id).single();
@@ -401,6 +429,7 @@ export default function Recorder({ visible, supabase, userId, geminiKey, onChang
         const sugg = r.suggestions || [];
         const stale = r.status === 'processing' && Date.now() - new Date(r.created_at).getTime() > 25 * 60 * 1000;
         const editing = !!editT && editT.id === r.id;
+        const editingTr = !!editTr && editTr.id === r.id;
         return (
           <View key={r.id} style={s.card}>
             <Pressable onPress={() => setOpenId(open ? null : r.id)}>
@@ -438,9 +467,19 @@ export default function Recorder({ visible, supabase, userId, geminiKey, onChang
                   </View>
                 ))}
                 {sugg.length > 1 && <View style={[s.row, { justifyContent: 'flex-end' }]}><Btn solid label='Approve all' onPress={() => approveAll(r)} /></View>}
-                {r.status === 'done' && <View style={s.row}><Btn label={trs[r.id] != null ? 'Hide transcript' : 'Show transcript'} color='#7ab8ff' onPress={() => showTranscript(r.id)} />{!!r.audio_path && <Btn label='Redo transcript' color='#ffd180' onPress={() => redo(r)} />}</View>}
-                {trs[r.id] != null && renderSpeakers(r, trs[r.id])}
-                {trs[r.id] != null && renderTranscript(trs[r.id])}
+                {r.status === 'done' && <View style={s.row}><Btn label={trs[r.id] != null ? 'Hide transcript' : 'Show transcript'} color='#7ab8ff' onPress={() => showTranscript(r.id)} />{trs[r.id] != null && !editingTr && <Btn label='Edit transcript' color='#78e2c3' onPress={() => startEditTr(r.id)} />}{!!r.audio_path && <Btn label='Redo transcript' color='#ffd180' onPress={() => redo(r)} />}</View>}
+                {trs[r.id] != null && !editingTr && renderSpeakers(r, trs[r.id])}
+                {trs[r.id] != null && !editingTr && renderTranscript(trs[r.id])}
+                {editingTr && (
+                  <View style={{ marginTop: 8 }}>
+                    <Text style={s.small}>Edit the text. Keep each speaker line as 0:00 Name: words, with a blank line between turns, so the colors still work.</Text>
+                    <Input style={[s.input, { minHeight: 220, textAlignVertical: 'top', marginTop: 6 }]} multiline value={editTr.text} onChangeText={v => setEditTr({ id: r.id, text: v })} />
+                    <View style={[s.row, { justifyContent: 'flex-end' }]}>
+                      <Btn label='Cancel' color='#b8c5d8' onPress={() => setEditTr(null)} />
+                      <Btn solid label='Save transcript' onPress={saveTr} />
+                    </View>
+                  </View>
+                )}
                 <View style={[s.row, { justifyContent: 'flex-end' }]}>
                   {!!r.audio_path && <Btn label='Save audio' color='#b8c5d8' onPress={() => saveAudio(r)} />}
                   {(r.status === 'error' || stale) && <Btn label='Retry' color='#ffd180' onPress={() => retry(r)} />}

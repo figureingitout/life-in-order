@@ -17,7 +17,7 @@ import TodayScreen from './src/TodayScreen';
 import { TimeWheels, LengthWheel, TimeRow } from './src/Wheel';
 import { AIPanel, FeedbackPanel, SiriPanel } from './src/Panels';
 
-const VERSION = 'v0.0.37';
+const VERSION = 'v0.0.38';
 const KEY_STORE = 'life_in_order_gemini_key';
 const CAP_STORE = 'life_in_order_capacity';
 const HRS_STORE = 'life_in_order_hours';
@@ -116,6 +116,8 @@ export default function App() {
   const [noteTick, setNoteTick] = useState(0);
   const [noteEditing, setNoteEditing] = useState(false);
   const [recTick, setRecTick] = useState(0);
+  const [stopTick, setStopTick] = useState(0);
+  const [recState, setRecState] = useState({ rec: false, secs: 0 });
   const [cap, setCap] = useState(8);
   const [hrs, setHrsState] = useState(() => mergeHours(null));
   const [routineLog, setRoutineLog] = useState([]);
@@ -681,14 +683,16 @@ export default function App() {
   const shownDay = page === 'plan' ? addDays(today, viewOff) : today;
   const dayHeading = (shownDay === today ? '' : shownDay < today ? 'Past: ' : 'Future: ') + WEEKDAYS[fromStr(shownDay).getDay()] + ', ' + niceDate(shownDay);
 
-  const startRecording = () => {
-    backRef.current = 'Today';
-    setTab('Today');
-    setSel(null);
-    setPage('notes');
-    setNotesView('record');
-    setRecTick(n => n + 1);
+  const micTap = () => {
+    if (recState.rec) setStopTick(n => n + 1);
+    else setRecTick(n => n + 1);
   };
+  const recClock = sec => {
+    const m = Math.floor(sec / 60);
+    const x = sec % 60;
+    return m + ':' + (x < 10 ? '0' + x : '' + x);
+  };
+  const micInk = recState.rec ? '#ffffff' : '#10241f';
 
   const topFor = d => tasks.filter(t => t.top_date === d);
   const toggleTop = t => {
@@ -1181,7 +1185,7 @@ export default function App() {
         </View>
       )}
 
-      <Recorder visible={tab === 'Recordings' || (tab === 'Today' && page === 'notes' && notesView === 'record')} supabase={supabase} userId={session.user.id} geminiKey={geminiKey} onChanged={load} startTick={recTick} />
+      <Recorder visible={tab === 'Recordings' || (tab === 'Today' && page === 'notes' && notesView === 'record')} supabase={supabase} userId={session.user.id} geminiKey={geminiKey} onChanged={load} startTick={recTick} stopTick={stopTick} onState={setRecState} />
 
       {tab === 'Routines' && (
         <View>
@@ -1282,11 +1286,16 @@ export default function App() {
 
       {tab === 'Today' && !noteEditing && (
         <>
-          <Pressable onPress={startRecording} style={[roundBtn, { right: 84, backgroundColor: '#78e2c3' }]}>
+          {recState.rec && (
+            <View pointerEvents='none' style={{ position: 'absolute', bottom: 150, right: 74, width: 64, alignItems: 'center' }}>
+              <Text style={{ color: '#ff9797', fontSize: 14, fontWeight: '800' }}>{recClock(recState.secs)}</Text>
+            </View>
+          )}
+          <Pressable onPress={micTap} style={[roundBtn, { right: 84, backgroundColor: recState.rec ? '#ff4d4d' : '#78e2c3' }]}>
             <View style={{ width: 20, height: 24 }}>
-              <View style={{ position: 'absolute', top: 0, left: 5, width: 10, height: 15, borderRadius: 5, backgroundColor: '#10241f' }} />
-              <View style={{ position: 'absolute', top: 7, left: 1, width: 18, height: 10, borderBottomLeftRadius: 9, borderBottomRightRadius: 9, borderWidth: 2, borderTopWidth: 0, borderColor: '#10241f' }} />
-              <View style={{ position: 'absolute', top: 17, left: 9, width: 2, height: 5, backgroundColor: '#10241f' }} />
+              <View style={{ position: 'absolute', top: 0, left: 5, width: 10, height: 15, borderRadius: 5, backgroundColor: micInk }} />
+              <View style={{ position: 'absolute', top: 7, left: 1, width: 18, height: 10, borderBottomLeftRadius: 9, borderBottomRightRadius: 9, borderWidth: 2, borderTopWidth: 0, borderColor: micInk }} />
+              <View style={{ position: 'absolute', top: 17, left: 9, width: 2, height: 5, backgroundColor: micInk }} />
             </View>
           </Pressable>
 
