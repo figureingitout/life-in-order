@@ -83,6 +83,8 @@ export default function Recorder({ visible, supabase, userId, geminiKey, onChang
   const consentAt = useRef(null);
   const lastDur = useRef(0);
   const stopping = useRef(false);
+  const seenStart = useRef(startTick || 0);
+  const seenStop = useRef(stopTick || 0);
 
   const secs = Math.floor((rs.durationMillis || 0) / 1000);
   if (rs.isRecording) lastDur.current = secs;
@@ -249,7 +251,10 @@ export default function Recorder({ visible, supabase, userId, geminiKey, onChang
   };
 
   useEffect(() => {
-    if (startTick > 0) confirmThenStart();
+    const n = startTick || 0;
+    if (n === seenStart.current) return;
+    seenStart.current = n;
+    if (n > 0) confirmThenStart();
   }, [startTick]);
 
   const stopRec = async () => {
@@ -273,7 +278,10 @@ export default function Recorder({ visible, supabase, userId, geminiKey, onChang
   };
 
   useEffect(() => {
-    if (stopTick > 0 && rs.isRecording) stopRec();
+    const n = stopTick || 0;
+    if (n === seenStop.current) return;
+    seenStop.current = n;
+    if (n > 0 && rs.isRecording) stopRec();
   }, [stopTick]);
 
   useEffect(() => {
