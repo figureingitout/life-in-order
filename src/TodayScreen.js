@@ -76,9 +76,13 @@ export default function TodayScreen({
     backRef.current = 'Today';
     setPage(p);
   };
+  const goNotes = v => {
+    setNotesView(v);
+    goPage('notes');
+  };
 
   return (
-    <View style={onPlan ? { flex: 1 } : undefined}>
+    <View style={onPlan ? { flex: 1 } : { flexGrow: 1 }}>
       {overdueAll.length > 0 && (
         <View style={{ backgroundColor: '#ff979722', borderColor: '#ff9797', borderWidth: 1, borderRadius: 12, padding: 10, marginBottom: 8 }}>
           <Pressable onPress={() => setOverdueOpen(o => !o)} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -133,24 +137,28 @@ export default function TodayScreen({
 
       <Text style={[s.cardTitle, { textAlign: 'center' }]}>{heading}</Text>
 
-      <View style={{ marginBottom: 6 }}>
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-          <Text style={s.small}>
-            {dayOff ? 'Day off in your available hours' : dayLoad.hours.toFixed(1) + ' of ' + (availH % 1 === 0 ? availH : availH.toFixed(1)) + ' h ' + (hrs.on ? 'available' : 'booked')}
-          </Text>
-          {dayLoad.over > 0 && <Text style={[s.small, { color: '#ff9797' }]}>{dayLoad.over + (dayLoad.over > 1 ? ' overlaps' : ' overlap')}</Text>}
+      {onPlan && (
+        <View style={{ marginBottom: 6 }}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+            <Text style={s.small}>
+              {dayOff ? 'Day off in your available hours' : dayLoad.hours.toFixed(1) + ' of ' + (availH % 1 === 0 ? availH : availH.toFixed(1)) + ' h ' + (hrs.on ? 'available' : 'booked')}
+            </Text>
+            {dayLoad.over > 0 && <Text style={[s.small, { color: '#ff9797' }]}>{dayLoad.over + (dayLoad.over > 1 ? ' overlaps' : ' overlap')}</Text>}
+          </View>
+          <View style={[s.barTrack, { height: 6 }]}>
+            <View style={{ width: Math.min(100, Math.round(pct * 100)) + '%', height: 6, borderRadius: 3, backgroundColor: loadColor }} />
+          </View>
+          {pct > 1 && !dayOff && (
+            <Text style={[s.small, { color: '#ff9797', marginTop: 4 }]}>{'Overbooked by ' + (dayLoad.hours - availH).toFixed(1) + ' h. Move something to another day.'}</Text>
+          )}
         </View>
-        <View style={[s.barTrack, { height: 6 }]}>
-          <View style={{ width: Math.min(100, Math.round(pct * 100)) + '%', height: 6, borderRadius: 3, backgroundColor: loadColor }} />
-        </View>
-        {pct > 1 && !dayOff && (
-          <Text style={[s.small, { color: '#ff9797', marginTop: 4 }]}>{'Overbooked by ' + (dayLoad.hours - availH).toFixed(1) + ' h. Move something to another day.'}</Text>
-        )}
-      </View>
+      )}
 
       <View style={s.row}>
         <Btn label='Day' color='#78e2c3' solid={onPlan} onPress={() => goPage('plan')} />
-        <Btn label='Notes' color='#78e2c3' solid={page === 'notes' && notesView === 'notes'} onPress={() => { setNotesView('notes'); goPage('notes'); }} />
+        <Btn label='Notes' color='#78e2c3' solid={page === 'notes' && notesView === 'notes'} onPress={() => goNotes('notes')} />
+        <Btn label='Matrix' color='#b8c5d8' solid={page === 'notes' && notesView === 'matrix'} onPress={() => goNotes('matrix')} />
+        <Btn label='Record' color='#ff9797' solid={page === 'notes' && notesView === 'record'} onPress={() => goNotes('record')} />
         {onPlan && <Btn label='+ Add' color='#7ab8ff' onPress={() => openNewEvent(null, day)} />}
       </View>
 
@@ -193,13 +201,6 @@ export default function TodayScreen({
         </View>
       )}
 
-      {page === 'notes' && (
-        <View style={s.row}>
-          <Btn label='Matrix' color='#b8c5d8' solid={notesView === 'matrix'} onPress={() => setNotesView(notesView === 'matrix' ? 'notes' : 'matrix')} />
-          <Btn label='Record' color='#ff9797' solid={notesView === 'record'} onPress={() => setNotesView(notesView === 'record' ? 'notes' : 'record')} />
-        </View>
-      )}
-
       {page === 'notes' && notesView === 'notes' && (
         <NotesPage
           {...notesProps}
@@ -213,7 +214,6 @@ export default function TodayScreen({
           toggleTop={toggleTop}
           openTaskTime={openTaskTime}
           cap={cap}
-          onRecord={() => setNotesView('record')}
         />
       )}
 

@@ -9,11 +9,15 @@ import { qOf, niceDate, CAPS } from './util';
 export default function NotesPage({
   pins, pinOpen, setPinOpen, pinText, setPinText, addPin, editPin, setEditPin, savePin, removePin,
   setDrawFor, winW, topPick, setTopPick, topToday, cands, today, toggleTop, toggle, openTaskTime,
-  doNow, cap, saveCap, supabase, reload, onRecord,
+  doNow, cap, saveCap, supabase, reload, newTick, onEditing,
 }) {
   const [editing, setEditing] = React.useState(false);
   const [moreOpen, setMoreOpen] = React.useState(false);
   const showRest = !supabase || (!editing && moreOpen);
+  const trackEditing = v => {
+    setEditing(v);
+    if (onEditing) onEditing(v);
+  };
 
   const miniRow = (t, tag, actions) => (
     <View key={t.id} style={s.task}>
@@ -30,7 +34,7 @@ export default function NotesPage({
   return (
     <View>
       {!!supabase && (
-        <NotesHub supabase={supabase} notes={pins} reload={reload} winW={winW} onEditing={setEditing} onRecord={onRecord} />
+        <NotesHub supabase={supabase} notes={pins} reload={reload} winW={winW} onEditing={trackEditing} newTick={newTick} />
       )}
 
       {!supabase && (
