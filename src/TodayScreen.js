@@ -7,7 +7,7 @@ import DayRows from './DayRows';
 import NotesPage from './NotesPage';
 import WeekCard from './WeekCard';
 import { availHours } from './Settings';
-import { WEEKDAYS, addDays, fromStr, niceDate, loadOf, Q } from './util';
+import { addDays, niceDate, loadOf, Q } from './util';
 
 export default function TodayScreen({
   tasks, events, hrs, cap, today, winH, winW,
@@ -45,11 +45,6 @@ export default function TodayScreen({
   const loadColor = pct > 1 ? '#ff9797' : pct >= 0.8 ? '#ffd180' : '#78e2c3';
   const dayOff = hrs.on && availH === 0;
 
-  const wd = WEEKDAYS[fromStr(shown).getDay()];
-  const heading = shown === today
-    ? wd + ', ' + niceDate(shown)
-    : (shown < today ? 'Past: ' : 'Future: ') + wd + ', ' + niceDate(shown);
-
   const miniRow = (t, tag, actions) => (
     <View key={t.id} style={s.task}>
       <Text style={s.body}>{t.title}</Text>
@@ -81,10 +76,14 @@ export default function TodayScreen({
     goPage('notes');
   };
 
+  const pill = (label, color, solid, onPress) => (
+    <Pressable onPress={onPress} style={{ paddingHorizontal: 12, paddingVertical: 7, borderRadius: 16, borderWidth: 1, borderColor: color, backgroundColor: solid ? color : 'transparent', marginRight: 6, marginBottom: 6 }}>
+      <Text style={{ color: solid ? '#0b1220' : color, fontSize: 14, fontWeight: '700' }}>{label}</Text>
+    </Pressable>
+  );
+
   return (
     <View style={onPlan ? { flex: 1 } : { flexGrow: 1 }}>
-      <Text style={[s.cardTitle, { textAlign: 'center' }]}>{heading}</Text>
-
       {overdueAll.length > 0 && (
         <View style={{ backgroundColor: '#ff979722', borderColor: '#ff9797', borderWidth: 1, borderRadius: 12, padding: 10, marginBottom: 8 }}>
           <Pressable onPress={() => setOverdueOpen(o => !o)} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -154,12 +153,12 @@ export default function TodayScreen({
         </View>
       )}
 
-      <View style={s.row}>
-        <Btn label='Day' color='#78e2c3' solid={onPlan} onPress={() => goPage('plan')} />
-        <Btn label='Notes' color='#78e2c3' solid={page === 'notes' && notesView === 'notes'} onPress={() => goNotes('notes')} />
-        <Btn label='Matrix' color='#b8c5d8' solid={page === 'notes' && notesView === 'matrix'} onPress={() => goNotes('matrix')} />
-        <Btn label='Record' color='#ff9797' solid={page === 'notes' && notesView === 'record'} onPress={() => goNotes('record')} />
-        {onPlan && <Btn label='+ Add' color='#7ab8ff' onPress={() => openNewEvent(null, day)} />}
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginTop: 2 }}>
+        {pill('Day', '#78e2c3', onPlan, () => goPage('plan'))}
+        {pill('Notes', '#78e2c3', page === 'notes' && notesView === 'notes', () => goNotes('notes'))}
+        {pill('Matrix', '#b8c5d8', page === 'notes' && notesView === 'matrix', () => goNotes('matrix'))}
+        {pill('Audio', '#b8c5d8', page === 'notes' && notesView === 'record', () => goNotes('record'))}
+        {onPlan && pill('+ Add', '#7ab8ff', false, () => openNewEvent(null, day))}
       </View>
 
       {onPlan && (
@@ -187,18 +186,6 @@ export default function TodayScreen({
           onEditEvent={openEditEvent}
           onToggle={toggle}
         />
-      )}
-
-      {onPlan && (
-        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: 8, paddingRight: 84 }}>
-          <Btn label='<' onPress={() => setViewOff(v => v - 1)} />
-          {viewOff !== 0 ? (
-            <Btn label='Back to today' color='#ffd180' onPress={() => setViewOff(0)} />
-          ) : (
-            <View />
-          )}
-          <Btn label='>' onPress={() => setViewOff(v => v + 1)} />
-        </View>
       )}
 
       {page === 'notes' && notesView === 'notes' && (
