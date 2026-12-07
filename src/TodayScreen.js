@@ -83,6 +83,8 @@ export default function TodayScreen({
 
   return (
     <View style={onPlan ? { flex: 1 } : { flexGrow: 1 }}>
+      <Text style={[s.cardTitle, { textAlign: 'center' }]}>{heading}</Text>
+
       {overdueAll.length > 0 && (
         <View style={{ backgroundColor: '#ff979722', borderColor: '#ff9797', borderWidth: 1, borderRadius: 12, padding: 10, marginBottom: 8 }}>
           <Pressable onPress={() => setOverdueOpen(o => !o)} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -134,8 +136,6 @@ export default function TodayScreen({
           </View>
         </View>
       )}
-
-      <Text style={[s.cardTitle, { textAlign: 'center' }]}>{heading}</Text>
 
       {onPlan && (
         <View style={{ marginBottom: 6 }}>
