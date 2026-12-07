@@ -20,6 +20,7 @@ const SPEECH = {
 const COLS = 'id,created_at,title,duration_sec,status,error,summary,suggestions,audio_path,speakers';
 const SPK = ['#78e2c3', '#7ab8ff', '#ffd180', '#ff9797', '#b6afff', '#f2a6e8'];
 const TURN = /^\[?(\d{1,2}:\d{2}(?::\d{2})?)\]?\s*([^:\n]{1,40}):\s*([\s\S]*)$/;
+const TURN_HEAD = /^(\[?\d{1,2}:\d{2}(?::\d{2})?\]?\s*)([^:\n]{1,40})(:)/;
 
 const fmt = sec => {
   const t = Math.max(0, Math.round(sec || 0));
@@ -55,6 +56,16 @@ const parseTranscript = text => {
   return turns;
 };
 
+const renameInTranscript = (text, oldName, newName) => {
+  const parts = String(text || '').split(/(\n\s*\n)/);
+  return parts
+    .map((p, i) => {
+      if (i % 2 === 1) return p;
+      return p.replace(TURN_HEAD, (m, a, b, c) => (b.trim() === oldName ? a + newName + c : m));
+    })
+    .join('');
+};
+
 export default function Recorder({ visible, supabase, userId, geminiKey, onChanged, startTick, stopTick, onState }) {
   const recorder = useAudioRecorder(SPEECH);
   const rs = useAudioRecorderState(recorder, 500);
@@ -67,6 +78,7 @@ export default function Recorder({ visible, supabase, userId, geminiKey, onChang
   const [failed, setFailed] = useState(null);
   const [editT, setEditT] = useState(null);
   const [editTr, setEditTr] = useState(null);
+  const [renSp, setRenSp] = useState(null);
   const [spkOpen, setSpkOpen] = useState({});
   const consentAt = useRef(null);
   const lastDur = useRef(0);
@@ -114,6 +126,7 @@ export default function Recorder({ visible, supabase, userId, geminiKey, onChang
   const startEditTr = id => {
     const cur = trs[id];
     if (cur == null) return;
+    setRenSp(null);
     setEditTr({ id, text: cur });
   };
 
@@ -126,6 +139,34 @@ export default function Recorder({ visible, supabase, userId, geminiKey, onChang
     if (r.error) return setErr(r.error.message);
     setTrs(c => ({ ...c, [e.id]: text }));
     setEditTr(null);
+  };
+
+  const saveSpeaker = async () => {
+    const e = renSp;
+    if (!e) return;
+    const name = e.text.trim();
+    if (!name) return setErr('A speaker name cannot be empty.');
+    if (name.length > 40) return setErr('Use 40 characters or fewer for a speaker name.');
+    if (name.indexOf(':') >= 0) return setErr('A speaker name cannot contain a colon.');
+    if (name === e.old) return setRenSp(null);
+    const rec = recs.find(x => x.id === e.id);
+    const cur = trs[e.id];
+    if (!rec || cur == null) return setRenSp(null);
+    setErr('');
+    const nextText = renameInTranscript(cur, e.old, name);
+    const seen = {};
+    const nextSp = (Array.isArray(rec.speakers) ? rec.speakers : [])
+      .map(p => (p.label === e.old ? { ...p, label: name } : p))
+      .filter(p => {
+        if (seen[p.label]) return false;
+        seen[p.label] = true;
+        return true;
+      });
+    const r = await patchRow(e.id, { transcript: nextText, speakers: nextSp });
+    if (r.error) return setErr(r.error.message);
+    setTrs(c => ({ ...c, [e.id]: nextText }));
+    setRecs(c => c.map(x => (x.id === e.id ? { ...x, speakers: nextSp } : x)));
+    setRenSp(null);
   };
 
   const saveAudio = async r => {
@@ -250,13 +291,14 @@ export default function Recorder({ visible, supabase, userId, geminiKey, onChang
   };
 
   const redo = r => {
-    Alert.alert('Redo the transcript?', 'The AI listens again. The transcript, summary and suggestions are replaced, including any edits you made. Tasks you already approved stay.', [
+    Alert.alert('Redo the transcript?', 'The AI listens again. The transcript, summary and suggestions are replaced, including any edits and speaker names you made. Tasks you already approved stay.', [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Redo',
         onPress: async () => {
           setTrs(c => ({ ...c, [r.id]: null }));
           setEditTr(null);
+          setRenSp(null);
           await retry(r);
         },
       },
@@ -267,6 +309,7 @@ export default function Recorder({ visible, supabase, userId, geminiKey, onChang
     if (trs[id] != null) {
       setTrs(c => ({ ...c, [id]: null }));
       if (editTr && editTr.id === id) setEditTr(null);
+      if (renSp && renSp.id === id) setRenSp(null);
       return;
     }
     const r = await supabase.from('life_recordings').select('transcript').eq('id', id).single();
@@ -287,14 +330,30 @@ export default function Recorder({ visible, supabase, userId, geminiKey, onChang
     return (
       <View style={{ marginTop: 8 }}>
         <Pressable onPress={() => setSpkOpen(c => ({ ...c, [r.id]: !c[r.id] }))} style={{ paddingVertical: 8 }}>
-          <Text style={{ color: '#7ab8ff', fontSize: 14, fontWeight: '700' }}>{open ? 'Hide speaker details' : 'Speakers (' + list.length + ') - tap to see why'}</Text>
+          <Text style={{ color: '#7ab8ff', fontSize: 14, fontWeight: '700' }}>{open ? 'Hide speaker details' : 'Speakers (' + list.length + ') - tap to rename or see why'}</Text>
         </Pressable>
-        {open && list.map((p, i) => (
-          <View key={i} style={{ borderLeftWidth: 4, borderLeftColor: colors[p.label] || '#5b6a82', paddingLeft: 10, marginBottom: 8 }}>
-            <Text style={{ color: colors[p.label] || '#f2f6ff', fontSize: 15, fontWeight: '800' }}>{p.label}</Text>
-            {!!p.reason && <Text style={s.small}>{p.reason}</Text>}
-          </View>
-        ))}
+        {open && list.map((p, i) => {
+          const renaming = !!renSp && renSp.id === r.id && renSp.old === p.label;
+          return (
+            <View key={i} style={{ borderLeftWidth: 4, borderLeftColor: colors[p.label] || '#5b6a82', paddingLeft: 10, marginBottom: 10 }}>
+              <Text style={{ color: colors[p.label] || '#f2f6ff', fontSize: 15, fontWeight: '800' }}>{p.label}</Text>
+              {!!p.reason && <Text style={s.small}>{p.reason}</Text>}
+              {renaming ? (
+                <View>
+                  <Input style={[s.input, { marginTop: 6 }]} autoFocus value={renSp.text} onChangeText={v => setRenSp({ id: r.id, old: p.label, text: v })} onSubmitEditing={saveSpeaker} returnKeyType='done' placeholder='New name' placeholderTextColor='#8693a8' />
+                  <View style={s.row}>
+                    <Btn solid label='Save name' onPress={saveSpeaker} />
+                    <Btn label='Cancel' color='#b8c5d8' onPress={() => setRenSp(null)} />
+                  </View>
+                </View>
+              ) : (
+                <View style={s.row}>
+                  <Btn label='Rename' color='#7ab8ff' onPress={() => setRenSp({ id: r.id, old: p.label, text: p.label })} />
+                </View>
+              )}
+            </View>
+          );
+        })}
       </View>
     );
   };
