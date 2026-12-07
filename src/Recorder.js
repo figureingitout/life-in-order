@@ -55,11 +55,10 @@ const parseTranscript = text => {
   return turns;
 };
 
-export default function Recorder({ visible, supabase, userId, geminiKey, onChanged }) {
+export default function Recorder({ visible, supabase, userId, geminiKey, onChanged, startTick }) {
   const recorder = useAudioRecorder(SPEECH);
   const rs = useAudioRecorderState(recorder, 500);
   const [recs, setRecs] = useState([]);
-  const [consent, setConsent] = useState(false);
   const [ask, setAsk] = useState(true);
   const [busy, setBusy] = useState('');
   const [err, setErr] = useState('');
@@ -155,9 +154,8 @@ export default function Recorder({ visible, supabase, userId, geminiKey, onChang
     setBusy('');
   };
 
-  const startRec = async () => {
+  const beginRec = async () => {
     setErr('');
-    if (ask && !consent) return;
     try {
       const p = await requestRecordingPermissionsAsync();
       if (!p.granted) return setErr('Microphone access is off. Turn it on in Settings > Life In Order.');
@@ -172,6 +170,25 @@ export default function Recorder({ visible, supabase, userId, geminiKey, onChang
     }
   };
 
+  const confirmThenStart = async () => {
+    if (rs.isRecording || busy) return;
+    setErr('');
+    const v = await AsyncStorage.getItem(REC_ASK_KEY);
+    if (v === 'off') return beginRec();
+    Alert.alert(
+      'Start recording?',
+      'Recording laws differ by state. Many require everyone in the conversation to agree. Does everyone here know and agree to be recorded?',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Yes, start', onPress: () => beginRec() },
+      ]
+    );
+  };
+
+  useEffect(() => {
+    if (startTick > 0) confirmThenStart();
+  }, [startTick]);
+
   const stopRec = async () => {
     if (stopping.current) return;
     stopping.current = true;
@@ -185,7 +202,6 @@ export default function Recorder({ visible, supabase, userId, geminiKey, onChang
       const title = 'Conversation ' + niceDate(toStr(new Date()));
       const ins = await supabase.from('life_recordings').insert({ title, duration_sec: dur, consent_at: consentAt.current || new Date().toISOString() }).select('id').single();
       if (ins.error) throw new Error(ins.error.message);
-      setConsent(false);
       await uploadAndProcess(ins.data.id, uri);
     } catch (e) {
       setBusy('');
@@ -353,7 +369,6 @@ export default function Recorder({ visible, supabase, userId, geminiKey, onChang
   };
 
   const recording = rs.isRecording;
-  const canStart = !ask || consent;
 
   return (
     <View style={visible ? null : { display: 'none' }}>
@@ -374,21 +389,8 @@ export default function Recorder({ visible, supabase, userId, geminiKey, onChang
         ) : (
           <View>
             <Text style={s.cardTitle}>New recording</Text>
-            {ask ? (
-              <View>
-                <Text style={s.small}>Recording laws differ by state. Many require everyone in the conversation to agree.</Text>
-                <Pressable onPress={() => setConsent(v => !v)} style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 12 }}>
-                  <View style={{ width: 26, height: 26, borderRadius: 6, borderWidth: 2, borderColor: '#78e2c3', alignItems: 'center', justifyContent: 'center', marginRight: 10, backgroundColor: consent ? '#78e2c3' : 'transparent' }}>
-                    <Text style={{ color: '#0b1220', fontWeight: '800' }}>{consent ? '\u2713' : ''}</Text>
-                  </View>
-                  <Text style={[s.body, { flex: 1 }]}>Everyone in this conversation knows and has agreed to be recorded.</Text>
-                </Pressable>
-              </View>
-            ) : (
-              <Text style={s.small}>The reminder to confirm everyone agreed is off. You can turn it back on in Settings.</Text>
-            )}
-            {!!busy ? <Text style={s.small}>{busy}</Text> : <View style={s.row}><Btn solid={canStart} color={canStart ? '#78e2c3' : '#5b6a82'} label='Start recording' onPress={startRec} /></View>}
-            {ask && !consent && !busy && <Text style={s.small}>Tick the box to enable recording.</Text>}
+            <Text style={s.small}>{ask ? 'You will be asked to confirm that everyone agreed before recording starts. Recording laws differ by state.' : 'The reminder to confirm everyone agreed is off. You can turn it back on in Settings.'}</Text>
+            {!!busy ? <Text style={s.small}>{busy}</Text> : <View style={s.row}><Btn solid color='#78e2c3' label='Start recording' onPress={confirmThenStart} /></View>}
           </View>
         )}
       </View>
