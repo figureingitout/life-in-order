@@ -17,7 +17,7 @@ import TodayScreen from './src/TodayScreen';
 import { TimeWheels, LengthWheel, TimeRow } from './src/Wheel';
 import { AIPanel, FeedbackPanel, SiriPanel } from './src/Panels';
 
-const VERSION = 'v0.0.38';
+const VERSION = 'v0.0.40';
 const KEY_STORE = 'life_in_order_gemini_key';
 const CAP_STORE = 'life_in_order_capacity';
 const HRS_STORE = 'life_in_order_hours';
@@ -69,6 +69,8 @@ export default function App() {
   const pageRef = useRef('plan');
   const backRef = useRef('Today');
   const recRef = useRef(false);
+  const tapRef = useRef({ t: 0, timer: null });
+  const recLive = useRef(false);
   tabRef.current = tab;
   pageRef.current = page;
   recRef.current = tab === 'Today' && page === 'notes' && notesView === 'record';
@@ -118,6 +120,7 @@ export default function App() {
   const [recTick, setRecTick] = useState(0);
   const [stopTick, setStopTick] = useState(0);
   const [recState, setRecState] = useState({ rec: false, secs: 0 });
+  recLive.current = recState.rec;
   const [cap, setCap] = useState(8);
   const [hrs, setHrsState] = useState(() => mergeHours(null));
   const [routineLog, setRoutineLog] = useState([]);
@@ -679,13 +682,33 @@ export default function App() {
   const siriUrl = SUPABASE_URL + '/functions/v1/siri-capture';
   const nextHour = () => clamp(new Date().getHours() + 1, 0, 23);
   const pageLocked = tab === 'Today' && page === 'plan';
+  const recVisible = tab === 'Recordings' || (tab === 'Today' && page === 'notes' && notesView === 'record');
 
   const shownDay = page === 'plan' ? addDays(today, viewOff) : today;
   const dayHeading = (shownDay === today ? '' : shownDay < today ? 'Past: ' : 'Future: ') + WEEKDAYS[fromStr(shownDay).getDay()] + ', ' + niceDate(shownDay);
 
+  const goRecordPage = () => {
+    backRef.current = 'Today';
+    setTab('Today');
+    setSel(null);
+    setPage('notes');
+    setNotesView('record');
+  };
   const micTap = () => {
-    if (recState.rec) setStopTick(n => n + 1);
-    else setRecTick(n => n + 1);
+    const r = tapRef.current;
+    const now = Date.now();
+    if (r.timer && now - r.t < 450) {
+      clearTimeout(r.timer);
+      r.timer = null;
+      goRecordPage();
+      return;
+    }
+    r.t = now;
+    r.timer = setTimeout(() => {
+      r.timer = null;
+      if (recLive.current) setStopTick(n => n + 1);
+      else setRecTick(n => n + 1);
+    }, 330);
   };
   const recClock = sec => {
     const m = Math.floor(sec / 60);
@@ -1185,8 +1208,6 @@ export default function App() {
         </View>
       )}
 
-      <Recorder visible={tab === 'Recordings' || (tab === 'Today' && page === 'notes' && notesView === 'record')} supabase={supabase} userId={session.user.id} geminiKey={geminiKey} onChanged={load} startTick={recTick} stopTick={stopTick} onState={setRecState} />
-
       {tab === 'Routines' && (
         <View>
           <Text style={s.muted}>Routines are saved to your account. Tap a step to check it off.</Text>
@@ -1230,7 +1251,7 @@ export default function App() {
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <View style={{ flex: 1 }} {...swipe.panHandlers}>
           <View style={[s.inner, { paddingBottom: 0 }]}>{titleEl}</View>
-          {pageLocked ? (
+          {!recVisible && (pageLocked ? (
             <View style={[s.inner, { flex: 1 }]}>{content}</View>
           ) : (
             <ScrollView
@@ -1241,7 +1262,12 @@ export default function App() {
             >
               {content}
             </ScrollView>
-          )}
+          ))}
+          <View style={recVisible ? { flex: 1 } : { display: 'none' }}>
+            <ScrollView style={{ flex: 1 }} contentContainerStyle={[s.inner, { paddingBottom: 96 }]} keyboardShouldPersistTaps='handled'>
+              <Recorder visible={recVisible} supabase={supabase} userId={session.user.id} geminiKey={geminiKey} onChanged={load} startTick={recTick} stopTick={stopTick} onState={setRecState} />
+            </ScrollView>
+          </View>
         </View>
 
         {!!pending && (
@@ -1284,7 +1310,7 @@ export default function App() {
         )}
       </KeyboardAvoidingView>
 
-      {tab === 'Today' && !noteEditing && (
+      {(tab === 'Today' || recState.rec) && !noteEditing && (
         <>
           {recState.rec && (
             <View pointerEvents='none' style={{ position: 'absolute', bottom: 150, right: 74, width: 64, alignItems: 'center' }}>
@@ -1299,7 +1325,7 @@ export default function App() {
             </View>
           </Pressable>
 
-          {page === 'plan' && (
+          {tab === 'Today' && page === 'plan' && (
             <>
               <Pressable onPress={() => setViewOff(v => v + 1)} style={[arrowBtn, { right: 136 }]}>
                 <Text style={{ color: '#78e2c3', fontSize: 20, fontWeight: '800' }}>{'>'}</Text>
@@ -1315,7 +1341,7 @@ export default function App() {
             </>
           )}
 
-          {page === 'notes' && notesView === 'notes' && (
+          {tab === 'Today' && page === 'notes' && notesView === 'notes' && (
             <Pressable onPress={() => setNoteTick(n => n + 1)} style={[roundBtn, { right: 136, width: undefined, paddingHorizontal: 16, backgroundColor: '#78e2c3' }]}>
               <Text style={{ color: '#10241f', fontWeight: '800', fontSize: 15 }}>+ New note</Text>
             </Pressable>
