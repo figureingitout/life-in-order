@@ -7,16 +7,17 @@ import DayRows from './DayRows';
 import NotesPage from './NotesPage';
 import WeekCard from './WeekCard';
 import { availHours } from './Settings';
-import { addDays, niceDate, loadOf, Q } from './util';
+import { addDays, niceDate, loadOf, rangeStr, Q } from './util';
 
 export default function TodayScreen({
   tasks, events, hrs, cap, today, winH, winW,
   page, setPage, viewOff, setViewOff, overdueOpen, setOverdueOpen, backRef,
   moveTasks, toggle, toggleTop, openTaskTime, openNewEvent, openEditEvent, openAiSheet,
   planRef, scrolledRef, notesProps,
-  notesView, setNotesView, matrixEl,
+  notesView, setNotesView, matrixEl, onSetStatus,
 }) {
   const [openCard, setOpenCard] = React.useState(null);
+  const [outcomeOpen, setOutcomeOpen] = React.useState(false);
   const flipCard = k => setOpenCard(c => (c === k ? null : k));
   const day = addDays(today, viewOff);
   const onPlan = page === 'plan';
@@ -38,6 +39,18 @@ export default function TodayScreen({
       return (a.due_date || '9999') < (b.due_date || '9999') ? -1 : 1;
     })
     .slice(0, 12);
+
+  const nowD = new Date();
+  const nowMin = nowD.getHours() * 60 + nowD.getMinutes();
+  const lookBack = addDays(today, -14);
+  const endedEv = e => {
+    if (e.event_date < today) return true;
+    if (e.event_date > today || !e.start_time) return false;
+    return nowMin >= Number(e.start_time.slice(0, 2)) * 60 + Number(e.start_time.slice(3, 5)) + (e.duration_min || 60);
+  };
+  const needOutcome = events
+    .filter(e => !e.status && e.event_date >= lookBack && endedEv(e))
+    .sort((a, b) => ((a.event_date + (a.start_time || '')) < (b.event_date + (b.start_time || '')) ? -1 : 1));
 
   const dayLoad = loadOf(tasks, events, shown);
   const availH = availHours(hrs, shown, cap);
@@ -103,6 +116,30 @@ export default function TodayScreen({
                 ]))}
               </ScrollView>
             </View>
+          )}
+        </View>
+      )}
+
+      {needOutcome.length > 0 && (
+        <View style={{ backgroundColor: '#ffd18022', borderColor: '#ffd180', borderWidth: 1, borderRadius: 12, padding: 10, marginBottom: 8 }}>
+          <Pressable onPress={() => setOutcomeOpen(o => !o)} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+            <Text style={[s.body, { color: '#ffd180', flex: 1 }]}>{needOutcome.length + (needOutcome.length === 1 ? ' appointment needs an outcome' : ' appointments need an outcome')}</Text>
+            <Text style={[s.small, { color: '#ffd180' }]}>{outcomeOpen ? 'Hide' : 'Review'}</Text>
+          </Pressable>
+          {outcomeOpen && (
+            <ScrollView style={{ marginTop: 8, maxHeight: Math.round(winH * 0.35) }} nestedScrollEnabled>
+              {needOutcome.map(e => (
+                <View key={e.id} style={s.task}>
+                  <Text style={s.body}>{e.title}</Text>
+                  <Text style={s.small}>{niceDate(e.event_date) + ' - ' + (e.start_time ? rangeStr(e.start_time, e.duration_min) : 'All day')}</Text>
+                  <View style={[s.row, { justifyContent: 'flex-end' }]}>
+                    <Btn label='Edit' color='#7ab8ff' onPress={() => openEditEvent(e)} />
+                    <Btn label='Missed' color='#ff6b6b' onPress={() => onSetStatus(e, 'missed')} />
+                    <Btn solid label='Completed' color='#78e2c3' onPress={() => onSetStatus(e, 'completed')} />
+                  </View>
+                </View>
+              ))}
+            </ScrollView>
           )}
         </View>
       )}

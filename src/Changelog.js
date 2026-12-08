@@ -3,6 +3,10 @@ import { View, Text } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.44', items: [
+    'A yellow banner on Today flags appointments that have ended with no outcome, from the last 14 days.',
+    'Tap Review to mark each one Completed or Missed with a single tap.',
+  ] },
   { v: 'v0.0.43', items: [
     'Mark an appointment Completed or Missed. Open it and tap the outcome, then Save.',
     'Completed appointments are dimmed and tagged. Missed ones get a red bar and a tag.',
