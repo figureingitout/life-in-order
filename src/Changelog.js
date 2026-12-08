@@ -3,6 +3,10 @@ import { View, Text } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.46', items: [
+    'Daily capacity moved to Settings, right after Available hours.',
+    'On the Notes page, the radar button now appears only when you have Do-now tasks.',
+  ] },
   { v: 'v0.0.45', items: [
     'The Matrix now sits at the top of the Notes page on Today. Tap a box to open it.',
     'Goals for Today is removed. Radar and capacity stay under the Show button.',
