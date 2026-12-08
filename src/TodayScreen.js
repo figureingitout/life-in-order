@@ -182,7 +182,6 @@ export default function TodayScreen({
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginTop: 2 }}>
         {pill('Day', '#78e2c3', onPlan, () => goPage('plan'))}
         {pill('Notes', '#78e2c3', page === 'notes' && notesView === 'notes', () => goNotes('notes'))}
-        {pill('Matrix', '#b8c5d8', page === 'notes' && notesView === 'matrix', () => goNotes('matrix'))}
         {pill('Audio', '#b8c5d8', page === 'notes' && notesView === 'record', () => goNotes('record'))}
         {onPlan && pill('+ Add', '#7ab8ff', false, () => openNewEvent(null, day))}
       </View>
@@ -229,8 +228,6 @@ export default function TodayScreen({
           )}
         </View>
       )}
-
-      {page === 'notes' && notesView === 'matrix' && matrixEl}
     </View>
   );
 }
