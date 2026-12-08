@@ -18,7 +18,7 @@ import { TimeWheels, LengthWheel, TimeRow } from './src/Wheel';
 import { AIPanel, FeedbackPanel, SiriPanel } from './src/Panels';
 import { VersionList } from './src/Changelog';
 
-const VERSION = 'v0.0.46';
+const VERSION = 'v0.0.47';
 const KEY_STORE = 'life_in_order_gemini_key';
 const CAP_STORE = 'life_in_order_capacity';
 const HRS_STORE = 'life_in_order_hours';
@@ -123,6 +123,10 @@ export default function App() {
   const [stopTick, setStopTick] = useState(0);
   const [recState, setRecState] = useState({ rec: false, secs: 0 });
   recLive.current = recState.rec;
+  const [drag, setDrag] = useState(null);
+  const [dropMsg, setDropMsg] = useState('');
+  const tileRefs = useRef({});
+  const tileRects = useRef({});
   const [cap, setCap] = useState(8);
   const [hrs, setHrsState] = useState(() => mergeHours(null));
   const [routineLog, setRoutineLog] = useState([]);
@@ -517,6 +521,42 @@ export default function App() {
   const setHrs = v => {
     setHrsState(v);
     AsyncStorage.setItem(HRS_STORE, JSON.stringify(v));
+  };
+
+  const measureTiles = () => {
+    Q.forEach(q => {
+      const r = tileRefs.current[q.id];
+      if (r && r.measureInWindow) {
+        r.measureInWindow((x, y, w, h) => {
+          tileRects.current[q.id] = { x, y, w, h };
+        });
+      }
+    });
+  };
+  const hitTile = (px, py) => {
+    for (let i = 0; i < Q.length; i++) {
+      const r = tileRects.current[Q[i].id];
+      if (r && px >= r.x && px <= r.x + r.w && py >= r.y && py <= r.y + r.h) return Q[i].id;
+    }
+    return null;
+  };
+  const onDragStart = t => {
+    setDrag({ text: t, x: -1, y: -1, over: null });
+    if (scrollRef.current) scrollRef.current.scrollTo({ y: 0, animated: false });
+    setTimeout(measureTiles, 150);
+  };
+  const onDragMove = (x, y) => {
+    const over = hitTile(x, y);
+    setDrag(d => (d ? { ...d, x, y, over } : d));
+    measureTiles();
+  };
+  const onDragEnd = (x, y, t) => {
+    const over = x >= 0 ? hitTile(x, y) : null;
+    setDrag(null);
+    if (!over || !t) return;
+    setDropMsg('Added to ' + qOf(over).action);
+    setTimeout(() => setDropMsg(''), 2500);
+    run(supabase.from('life_tasks').insert({ title: t, quadrant: over, area: 'Personal' }));
   };
 
   const askAI = async mode => {
@@ -996,8 +1036,9 @@ export default function App() {
     <View style={s.grid}>
       {Q.map(q => {
         const open = inQuad(q.id).filter(t => !t.done);
+        const hot = !!drag && drag.over === q.id;
         return (
-          <Pressable key={q.id} onPress={() => setSel(q.id)} style={[s.tile, { borderTopColor: q.color }]}>
+          <Pressable key={q.id} ref={r => { tileRefs.current[q.id] = r; }} onPress={() => setSel(q.id)} style={[s.tile, { borderTopColor: q.color }, hot && { borderWidth: 2, borderColor: q.color, backgroundColor: q.color + '33' }]}>
             <Text style={[s.tileAction, { color: q.color }]}>{q.action}</Text>
             <Text style={s.tileLabel}>{q.label}</Text>
             <Text style={s.tileCount}>{open.length}</Text>
@@ -1205,7 +1246,7 @@ export default function App() {
           planRef={planRef} scrolledRef={scrolledRef}
           notesView={notesView} setNotesView={setNotesView} matrixEl={quad ? renderQuadrant() : renderMatrix()}
           quadOpen={!!quad}
-          notesProps={{ pins, pinOpen, setPinOpen, pinText, setPinText, addPin, editPin, setEditPin, savePin, removePin, setDrawFor, topPick, setTopPick, saveCap, supabase, reload: load, newTick: noteTick, onEditing: setNoteEditing }}
+          notesProps={{ pins, pinOpen, setPinOpen, pinText, setPinText, addPin, editPin, setEditPin, savePin, removePin, setDrawFor, topPick, setTopPick, saveCap, supabase, reload: load, newTick: noteTick, onEditing: setNoteEditing, onDragStart, onDragMove, onDragEnd }}
         />
       )}
 
@@ -1367,6 +1408,18 @@ export default function App() {
             </Pressable>
           )}
         </>
+      )}
+
+      {!!drag && drag.x >= 0 && (
+        <View pointerEvents='none' style={{ position: 'absolute', left: Math.max(8, Math.min(winW - 188, drag.x - 90)), top: Math.max(8, drag.y - 70), width: 180, padding: 10, borderRadius: 12, backgroundColor: '#78e2c3' }}>
+          <Text numberOfLines={3} style={{ color: '#10241f', fontWeight: '700', fontSize: 14 }}>{drag.text}</Text>
+        </View>
+      )}
+
+      {!!dropMsg && (
+        <View pointerEvents='none' style={{ position: 'absolute', top: 70, left: 16, right: 16, alignItems: 'center' }}>
+          <Text style={{ backgroundColor: '#78e2c3', color: '#10241f', fontWeight: '800', paddingHorizontal: 14, paddingVertical: 8, borderRadius: 14, overflow: 'hidden' }}>{dropMsg}</Text>
+        </View>
       )}
 
       <Fan items={FAN_ITEMS} active={tab} onSelect={fanSelect} onDouble={fanDouble} bottom={showCapture ? 92 : 24} />
