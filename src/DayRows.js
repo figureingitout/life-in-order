@@ -38,10 +38,11 @@ export default function DayRows({
       );
     }
     const e = x.obj;
+    const st = e.status;
     return (
-      <Pressable key={'e' + e.id} onPress={() => onEditEvent(e)} style={[s.event, { marginBottom: 6 }]}>
-        <Text style={s.body}>{e.title}</Text>
-        <Text style={s.small}>{'Appointment - ' + rangeStr(e.start_time, e.duration_min)}</Text>
+      <Pressable key={'e' + e.id} onPress={() => onEditEvent(e)} style={[s.event, { marginBottom: 6 }, st === 'completed' && { opacity: 0.7 }, st === 'missed' && { borderLeftWidth: 4, borderLeftColor: '#ff6b6b' }]}>
+        <Text style={[s.body, st === 'completed' && s.done]}>{e.title}</Text>
+        <Text style={[s.small, st === 'missed' && { color: '#ff9797' }]}>{'Appointment - ' + rangeStr(e.start_time, e.duration_min) + (st === 'completed' ? ' - Completed' : st === 'missed' ? ' - Missed' : '')}</Text>
       </Pressable>
     );
   };

@@ -3,6 +3,10 @@ import { View, Text } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.43', items: [
+    'Mark an appointment Completed or Missed. Open it and tap the outcome, then Save.',
+    'Completed appointments are dimmed and tagged. Missed ones get a red bar and a tag.',
+  ] },
   { v: 'v0.0.42', items: [
     'Tap the version at the top of the app to see every version and what changed.',
     'The version history in Settings now shows everything at once, with nothing to expand.',
