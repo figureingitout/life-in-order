@@ -18,7 +18,7 @@ import { TimeWheels, LengthWheel, TimeRow } from './src/Wheel';
 import { AIPanel, FeedbackPanel, SiriPanel } from './src/Panels';
 import { VersionList } from './src/Changelog';
 
-const VERSION = 'v0.0.44';
+const VERSION = 'v0.0.45';
 const KEY_STORE = 'life_in_order_gemini_key';
 const CAP_STORE = 'life_in_order_capacity';
 const HRS_STORE = 'life_in_order_hours';
@@ -1204,6 +1204,7 @@ export default function App() {
           onSetStatus={setEventStatus}
           planRef={planRef} scrolledRef={scrolledRef}
           notesView={notesView} setNotesView={setNotesView} matrixEl={quad ? renderQuadrant() : renderMatrix()}
+          quadOpen={!!quad}
           notesProps={{ pins, pinOpen, setPinOpen, pinText, setPinText, addPin, editPin, setEditPin, savePin, removePin, setDrawFor, topPick, setTopPick, saveCap, supabase, reload: load, newTick: noteTick, onEditing: setNoteEditing }}
         />
       )}
