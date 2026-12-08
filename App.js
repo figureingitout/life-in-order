@@ -18,7 +18,7 @@ import { TimeWheels, LengthWheel, TimeRow } from './src/Wheel';
 import { AIPanel, FeedbackPanel, SiriPanel } from './src/Panels';
 import { VersionList } from './src/Changelog';
 
-const VERSION = 'v0.0.42';
+const VERSION = 'v0.0.43';
 const KEY_STORE = 'life_in_order_gemini_key';
 const CAP_STORE = 'life_in_order_capacity';
 const HRS_STORE = 'life_in_order_hours';
@@ -35,6 +35,7 @@ const PREPS = [[0, 'None'], [30, '30 min'], [60, '1 h'], [120, '2 h'], [240, 'Ha
 const PREP_SHORT = [[0, 'None'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [480, '8h']];
 const prepText = m => (PREPS.find(p => p[0] === m) || [m, m + ' min'])[1];
 const impText = v => (v === 'critical' ? 'Critical' : v === 'important' ? 'Important' : '');
+const statusTag = v => (v === 'completed' ? ' - Completed' : v === 'missed' ? ' - Missed' : '');
 
 const FAN_ITEMS = [
   { key: 'Today', label: 'Today' },
@@ -753,7 +754,7 @@ export default function App() {
   };
   const openNewEvent = (h, d, m) => {
     setErr('');
-    setTimeEdit({ key: 'new', kind: 'event', id: null, date: d || calSel, title: '', h: h == null ? nextHour() : h, m: m || 0, dur: 60, allDay: false, hadTime: false, isNew: true, imp: null, prep: 0 });
+    setTimeEdit({ key: 'new', kind: 'event', id: null, date: d || calSel, title: '', h: h == null ? nextHour() : h, m: m || 0, dur: 60, allDay: false, hadTime: false, isNew: true, imp: null, prep: 0, status: null, statusAt: null });
   };
   const openEditEvent = e => {
     setErr('');
@@ -771,6 +772,8 @@ export default function App() {
       isNew: false,
       imp: e.importance || null,
       prep: e.prep_min || 0,
+      status: e.status || null,
+      statusAt: e.status_at || null,
     });
   };
   const saveTimeEdit = async () => {
@@ -785,7 +788,7 @@ export default function App() {
     if (te.kind === 'task') {
       r = await supabase.from('life_tasks').update({ title: te.title.trim(), start_time: start, duration_min: start ? te.dur : null, due_date: te.date, importance: imp, prep_min: prep }).eq('id', te.id);
     } else {
-      const row = { title: te.title.trim(), event_date: te.date, start_time: start, duration_min: te.dur, importance: imp, prep_min: prep };
+      const row = { title: te.title.trim(), event_date: te.date, start_time: start, duration_min: te.dur, importance: imp, prep_min: prep, status: te.status || null, status_at: te.status ? (te.statusAt || new Date().toISOString()) : null };
       r = te.isNew ? await supabase.from('life_events').insert(row) : await supabase.from('life_events').update(row).eq('id', te.id);
     }
     if (r.error) return setErr(r.error.message);
@@ -819,6 +822,7 @@ export default function App() {
         <Text style={{ color: on ? '#10241f' : color, fontWeight: '700', fontSize: 14 }}>{label}</Text>
       </Pressable>
     );
+    const pickStatus = v => upd(te.status === v ? { status: null, statusAt: null } : { status: v, statusAt: new Date().toISOString() });
     return (
       <View>
         <Text style={s.small}>{(te.kind === 'event' ? (te.isNew ? 'New appointment' : 'Edit appointment') : 'Edit task') + ' - ' + niceDate(te.date)}</Text>
@@ -842,6 +846,15 @@ export default function App() {
         <View style={{ flexDirection: 'row' }}>
           {PREP_SHORT.map(x => chip(x[0], x[1], (te.prep || 0) === x[0], '#7ab8ff', () => upd({ prep: x[0] })))}
         </View>
+        {te.kind === 'event' && !te.isNew && (
+          <View>
+            <Text style={[s.small, { marginTop: 12, marginBottom: 6 }]}>Outcome (tap again to clear)</Text>
+            <View style={{ flexDirection: 'row' }}>
+              {chip('completed', 'Completed', te.status === 'completed', '#78e2c3', () => pickStatus('completed'))}
+              {chip('missed', 'Missed', te.status === 'missed', '#ff6b6b', () => pickStatus('missed'))}
+            </View>
+          </View>
+        )}
         <View style={[s.row, { justifyContent: 'flex-end', marginTop: 12 }]}>
           {te.kind === 'task' && te.hadTime && <Btn label='Clear time' color='#ff6b6b' onPress={clearTaskTime} />}
           {te.kind === 'task' && <Btn label='Delete' color='#ff6b6b' onPress={deleteTaskEdit} />}
@@ -885,9 +898,9 @@ export default function App() {
   };
 
   const eventCard = e => (
-    <View key={e.id} style={s.event}>
-      <Text style={s.body}>{e.title}</Text>
-      <Text style={s.small}>{'Appointment - ' + (e.start_time ? rangeStr(e.start_time, e.duration_min) : 'All day') + (impText(e.importance) ? ' - ' + impText(e.importance) : '') + (e.prep_min ? ' - prep ' + prepText(e.prep_min) : '')}</Text>
+    <View key={e.id} style={[s.event, e.status === 'completed' && { opacity: 0.7 }, e.status === 'missed' && { borderLeftWidth: 4, borderLeftColor: '#ff6b6b' }]}>
+      <Text style={[s.body, e.status === 'completed' && s.done]}>{e.title}</Text>
+      <Text style={[s.small, e.status === 'missed' && { color: '#ff9797' }]}>{'Appointment - ' + (e.start_time ? rangeStr(e.start_time, e.duration_min) : 'All day') + (impText(e.importance) ? ' - ' + impText(e.importance) : '') + (e.prep_min ? ' - prep ' + prepText(e.prep_min) : '') + statusTag(e.status)}</Text>
       <View style={[s.row, { justifyContent: 'flex-end' }]}>
         <Btn label='Edit' color='#7ab8ff' onPress={() => openEditEvent(e)} />
       </View>
@@ -922,9 +935,9 @@ export default function App() {
     }
     const e = x.obj;
     return (
-      <Pressable key={'e' + e.id} onPress={() => openEditEvent(e)} style={[s.event, { marginBottom: 6 }]}>
-        <Text style={s.body}>{e.title}</Text>
-        <Text style={s.small}>{'Appointment - ' + rangeStr(e.start_time, e.duration_min)}</Text>
+      <Pressable key={'e' + e.id} onPress={() => openEditEvent(e)} style={[s.event, { marginBottom: 6 }, e.status === 'completed' && { opacity: 0.7 }, e.status === 'missed' && { borderLeftWidth: 4, borderLeftColor: '#ff6b6b' }]}>
+        <Text style={[s.body, e.status === 'completed' && s.done]}>{e.title}</Text>
+        <Text style={[s.small, e.status === 'missed' && { color: '#ff9797' }]}>{'Appointment - ' + rangeStr(e.start_time, e.duration_min) + statusTag(e.status)}</Text>
       </Pressable>
     );
   };
