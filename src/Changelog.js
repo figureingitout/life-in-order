@@ -3,6 +3,10 @@ import { View, Text } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.45', items: [
+    'The Matrix now sits at the top of the Notes page on Today. Tap a box to open it.',
+    'Goals for Today is removed. Radar and capacity stay under the Show button.',
+  ] },
   { v: 'v0.0.44', items: [
     'A yellow banner on Today flags appointments that have ended with no outcome, from the last 14 days.',
     'Tap Review to mark each one Completed or Missed with a single tap.',

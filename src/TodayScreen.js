@@ -14,7 +14,7 @@ export default function TodayScreen({
   page, setPage, viewOff, setViewOff, overdueOpen, setOverdueOpen, backRef,
   moveTasks, toggle, toggleTop, openTaskTime, openNewEvent, openEditEvent, openAiSheet,
   planRef, scrolledRef, notesProps,
-  notesView, setNotesView, matrixEl, onSetStatus,
+  notesView, setNotesView, matrixEl, onSetStatus, quadOpen,
 }) {
   const [openCard, setOpenCard] = React.useState(null);
   const [outcomeOpen, setOutcomeOpen] = React.useState(false);
@@ -26,19 +26,8 @@ export default function TodayScreen({
   const dayEvents = events.filter(e => e.event_date === day);
   const allDayEv = dayEvents.filter(e => !e.start_time);
   const todoOpen = dayTasks.filter(t => !t.start_time && !t.done);
-  const todoAll = tasks.filter(t => t.due_date === today && !t.start_time);
   const doNow = tasks.filter(t => !t.done && t.quadrant === 'do');
   const overdueAll = tasks.filter(t => !t.done && t.due_date && t.due_date < today);
-  const topToday = tasks.filter(t => t.top_date === today);
-  const cands = tasks
-    .filter(t => !t.done && (!t.top_date || t.top_date === today || t.top_date < today))
-    .sort((a, b) => {
-      const qa = Q.findIndex(x => x.id === a.quadrant);
-      const qb = Q.findIndex(x => x.id === b.quadrant);
-      if (qa !== qb) return qa - qb;
-      return (a.due_date || '9999') < (b.due_date || '9999') ? -1 : 1;
-    })
-    .slice(0, 12);
 
   const nowD = new Date();
   const nowMin = nowD.getHours() * 60 + nowD.getMinutes();
@@ -226,19 +215,19 @@ export default function TodayScreen({
       )}
 
       {page === 'notes' && notesView === 'notes' && (
-        <NotesPage
-          {...notesProps}
-          winW={winW}
-          today={today}
-          topToday={topToday}
-          cands={cands}
-          todoAll={todoAll}
-          doNow={doNow}
-          toggle={toggle}
-          toggleTop={toggleTop}
-          openTaskTime={openTaskTime}
-          cap={cap}
-        />
+        <View>
+          {matrixEl}
+          {!quadOpen && (
+            <NotesPage
+              {...notesProps}
+              winW={winW}
+              today={today}
+              doNow={doNow}
+              toggle={toggle}
+              cap={cap}
+            />
+          )}
+        </View>
       )}
 
       {page === 'notes' && notesView === 'matrix' && matrixEl}

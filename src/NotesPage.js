@@ -4,12 +4,11 @@ import { s } from './styles';
 import { Input, Btn } from './ui';
 import { DrawingView } from './Draw';
 import NotesHub from './NotesHub';
-import { qOf, niceDate, CAPS } from './util';
+import { niceDate, CAPS } from './util';
 
 export default function NotesPage({
   pins, pinOpen, setPinOpen, pinText, setPinText, addPin, editPin, setEditPin, savePin, removePin,
-  setDrawFor, winW, topPick, setTopPick, topToday, cands, today, toggleTop, toggle, openTaskTime,
-  doNow, cap, saveCap, supabase, reload, newTick, onEditing,
+  setDrawFor, winW, today, toggle, doNow, cap, saveCap, supabase, reload, newTick, onEditing,
 }) {
   const [editing, setEditing] = React.useState(false);
   const [moreOpen, setMoreOpen] = React.useState(false);
@@ -94,59 +93,13 @@ export default function NotesPage({
 
       {!!supabase && !editing && (
         <Pressable onPress={() => setMoreOpen(v => !v)} style={s.card}>
-          <Text style={s.cardTitle}>{(moreOpen ? 'Hide' : 'Show') + ' goals, radar and capacity'}</Text>
-          <Text style={s.small}>{'Goals for Today: ' + topToday.length + ' of 3 picked'}</Text>
+          <Text style={s.cardTitle}>{(moreOpen ? 'Hide' : 'Show') + ' radar and capacity'}</Text>
+          <Text style={s.small}>{doNow.length + (doNow.length === 1 ? ' task' : ' tasks') + ' on your radar'}</Text>
         </Pressable>
       )}
 
       {showRest && (
         <View>
-          <View style={s.paper}>
-            <View style={s.pHead}>
-              <Text style={s.pHeadText}>Goals for Today</Text>
-              <Btn label={topPick ? 'Done' : 'Pick'} color='#2b2a26' onPress={() => setTopPick(v => !v)} />
-            </View>
-            {[0, 1, 2].map(i => {
-              const t = topToday[i];
-              return (
-                <View key={i} style={s.pLine}>
-                  <Text style={s.pNum}>{i + 1}</Text>
-                  {t ? (
-                    <Pressable style={{ flex: 1 }} onPress={() => openTaskTime(t, true)}>
-                      <Text style={[s.pText, t.done && s.pDone]}>{t.title}</Text>
-                    </Pressable>
-                  ) : (
-                    <View style={{ flex: 1 }} />
-                  )}
-                  {!!t && (
-                    <Pressable onPress={() => toggle(t)} style={s.pBox}>
-                      <Text style={s.pBoxText}>{t.done ? '\u2713' : ''}</Text>
-                    </Pressable>
-                  )}
-                </View>
-              );
-            })}
-            {topPick && (
-              <View style={[s.editor, { margin: 10 }]}>
-                <Text style={s.small}>{'Tap to pick (' + topToday.length + ' of 3)'}</Text>
-                {cands.map(t => {
-                  const on = t.top_date === today;
-                  const q = qOf(t.quadrant);
-                  return (
-                    <View key={t.id} style={s.mini}>
-                      <View style={{ flex: 1, paddingRight: 8 }}>
-                        <Text style={s.body}>{t.title}</Text>
-                        <Text style={[s.small, { color: q.color }]}>{q.action + (t.due_date ? ' - due ' + niceDate(t.due_date) : '')}</Text>
-                      </View>
-                      <Btn solid={on} label={on ? 'Picked' : 'Pick'} color='#ffd180' onPress={() => toggleTop(t)} />
-                    </View>
-                  );
-                })}
-                {cands.length === 0 && <Text style={s.muted}>No open tasks to pick from.</Text>}
-              </View>
-            )}
-          </View>
-
           {doNow.length > 0 && (
             <View style={s.card}>
               <Text style={s.cardTitle}>On your radar</Text>
