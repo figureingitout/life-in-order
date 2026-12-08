@@ -1,58 +1,197 @@
-import React, { useState } from 'react';
-import { View, Text, Pressable } from 'react-native';
+import React from 'react';
+import { View, Text } from 'react-native';
 import { s } from './styles';
-import { Btn } from './ui';
 
 export const CHANGELOG = [
-  {
-    v: 'v0.0.41',
-    items: [
-      'Recording can now continue while the screen is locked. This needs testing on your phone.',
-      'Version history added to Settings.',
-    ],
-  },
-  {
-    v: 'v0.0.40',
-    items: [
-      'Changing pages no longer restarts a recording or loses it.',
-      'The consent prompt no longer repeats after you change pages.',
-      'Double-tap the mic to open the Audio page.',
-      'The red mic and timer stay visible on every page while recording.',
-    ],
-  },
-  {
-    v: 'v0.0.38',
-    items: [
-      'Record in place, with a red mic and a timer.',
-      'Edit a transcript after it is made.',
-      'Rename speakers across a whole transcript. This shipped under the v0.0.38 label.',
-    ],
-  },
+  { v: 'v0.0.42', items: [
+    'Tap the version at the top of the app to see every version and what changed.',
+    'The version history in Settings now shows everything at once, with nothing to expand.',
+  ] },
+  { v: 'v0.0.41', items: [
+    'Recording can now continue while the screen is locked. This needs testing on your phone.',
+    'Version history added to Settings.',
+  ] },
+  { v: 'v0.0.40', items: [
+    'Changing pages no longer restarts a recording or loses it.',
+    'The consent prompt no longer repeats after you change pages.',
+    'Double-tap the mic to open the Audio page.',
+    'The red mic and timer stay visible on every page while recording.',
+  ] },
+  { v: 'v0.0.39', items: [
+    'Rename speakers across a whole transcript. The app still showed v0.0.38 on this build.',
+  ] },
+  { v: 'v0.0.38', items: [
+    'The mic records in place, red with a timer, and a tap stops it.',
+    'Edit a transcript after it is made.',
+  ] },
+  { v: 'v0.0.37', items: [
+    'New mic button, Audio row and floating day arrows.',
+    'Compact recap cards.',
+    'The date moved onto the title line.',
+    'One-tap recording.',
+  ] },
+  { v: 'v0.0.36', items: [
+    'Floating New note button.',
+    'Cleaner time editor.',
+    'Notes page layout cleanup.',
+  ] },
+  { v: 'v0.0.35', items: [
+    'Notes grouped by day, with Today first.',
+    'Record button on Notes.',
+  ] },
+  { v: 'v0.0.34', items: [
+    'Dark Notes design.',
+    'Drawing inside notes.',
+  ] },
+  { v: 'v0.0.33', items: [
+    'Notes folders and a full-screen note editor.',
+  ] },
+  { v: 'v0.0.32', items: [
+    'Matrix and Record moved into the Notes page.',
+  ] },
+  { v: 'v0.0.29 to v0.0.31', items: [
+    'Side-by-side greeting and This week cards.',
+    'Routines hidden from the menu and Ask AI. The code is kept.',
+    'Notes and lists renamed to Notes, and the To Do List removed.',
+  ] },
+  { v: 'v0.0.28', items: [
+    'This week card with prep reminders and a last-week recap.',
+  ] },
+  { v: 'v0.0.27', items: [
+    'Importance and prep time on tasks and appointments.',
+  ] },
+  { v: 'v0.0.26', items: [
+    'Speaker details collapsed on recordings.',
+    'Save audio button on recordings.',
+  ] },
+  { v: 'v0.0.25', items: [
+    'The Menu button no longer covers controls.',
+  ] },
+  { v: 'v0.0.24', items: [
+    'Cleaner Today screen.',
+    'Daily intro and evening recap.',
+  ] },
+  { v: 'v0.0.23', items: [
+    'Sign out in Settings.',
+    'Day arrows moved to the bottom.',
+    'Past and Future labels on days.',
+    'Title on top.',
+    'One overdue alert.',
+  ] },
+  { v: 'v0.0.22', items: [
+    'Day arrows on Today.',
+    'The list fills the screen.',
+    'Light and dark theme.',
+  ] },
+  { v: 'v0.0.21', items: [
+    'Drawing in Notes.',
+    'Add appointment on Today.',
+    'Errors shown inside the editor.',
+  ] },
+  { v: 'v0.0.20', items: [
+    'Only the hour list scrolls on Today.',
+    'Speaker-colored transcript blocks.',
+    'Redo transcript.',
+  ] },
+  { v: 'v0.0.19', items: [
+    'Swipe to Notes from any screen.',
+    'Long transcript turns split into short paragraphs.',
+  ] },
+  { v: 'v0.0.18', items: [
+    'Swipe down to close sheets.',
+    'Swipe between Day and Notes.',
+    'Rename recordings, with a larger transcript split by speaker.',
+    'Settings switch for the recording consent reminder.',
+  ] },
+  { v: 'v0.0.17', items: [
+    'Recordings screen: consent, record up to 1 hour, AI summary and suggested tasks.',
+  ] },
+  { v: 'v0.0.16', items: [
+    'Settings page with optional available hours.',
+    'Different hours per weekday.',
+    'Hours outside your window hidden or dimmed.',
+    'Optional break.',
+  ] },
+  { v: 'v0.0.15', items: [
+    'Hour-by-hour Today in 30-minute rows.',
+    'Spinning wheel pickers.',
+    'Fan menu.',
+  ] },
+  { v: 'v0.0.14', items: [
+    '12-hour times.',
+    'Full-day plan window.',
+    'Edit notes and tasks.',
+    'Code split into modules.',
+  ] },
+  { v: 'v0.0.11', items: [
+    'Today home tab with an hourly schedule, pinned notes, do-now and overdue.',
+  ] },
+  { v: 'v0.0.10', items: [
+    'Dark keyboard.',
+    'Bubble buttons on the right.',
+    'Siri setup.',
+    'Refresh when you return to the app.',
+  ] },
+  { v: 'v0.0.9', items: [
+    'Hour-by-hour daily schedule with task blocks and appointments.',
+  ] },
+  { v: 'v0.0.8', items: [
+    'Floating Ask AI and Feedback bubble.',
+  ] },
+  { v: 'v0.0.7', items: [
+    'Calendar tab.',
+    'Due dates.',
+    'Calendar subscription link.',
+  ] },
+  { v: 'v0.0.6', items: [
+    'Done button.',
+    'Completed list.',
+    'Report tab.',
+  ] },
+  { v: 'v0.0.5', items: [
+    'Inbox removed.',
+    'AI capture straight into a box, with undo, adjust and learning.',
+  ] },
+  { v: 'v0.0.4', items: [
+    'Thumb-friendly layout.',
+    'Bigger buttons.',
+    'Quick capture bar.',
+  ] },
+  { v: 'v0.0.3', items: [
+    'Saved routines.',
+    'AI day plan and routine suggestions.',
+  ] },
+  { v: 'v0.0.2', items: [
+    'Personal Gemini key option.',
+    'Clearer AI errors.',
+  ] },
+  { v: 'v0.0.1', items: [
+    'Login.',
+    'Saving to Supabase.',
+    'AI sort and review.',
+  ] },
 ];
 
+export function VersionList() {
+  return (
+    <View>
+      <Text style={s.cardTitle}>Version history</Text>
+      {CHANGELOG.map(e => (
+        <View key={e.v} style={{ marginTop: 14 }}>
+          <Text style={s.body}>{e.v}</Text>
+          {e.items.map((t, i) => (
+            <Text key={i} style={[s.small, { marginTop: 2 }]}>{'- ' + t}</Text>
+          ))}
+        </View>
+      ))}
+    </View>
+  );
+}
+
 export default function VersionHistory() {
-  const [open, setOpen] = useState(false);
-  const [openV, setOpenV] = useState(CHANGELOG[0].v);
   return (
     <View style={s.card}>
-      <Text style={s.cardTitle}>Version history</Text>
-      <Text style={s.small}>{'Latest: ' + CHANGELOG[0].v + '. Tap a version to see what changed.'}</Text>
-      <View style={[s.row, { justifyContent: 'flex-end' }]}>
-        <Btn label={open ? 'Hide history' : 'Show history'} color='#7ab8ff' solid={open} onPress={() => setOpen(!open)} />
-      </View>
-      {open && CHANGELOG.map(e => {
-        const on = openV === e.v;
-        return (
-          <View key={e.v} style={{ marginTop: 8 }}>
-            <Pressable onPress={() => setOpenV(on ? null : e.v)} style={{ paddingVertical: 8 }}>
-              <Text style={s.body}>{(on ? '- ' : '+ ') + e.v}</Text>
-            </Pressable>
-            {on && e.items.map((t, i) => (
-              <Text key={i} style={[s.small, { marginBottom: 4 }]}>{'- ' + t}</Text>
-            ))}
-          </View>
-        );
-      })}
+      <VersionList />
     </View>
   );
 }

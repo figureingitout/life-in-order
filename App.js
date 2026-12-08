@@ -16,8 +16,9 @@ import DrawEditor, { DrawingView } from './src/Draw';
 import TodayScreen from './src/TodayScreen';
 import { TimeWheels, LengthWheel, TimeRow } from './src/Wheel';
 import { AIPanel, FeedbackPanel, SiriPanel } from './src/Panels';
+import { VersionList } from './src/Changelog';
 
-const VERSION = 'v0.0.41';
+const VERSION = 'v0.0.42';
 const KEY_STORE = 'life_in_order_gemini_key';
 const CAP_STORE = 'life_in_order_capacity';
 const HRS_STORE = 'life_in_order_hours';
@@ -150,6 +151,7 @@ export default function App() {
   const [capMsg, setCapMsg] = useState('');
 
   const [sheet, setSheet] = useState(null);
+  const [verOpen, setVerOpen] = useState(false);
   const [fbKind, setFbKind] = useState('idea');
   const [fbText, setFbText] = useState('');
   const [fbBusy, setFbBusy] = useState(false);
@@ -1162,7 +1164,9 @@ export default function App() {
 
   const titleEl = (
     <View style={s.titleRow}>
-      <Text style={s.brand}>{'LIFE / IN ORDER  ' + VERSION}</Text>
+      <Pressable onPress={() => setVerOpen(true)} hitSlop={8}>
+        <Text style={s.brand}>{'LIFE / IN ORDER  ' + VERSION}</Text>
+      </Pressable>
       <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' }}>
         <Text style={s.title}>{tab}</Text>
         {tab === 'Today' && <Text style={[s.cardTitle, { flexShrink: 1, marginLeft: 10, textAlign: 'right' }]} numberOfLines={1}>{dayHeading}</Text>}
@@ -1388,6 +1392,24 @@ export default function App() {
               </View>
             </SwipeSheet>
           </KeyboardAvoidingView>
+        </View>
+      </Modal>
+
+      <Modal visible={verOpen} animationType='slide' transparent onRequestClose={() => setVerOpen(false)}>
+        <View style={s.backdrop}>
+          <View style={{ flex: 1, justifyContent: 'flex-end' }}>
+            <Pressable style={{ flex: 1 }} onPress={() => setVerOpen(false)} />
+            <SwipeSheet onClose={() => setVerOpen(false)}>
+              <ScrollView style={{ flexShrink: 1 }} contentContainerStyle={{ padding: 16 }}>
+                <VersionList />
+              </ScrollView>
+              <View style={s.sheetSwitch}>
+                <Pressable onPress={() => setVerOpen(false)} style={s.switchBtn}>
+                  <Text style={s.navText}>Close</Text>
+                </Pressable>
+              </View>
+            </SwipeSheet>
+          </View>
         </View>
       </Modal>
 
