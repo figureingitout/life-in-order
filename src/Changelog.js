@@ -3,6 +3,10 @@ import { View, Text } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.47', items: [
+    'In an open note, highlight text, or just put the cursor on a line, then hold the green chip and drag it onto a Matrix box to make a task. The note is not changed.',
+    'A highlight over several lines becomes one task. Bullet and number markers are dropped from the title.',
+  ] },
   { v: 'v0.0.46', items: [
     'Daily capacity moved to Settings, right after Available hours.',
     'On the Notes page, the radar button now appears only when you have Do-now tasks.',
