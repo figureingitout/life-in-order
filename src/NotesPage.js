@@ -4,15 +4,15 @@ import { s } from './styles';
 import { Input, Btn } from './ui';
 import { DrawingView } from './Draw';
 import NotesHub from './NotesHub';
-import { niceDate, CAPS } from './util';
+import { niceDate } from './util';
 
 export default function NotesPage({
   pins, pinOpen, setPinOpen, pinText, setPinText, addPin, editPin, setEditPin, savePin, removePin,
-  setDrawFor, winW, today, toggle, doNow, cap, saveCap, supabase, reload, newTick, onEditing,
+  setDrawFor, winW, today, toggle, doNow, supabase, reload, newTick, onEditing,
 }) {
   const [editing, setEditing] = React.useState(false);
   const [moreOpen, setMoreOpen] = React.useState(false);
-  const showRest = !supabase || (!editing && moreOpen);
+  const showRadar = !supabase || (!editing && moreOpen);
   const trackEditing = v => {
     setEditing(v);
     if (onEditing) onEditing(v);
@@ -91,33 +91,19 @@ export default function NotesPage({
         </View>
       )}
 
-      {!!supabase && !editing && (
+      {!!supabase && !editing && doNow.length > 0 && (
         <Pressable onPress={() => setMoreOpen(v => !v)} style={s.card}>
-          <Text style={s.cardTitle}>{(moreOpen ? 'Hide' : 'Show') + ' radar and capacity'}</Text>
+          <Text style={s.cardTitle}>{(moreOpen ? 'Hide' : 'Show') + ' radar'}</Text>
           <Text style={s.small}>{doNow.length + (doNow.length === 1 ? ' task' : ' tasks') + ' on your radar'}</Text>
         </Pressable>
       )}
 
-      {showRest && (
-        <View>
-          {doNow.length > 0 && (
-            <View style={s.card}>
-              <Text style={s.cardTitle}>On your radar</Text>
-              <Text style={[s.small, { color: '#ff9797', marginBottom: 6 }]}>{'Do now (' + doNow.length + ')'}</Text>
-              {doNow.slice(0, 5).map(t => miniRow(t, t.due_date && t.due_date < today ? 'Overdue - due ' + niceDate(t.due_date) : '', [{ solid: true, label: 'Done', onPress: () => toggle(t) }]))}
-              {doNow.length > 5 && <Text style={s.small}>{'+' + (doNow.length - 5) + ' more in the Matrix'}</Text>}
-            </View>
-          )}
-
-          <View style={s.card}>
-            <Text style={s.cardTitle}>Daily capacity</Text>
-            <Text style={s.small}>How many hours of scheduled time is a full day for you. Used when available hours are off in Settings.</Text>
-            <View style={s.row}>
-              {CAPS.map(v => (
-                <Btn key={v} label={v + ' h'} color='#78e2c3' solid={cap === v} onPress={() => saveCap(v)} />
-              ))}
-            </View>
-          </View>
+      {showRadar && doNow.length > 0 && (
+        <View style={s.card}>
+          <Text style={s.cardTitle}>On your radar</Text>
+          <Text style={[s.small, { color: '#ff9797', marginBottom: 6 }]}>{'Do now (' + doNow.length + ')'}</Text>
+          {doNow.slice(0, 5).map(t => miniRow(t, t.due_date && t.due_date < today ? 'Overdue - due ' + niceDate(t.due_date) : '', [{ solid: true, label: 'Done', onPress: () => toggle(t) }]))}
+          {doNow.length > 5 && <Text style={s.small}>{'+' + (doNow.length - 5) + ' more in the Matrix'}</Text>}
         </View>
       )}
     </View>

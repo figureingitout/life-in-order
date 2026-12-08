@@ -4,7 +4,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { s } from './styles';
 import { Btn } from './ui';
 import { TimeWheels } from './Wheel';
-import { WEEKDAYS } from './util';
+import { WEEKDAYS, CAPS } from './util';
 import VersionHistory from './Changelog';
 
 export const REC_ASK_KEY = 'life_in_order_rec_confirm';
@@ -70,7 +70,7 @@ export function availHours(hrs, ds, cap) {
   return Math.max(0, mins) / 60;
 }
 
-export default function Settings({ hrs, setHrs, themeMode, setThemeMode }) {
+export default function Settings({ hrs, setHrs, themeMode, setThemeMode, cap, saveCap }) {
   const [edit, setEdit] = useState(null);
   const [recAsk, setRecAsk] = useState(true);
   useEffect(() => {
@@ -119,7 +119,7 @@ export default function Settings({ hrs, setHrs, themeMode, setThemeMode }) {
         </View>
       </View>
 
-      <Text style={s.muted}>All of these are optional. With available hours off, the app uses your daily capacity from the Notes and lists page.</Text>
+      <Text style={s.muted}>All of these are optional. With available hours off, the app uses your daily capacity below.</Text>
 
       <View style={s.card}>
         <Text style={s.cardTitle}>Available hours</Text>
@@ -183,6 +183,16 @@ export default function Settings({ hrs, setHrs, themeMode, setThemeMode }) {
             )}
           </View>
         )}
+      </View>
+
+      <View style={s.card}>
+        <Text style={s.cardTitle}>Daily capacity</Text>
+        <Text style={s.small}>How many hours of scheduled time is a full day for you. Used when available hours are off.</Text>
+        <View style={s.row}>
+          {CAPS.map(v => (
+            <Btn key={v} label={v + ' h'} color='#78e2c3' solid={cap === v} onPress={() => saveCap(v)} />
+          ))}
+        </View>
       </View>
 
       <View style={s.card}>
