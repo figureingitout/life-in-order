@@ -18,7 +18,7 @@ import { TimeWheels, LengthWheel, TimeRow } from './src/Wheel';
 import { AIPanel, FeedbackPanel, SiriPanel } from './src/Panels';
 import { VersionList } from './src/Changelog';
 
-const VERSION = 'v0.0.45';
+const VERSION = 'v0.0.46';
 const KEY_STORE = 'life_in_order_gemini_key';
 const CAP_STORE = 'life_in_order_capacity';
 const HRS_STORE = 'life_in_order_hours';
@@ -1217,7 +1217,7 @@ export default function App() {
 
       {tab === 'Settings' && (
         <View>
-          <Settings hrs={hrs} setHrs={setHrs} themeMode={themeMode} setThemeMode={saveTheme} />
+          <Settings hrs={hrs} setHrs={setHrs} themeMode={themeMode} setThemeMode={saveTheme} cap={cap} saveCap={saveCap} />
           <View style={s.card}>
             <Text style={s.cardTitle}>Account</Text>
             <Text style={s.small}>{'Signed in as ' + (session.user.email || '')}</Text>
