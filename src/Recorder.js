@@ -224,7 +224,7 @@ export default function Recorder({ visible, supabase, userId, geminiKey, onChang
     try {
       const p = await requestRecordingPermissionsAsync();
       if (!p.granted) return setErr('Microphone access is off. Turn it on in Settings > Life In Order.');
-      await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
+      await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true, allowsBackgroundRecording: true });
       await recorder.prepareToRecordAsync();
       consentAt.current = new Date().toISOString();
       lastDur.current = 0;

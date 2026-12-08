@@ -5,6 +5,7 @@ import { s } from './styles';
 import { Btn } from './ui';
 import { TimeWheels } from './Wheel';
 import { WEEKDAYS } from './util';
+import VersionHistory from './Changelog';
 
 export const REC_ASK_KEY = 'life_in_order_rec_confirm';
 
@@ -191,6 +192,8 @@ export default function Settings({ hrs, setHrs, themeMode, setThemeMode }) {
           <Btn label={recAsk ? 'Ask before recording: on' : 'Ask before recording: off'} color='#ff9797' solid={recAsk} onPress={toggleRecAsk} />
         </View>
       </View>
+
+      <VersionHistory />
     </View>
   );
 }
