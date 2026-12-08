@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { View, Text, Pressable, ScrollView, Alert, useWindowDimensions } from 'react-native';
+import { View, Text, Pressable, ScrollView, Alert, useWindowDimensions, PanResponder, Keyboard } from 'react-native';
 import { Input } from './ui';
 import DrawEditor, { DrawingView } from './Draw';
 
@@ -16,6 +16,20 @@ const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 
 const MONS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
 const lines = b => String(b || '').split('\n').map(x => x.trim()).filter(Boolean);
+const stripMark = l => l.replace(/^\s*(?:[-*\u2022]|\d+[.)])\s+/, '').trim();
+const dragTextOf = (text, r) => {
+  if (!text || !r) return '';
+  const a = Math.min(r.start, r.end);
+  const b = Math.max(r.start, r.end);
+  let raw;
+  if (b > a) raw = text.slice(a, b);
+  else {
+    const from = a === 0 ? 0 : text.lastIndexOf('\n', a - 1) + 1;
+    const nl = text.indexOf('\n', a);
+    raw = text.slice(from, nl < 0 ? text.length : nl);
+  }
+  return raw.split('\n').map(stripMark).filter(Boolean).join('\n');
+};
 const stampOf = p => new Date(p.updated_at || p.created_at);
 const textOf = p => (p.drawing && p.body === 'Drawing' ? '' : p.body || '');
 const dayKey = d => d.getFullYear() + '-' + d.getMonth() + '-' + d.getDate();
@@ -33,7 +47,7 @@ const dayLabel = d => {
   return DAYS[d.getDay()] + ', ' + MONS[d.getMonth()].slice(0, 3) + ' ' + d.getDate() + (d.getFullYear() !== now.getFullYear() ? ', ' + d.getFullYear() : '');
 };
 
-export default function NotesHub({ supabase, notes, reload, winW, onEditing, newTick }) {
+export default function NotesHub({ supabase, notes, reload, winW, onEditing, newTick, onDragStart, onDragMove, onDragEnd }) {
   const { height: winH } = useWindowDimensions();
   const [folders, setFolders] = useState([]);
   const [sel, setSel] = useState('all');
@@ -43,10 +57,67 @@ export default function NotesHub({ supabase, notes, reload, winW, onEditing, new
   const [pickF, setPickF] = useState(false);
   const [drawOpen, setDrawOpen] = useState(false);
   const [msg, setMsg] = useState('');
+  const [selRange, setSelRange] = useState({ start: 0, end: 0 });
+  const [chip, setChip] = useState('');
+  const [lifted, setLifted] = useState(false);
   const timer = useRef(null);
   const saving = useRef(false);
   const openRef = useRef(null);
   openRef.current = open;
+  const chipRef = useRef('');
+  chipRef.current = chip;
+  const liftText = useRef('');
+  const lift = useRef({ on: false, timer: null });
+  const dragStartRef = useRef(null);
+  const dragMoveRef = useRef(null);
+  const dragEndRef = useRef(null);
+  dragStartRef.current = onDragStart;
+  dragMoveRef.current = onDragMove;
+  dragEndRef.current = onDragEnd;
+
+  const chipPan = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onPanResponderTerminationRequest: () => !lift.current.on,
+      onPanResponderGrant: () => {
+        lift.current.on = false;
+        clearTimeout(lift.current.timer);
+        lift.current.timer = setTimeout(() => {
+          lift.current.on = true;
+          liftText.current = chipRef.current;
+          setLifted(true);
+          Keyboard.dismiss();
+          if (dragStartRef.current) dragStartRef.current(liftText.current);
+        }, 450);
+      },
+      onPanResponderMove: (_e, g) => {
+        if (lift.current.on) {
+          if (dragMoveRef.current) dragMoveRef.current(g.moveX, g.moveY);
+        } else if (Math.abs(g.dx) > 12 || Math.abs(g.dy) > 12) {
+          clearTimeout(lift.current.timer);
+        }
+      },
+      onPanResponderRelease: (_e, g) => {
+        clearTimeout(lift.current.timer);
+        if (!lift.current.on) return;
+        lift.current.on = false;
+        setLifted(false);
+        if (dragEndRef.current) dragEndRef.current(g.moveX, g.moveY, liftText.current);
+      },
+      onPanResponderTerminate: () => {
+        clearTimeout(lift.current.timer);
+        if (!lift.current.on) return;
+        lift.current.on = false;
+        setLifted(false);
+        if (dragEndRef.current) dragEndRef.current(-1, -1, '');
+      },
+    })
+  ).current;
+
+  useEffect(() => {
+    if (lift.current.on) return;
+    setChip(open ? dragTextOf(open.text, selRange) : '');
+  }, [open ? open.text : null, selRange]);
 
   const loadFolders = async () => {
     const r = await supabase.from('life_note_folders').select('*').order('created_at');
@@ -135,6 +206,7 @@ export default function NotesHub({ supabase, notes, reload, winW, onEditing, new
     setOpen(null);
     setPickF(false);
     setDrawOpen(false);
+    setSelRange({ start: 0, end: 0 });
     await reload();
   };
 
@@ -269,6 +341,12 @@ export default function NotesHub({ supabase, notes, reload, winW, onEditing, new
             {folders.map(f => pill(f.id, f.name, open.folder === f.id, () => pickFolder(f.id), edgeOf(f.id)))}
           </ScrollView>
         )}
+        {!!chip && !drawOpen && (
+          <View {...chipPan.panHandlers} style={{ backgroundColor: lifted ? '#3a4659' : '#1f3a36', borderColor: MINT, borderWidth: 1, borderRadius: 14, padding: 10, marginBottom: 10, opacity: lifted ? 0.6 : 1 }}>
+            <Text style={{ color: MINT, fontSize: 12, fontWeight: '800' }}>Hold and drag to a Matrix box</Text>
+            <Text style={{ color: TXT, fontSize: 15, marginTop: 4 }} numberOfLines={3}>{chip}</Text>
+          </View>
+        )}
         <View style={{ backgroundColor: CARD, borderRadius: 16, borderLeftWidth: 4, borderLeftColor: edgeOf(open.folder), padding: 12 }}>
           <Input
             style={{ backgroundColor: FIELD, color: TXT, borderRadius: 12, padding: 14, fontSize: 17, lineHeight: 24, minHeight: Math.round(winH * 0.3), textAlignVertical: 'top' }}
@@ -278,6 +356,7 @@ export default function NotesHub({ supabase, notes, reload, winW, onEditing, new
             placeholderTextColor='#6b7a93'
             value={open.text}
             onChangeText={edit}
+            onSelectionChange={e => setSelRange(e.nativeEvent.selection)}
           />
           {!!open.drawing && (
             <Pressable onPress={() => setDrawOpen(true)} style={{ marginTop: 12 }}>
