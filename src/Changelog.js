@@ -1,8 +1,11 @@
 import React from 'react';
-import { View, Text } from 'react-native';
+import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.49', items: [
+    'Version history in Settings is now a collapsed card at the bottom. Tap it to show every version, tap again to hide.',
+  ] },
   { v: 'v0.0.48', items: [
     'The Matrix now also sits at the top of the Audio page, and the separate Matrix page is gone.',
     'In an open transcript, tap Select for tasks, then tap the speaker blocks you want. Hold the green chip and drag it onto a Matrix box, or tap a box name, to make one task from everything selected.',
@@ -196,10 +199,10 @@ export const CHANGELOG = [
   ] },
 ];
 
-export function VersionList() {
+export function VersionList({ noTitle }) {
   return (
     <View>
-      <Text style={s.cardTitle}>Version history</Text>
+      {!noTitle && <Text style={s.cardTitle}>Version history</Text>}
       {CHANGELOG.map(e => (
         <View key={e.v} style={{ marginTop: 14 }}>
           <Text style={s.body}>{e.v}</Text>
@@ -213,9 +216,14 @@ export function VersionList() {
 }
 
 export default function VersionHistory() {
+  const [open, setOpen] = React.useState(false);
   return (
     <View style={s.card}>
-      <VersionList />
+      <Pressable onPress={() => setOpen(o => !o)} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+        <Text style={s.cardTitle}>Version history</Text>
+        <Text style={s.small}>{open ? 'Hide' : 'Show'}</Text>
+      </Pressable>
+      {open && <VersionList noTitle />}
     </View>
   );
 }
