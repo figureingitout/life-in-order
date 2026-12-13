@@ -1,11 +1,11 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { View, Text, Pressable, Alert, Linking } from 'react-native';
+import { View, Text, Pressable, Alert, Linking, PanResponder, Keyboard } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useAudioRecorder, useAudioRecorderState, requestRecordingPermissionsAsync, setAudioModeAsync, IOSOutputFormat, AudioQuality } from 'expo-audio';
 import { s } from './styles';
 import { Btn, Input } from './ui';
 import { REC_ASK_KEY } from './Settings';
-import { toStr, niceDate, WEEKDAYS, rangeStr } from './util';
+import { toStr, niceDate, WEEKDAYS, rangeStr, Q } from './util';
 
 const MAX_SEC = 3600;
 const SPEECH = {
@@ -56,6 +56,8 @@ const parseTranscript = text => {
   return turns;
 };
 
+const turnText = t => (t.plain ? t.plain : t.text || []).join('\n');
+
 const renameInTranscript = (text, oldName, newName) => {
   const parts = String(text || '').split(/(\n\s*\n)/);
   return parts
@@ -66,7 +68,7 @@ const renameInTranscript = (text, oldName, newName) => {
     .join('');
 };
 
-export default function Recorder({ visible, supabase, userId, geminiKey, onChanged, startTick, stopTick, onState }) {
+export default function Recorder({ visible, supabase, userId, geminiKey, onChanged, startTick, stopTick, onState, onDragStart, onDragMove, onDragEnd, onMakeTask }) {
   const recorder = useAudioRecorder(SPEECH);
   const rs = useAudioRecorderState(recorder, 500);
   const [recs, setRecs] = useState([]);
@@ -80,11 +82,58 @@ export default function Recorder({ visible, supabase, userId, geminiKey, onChang
   const [editTr, setEditTr] = useState(null);
   const [renSp, setRenSp] = useState(null);
   const [spkOpen, setSpkOpen] = useState({});
+  const [selMode, setSelMode] = useState(null);
+  const [pick, setPick] = useState(null);
+  const [lifted, setLifted] = useState(false);
   const consentAt = useRef(null);
   const lastDur = useRef(0);
   const stopping = useRef(false);
   const seenStart = useRef(startTick || 0);
   const seenStop = useRef(stopTick || 0);
+  const chipRef = useRef('');
+  const liftText = useRef('');
+  const lift = useRef({ on: false, timer: null });
+  const cb = useRef({});
+  cb.current = { start: onDragStart, move: onDragMove, end: onDragEnd };
+
+  const chipPan = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onPanResponderTerminationRequest: () => !lift.current.on,
+      onPanResponderGrant: () => {
+        lift.current.on = false;
+        clearTimeout(lift.current.timer);
+        lift.current.timer = setTimeout(() => {
+          lift.current.on = true;
+          liftText.current = chipRef.current;
+          setLifted(true);
+          Keyboard.dismiss();
+          if (cb.current.start) cb.current.start(liftText.current);
+        }, 450);
+      },
+      onPanResponderMove: (_e, g) => {
+        if (lift.current.on) {
+          if (cb.current.move) cb.current.move(g.moveX, g.moveY);
+        } else if (Math.abs(g.dx) > 12 || Math.abs(g.dy) > 12) {
+          clearTimeout(lift.current.timer);
+        }
+      },
+      onPanResponderRelease: (_e, g) => {
+        clearTimeout(lift.current.timer);
+        if (!lift.current.on) return;
+        lift.current.on = false;
+        setLifted(false);
+        if (cb.current.end) cb.current.end(g.moveX, g.moveY, liftText.current);
+      },
+      onPanResponderTerminate: () => {
+        clearTimeout(lift.current.timer);
+        if (!lift.current.on) return;
+        lift.current.on = false;
+        setLifted(false);
+        if (cb.current.end) cb.current.end(-1, -1, '');
+      },
+    })
+  ).current;
 
   const secs = Math.floor((rs.durationMillis || 0) / 1000);
   if (rs.isRecording) lastDur.current = secs;
@@ -129,6 +178,7 @@ export default function Recorder({ visible, supabase, userId, geminiKey, onChang
     const cur = trs[id];
     if (cur == null) return;
     setRenSp(null);
+    setSelMode(null);
     setEditTr({ id, text: cur });
   };
 
@@ -307,6 +357,8 @@ export default function Recorder({ visible, supabase, userId, geminiKey, onChang
           setTrs(c => ({ ...c, [r.id]: null }));
           setEditTr(null);
           setRenSp(null);
+          setSelMode(null);
+          setPick(null);
           await retry(r);
         },
       },
@@ -318,12 +370,45 @@ export default function Recorder({ visible, supabase, userId, geminiKey, onChang
       setTrs(c => ({ ...c, [id]: null }));
       if (editTr && editTr.id === id) setEditTr(null);
       if (renSp && renSp.id === id) setRenSp(null);
+      if (selMode === id) {
+        setSelMode(null);
+        setPick(null);
+      }
       return;
     }
     const r = await supabase.from('life_recordings').select('transcript').eq('id', id).single();
     if (r.error) return setErr(r.error.message);
     setTrs(c => ({ ...c, [id]: r.data.transcript || '(no speech found)' }));
   };
+
+  const toggleSelMode = id => {
+    setSelMode(c => (c === id ? null : id));
+    setPick({ id, idx: [] });
+  };
+
+  const togglePick = (id, i) => {
+    setPick(c => {
+      const cur = c && c.id === id ? c.idx : [];
+      const next = cur.indexOf(i) >= 0 ? cur.filter(x => x !== i) : cur.concat(i).sort((a, b) => a - b);
+      return { id, idx: next };
+    });
+  };
+
+  const pickedOf = id => (pick && pick.id === id ? pick.idx : []);
+
+  const pickText = (id, text) => {
+    const turns = parseTranscript(text);
+    return pickedOf(id).map(i => turns[i]).filter(Boolean).map(turnText).join('\n');
+  };
+
+  const makeFromSel = (text, qid) => {
+    if (!text) return;
+    if (onMakeTask) onMakeTask(text, qid);
+    setPick({ id: selMode, idx: [] });
+  };
+
+  const selText = selMode && trs[selMode] != null ? pickText(selMode, trs[selMode]) : '';
+  if (!lift.current.on) chipRef.current = selText;
 
   const bodyStyle = { color: '#f2f6ff', fontSize: 17, lineHeight: 25 };
 
@@ -366,32 +451,58 @@ export default function Recorder({ visible, supabase, userId, geminiKey, onChang
     );
   };
 
-  const renderTranscript = text => {
+  const renderTranscript = (text, id, selecting) => {
     const turns = parseTranscript(text);
+    const picked = pickedOf(id);
     return (
       <View style={{ marginTop: 8 }}>
-        {turns.map((t, i) => (
-          <View key={i} style={{ marginBottom: 14 }}>
-            {t.plain ? (
-              t.plain.map((p, j) => (
-                <Text key={j} selectable style={[bodyStyle, j > 0 && { marginTop: 10 }]}>{p}</Text>
-              ))
-            ) : (
-              <View style={{ borderLeftWidth: 4, borderLeftColor: t.color, backgroundColor: t.color + '1f', borderRadius: 8, paddingLeft: 12, paddingRight: 10, paddingVertical: 10 }}>
-                <View style={{ flexDirection: 'row', alignItems: 'baseline' }}>
-                  <Text style={{ color: t.color, fontSize: 16, fontWeight: '800' }}>{t.who}</Text>
-                  <Text style={{ color: '#8693a8', fontSize: 13, marginLeft: 8 }}>{t.time}</Text>
-                </View>
-                {t.text.map((p, j) => (
-                  <Text key={j} selectable style={[bodyStyle, { marginTop: j === 0 ? 2 : 10 }]}>{p}</Text>
-                ))}
+        {turns.map((t, i) => {
+          const on = selecting && picked.indexOf(i) >= 0;
+          const body = t.plain ? (
+            t.plain.map((p, j) => (
+              <Text key={j} selectable={!selecting} style={[bodyStyle, j > 0 && { marginTop: 10 }]}>{p}</Text>
+            ))
+          ) : (
+            <View style={{ borderLeftWidth: 4, borderLeftColor: t.color, backgroundColor: t.color + '1f', borderRadius: 8, paddingLeft: 12, paddingRight: 10, paddingVertical: 10 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'baseline' }}>
+                <Text style={{ color: t.color, fontSize: 16, fontWeight: '800' }}>{t.who}</Text>
+                <Text style={{ color: '#8693a8', fontSize: 13, marginLeft: 8 }}>{t.time}</Text>
               </View>
-            )}
-          </View>
-        ))}
+              {t.text.map((p, j) => (
+                <Text key={j} selectable={!selecting} style={[bodyStyle, { marginTop: j === 0 ? 2 : 10 }]}>{p}</Text>
+              ))}
+            </View>
+          );
+          if (!selecting) return <View key={i} style={{ marginBottom: 14 }}>{body}</View>;
+          return (
+            <Pressable key={i} onPress={() => togglePick(id, i)} style={[{ marginBottom: 14, borderRadius: 10, borderWidth: 2, borderColor: 'transparent', padding: 2 }, on && { borderColor: '#78e2c3' }]}>
+              {body}
+              {on && <Text style={{ color: '#78e2c3', fontSize: 13, fontWeight: '800', marginTop: 4 }}>Selected</Text>}
+            </Pressable>
+          );
+        })}
       </View>
     );
   };
+
+  const renderSelectBar = id => (
+    <View style={{ marginTop: 10, padding: 10, borderRadius: 12, borderWidth: 1, borderColor: '#78e2c3' }}>
+      <Text style={s.small}>Tap speaker blocks below to select them. Then hold the chip and drag it onto a Matrix box above, or tap a box name.</Text>
+      {!!selText && (
+        <View {...chipPan.panHandlers} style={{ backgroundColor: lifted ? '#3a4659' : '#1f3a36', borderColor: '#78e2c3', borderWidth: 1, borderRadius: 14, padding: 10, marginTop: 8, opacity: lifted ? 0.6 : 1 }}>
+          <Text style={{ color: '#78e2c3', fontSize: 12, fontWeight: '800' }}>Hold and drag to a Matrix box</Text>
+          <Text style={{ color: '#f2f6ff', fontSize: 15, marginTop: 4 }} numberOfLines={3}>{selText}</Text>
+        </View>
+      )}
+      {!!selText && (
+        <View style={s.row}>
+          {Q.map(q => (
+            <Btn key={q.id} label={q.action} color={q.color} onPress={() => makeFromSel(selText, q.id)} />
+          ))}
+        </View>
+      )}
+    </View>
+  );
 
   const dropSuggestion = async (r, key) => {
     const rest = (r.suggestions || []).filter(x => x.key !== key);
@@ -497,6 +608,7 @@ export default function Recorder({ visible, supabase, userId, geminiKey, onChang
         const stale = r.status === 'processing' && Date.now() - new Date(r.created_at).getTime() > 25 * 60 * 1000;
         const editing = !!editT && editT.id === r.id;
         const editingTr = !!editTr && editTr.id === r.id;
+        const selecting = selMode === r.id;
         return (
           <View key={r.id} style={s.card}>
             <Pressable onPress={() => setOpenId(open ? null : r.id)}>
@@ -534,9 +646,10 @@ export default function Recorder({ visible, supabase, userId, geminiKey, onChang
                   </View>
                 ))}
                 {sugg.length > 1 && <View style={[s.row, { justifyContent: 'flex-end' }]}><Btn solid label='Approve all' onPress={() => approveAll(r)} /></View>}
-                {r.status === 'done' && <View style={s.row}><Btn label={trs[r.id] != null ? 'Hide transcript' : 'Show transcript'} color='#7ab8ff' onPress={() => showTranscript(r.id)} />{trs[r.id] != null && !editingTr && <Btn label='Edit transcript' color='#78e2c3' onPress={() => startEditTr(r.id)} />}{!!r.audio_path && <Btn label='Redo transcript' color='#ffd180' onPress={() => redo(r)} />}</View>}
+                {r.status === 'done' && <View style={s.row}><Btn label={trs[r.id] != null ? 'Hide transcript' : 'Show transcript'} color='#7ab8ff' onPress={() => showTranscript(r.id)} />{trs[r.id] != null && !editingTr && <Btn label='Edit transcript' color='#78e2c3' onPress={() => startEditTr(r.id)} />}{trs[r.id] != null && !editingTr && <Btn label={selecting ? 'Stop selecting' : 'Select for tasks'} color='#78e2c3' solid={selecting} onPress={() => toggleSelMode(r.id)} />}{!!r.audio_path && <Btn label='Redo transcript' color='#ffd180' onPress={() => redo(r)} />}</View>}
+                {trs[r.id] != null && !editingTr && selecting && renderSelectBar(r.id)}
                 {trs[r.id] != null && !editingTr && renderSpeakers(r, trs[r.id])}
-                {trs[r.id] != null && !editingTr && renderTranscript(trs[r.id])}
+                {trs[r.id] != null && !editingTr && renderTranscript(trs[r.id], r.id, selecting)}
                 {editingTr && (
                   <View style={{ marginTop: 8 }}>
                     <Text style={s.small}>Edit the text. Keep each speaker line as 0:00 Name: words, with a blank line between turns, so the colors still work.</Text>
