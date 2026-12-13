@@ -24,8 +24,10 @@ export default function DayCard({ tasks, events, today, hour, onMoveTomorrow, on
     ? doneToday.length + ' done, ' + left.length + ' left'
     : appts.length + ' appts, ' + goals.length + ' goals, ' + left.length + ' tasks';
 
+  const shape = compact ? { flex: 1, minHeight: 58, borderRadius: 12, paddingVertical: 8, paddingHorizontal: 10 } : null;
+
   return (
-    <View style={[s.card, { marginBottom: compact ? 6 : 8 }, compact && { paddingVertical: 8, paddingHorizontal: 10 }]}>
+    <View style={[s.card, { marginBottom: compact ? 6 : 8 }, shape]}>
       <Pressable onPress={onToggle}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
           <Text style={[s.cardTitle, compact && { fontSize: 14 }, { flexShrink: 1, marginRight: 6 }]} numberOfLines={1}>{title}</Text>

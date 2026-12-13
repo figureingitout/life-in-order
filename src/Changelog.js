@@ -3,6 +3,9 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.51', items: [
+    'The Evening recap (or Good morning) card and the This week card now keep the same shape side by side: same height, corners, padding and title style, and both say Show or Hide.',
+  ] },
   { v: 'v0.0.50', items: [
     'Sheets (Feedback, Ask AI, time editor, version list) are easier to swipe down: the grab area at the top is taller and a shorter, slower pull now closes them.',
   ] },
