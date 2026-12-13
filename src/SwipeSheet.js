@@ -15,8 +15,8 @@ export default function SwipeSheet({ onClose, children }) {
         if (g.dy > 0) y.setValue(g.dy);
       },
       onPanResponderRelease: (_e, g) => {
-        if (g.dy > 90 || g.vy > 1.0) {
-          Animated.timing(y, { toValue: 800, duration: 160, useNativeDriver: true }).start(() => {
+        if (g.dy > 45 || g.vy > 0.4) {
+          Animated.timing(y, { toValue: 900, duration: 160, useNativeDriver: true }).start(() => {
             y.setValue(0);
             closeRef.current();
           });
@@ -32,8 +32,8 @@ export default function SwipeSheet({ onClose, children }) {
 
   return (
     <Animated.View style={[s.sheet, { transform: [{ translateY: y }] }]}>
-      <View {...pan.panHandlers} style={{ paddingTop: 12, paddingBottom: 10, alignItems: 'center' }}>
-        <View style={{ width: 48, height: 5, borderRadius: 3, backgroundColor: '#4a5a78' }} />
+      <View {...pan.panHandlers} style={{ paddingTop: 18, paddingBottom: 22, alignItems: 'center', minHeight: 64 }}>
+        <View style={{ width: 56, height: 6, borderRadius: 3, backgroundColor: '#6b7f9e' }} />
       </View>
       {children}
     </Animated.View>

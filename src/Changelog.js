@@ -3,6 +3,9 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.50', items: [
+    'Sheets (Feedback, Ask AI, time editor, version list) are easier to swipe down: the grab area at the top is taller and a shorter, slower pull now closes them.',
+  ] },
   { v: 'v0.0.49', items: [
     'Version history in Settings is now a collapsed card at the bottom. Tap it to show every version, tap again to hide.',
   ] },
