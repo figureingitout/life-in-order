@@ -18,7 +18,7 @@ import { TimeWheels, LengthWheel, TimeRow } from './src/Wheel';
 import { AIPanel, FeedbackPanel, SiriPanel } from './src/Panels';
 import { VersionList } from './src/Changelog';
 
-const VERSION = 'v0.0.47';
+const VERSION = 'v0.0.48';
 const KEY_STORE = 'life_in_order_gemini_key';
 const CAP_STORE = 'life_in_order_capacity';
 const HRS_STORE = 'life_in_order_hours';
@@ -49,6 +49,7 @@ const FAN_ITEMS = [
 
 export default function App() {
   const scrollRef = useRef(null);
+  const recScrollRef = useRef(null);
   const planRef = useRef(null);
   const scrolledRef = useRef(false);
   const legacyRef = useRef(false);
@@ -540,9 +541,16 @@ export default function App() {
     }
     return null;
   };
+  const makeTask = (t, qid) => {
+    if (!t || !qid) return;
+    setDropMsg('Added to ' + qOf(qid).action);
+    setTimeout(() => setDropMsg(''), 2500);
+    run(supabase.from('life_tasks').insert({ title: t, quadrant: qid, area: 'Personal' }));
+  };
   const onDragStart = t => {
     setDrag({ text: t, x: -1, y: -1, over: null });
-    if (scrollRef.current) scrollRef.current.scrollTo({ y: 0, animated: false });
+    const sc = recRef.current ? recScrollRef : scrollRef;
+    if (sc.current) sc.current.scrollTo({ y: 0, animated: false });
     setTimeout(measureTiles, 150);
   };
   const onDragMove = (x, y) => {
@@ -554,9 +562,7 @@ export default function App() {
     const over = x >= 0 ? hitTile(x, y) : null;
     setDrag(null);
     if (!over || !t) return;
-    setDropMsg('Added to ' + qOf(over).action);
-    setTimeout(() => setDropMsg(''), 2500);
-    run(supabase.from('life_tasks').insert({ title: t, quadrant: over, area: 'Personal' }));
+    makeTask(t, over);
   };
 
   const askAI = async mode => {
@@ -1325,8 +1331,9 @@ export default function App() {
             </ScrollView>
           ))}
           <View style={recVisible ? { flex: 1 } : { display: 'none' }}>
-            <ScrollView style={{ flex: 1 }} contentContainerStyle={[s.inner, { paddingBottom: 96 }]} keyboardShouldPersistTaps='handled'>
-              <Recorder visible={recVisible} supabase={supabase} userId={session.user.id} geminiKey={geminiKey} onChanged={load} startTick={recTick} stopTick={stopTick} onState={setRecState} />
+            <ScrollView ref={recScrollRef} style={{ flex: 1 }} contentContainerStyle={[s.inner, { paddingBottom: 96 }]} keyboardShouldPersistTaps='handled'>
+              {recVisible && <View style={{ marginBottom: 12 }}>{quad ? renderQuadrant() : renderMatrix()}</View>}
+              <Recorder visible={recVisible} supabase={supabase} userId={session.user.id} geminiKey={geminiKey} onChanged={load} startTick={recTick} stopTick={stopTick} onState={setRecState} onDragStart={onDragStart} onDragMove={onDragMove} onDragEnd={onDragEnd} onMakeTask={makeTask} />
             </ScrollView>
           </View>
         </View>
