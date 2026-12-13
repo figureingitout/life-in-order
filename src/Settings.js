@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { View, Text, Alert } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { s } from './styles';
-import { Btn } from './ui';
+import { Btn, Input } from './ui';
 import { TimeWheels } from './Wheel';
 import { WEEKDAYS, CAPS } from './util';
 import VersionHistory from './Changelog';
@@ -73,6 +73,22 @@ export function availHours(hrs, ds, cap) {
 export default function Settings({ hrs, setHrs, themeMode, setThemeMode, cap, saveCap }) {
   const [edit, setEdit] = useState(null);
   const [recAsk, setRecAsk] = useState(true);
+  const isPreset = CAPS.indexOf(cap) >= 0;
+  const [capDraft, setCapDraft] = useState(isPreset ? '' : String(cap));
+  const [capErr, setCapErr] = useState('');
+  useEffect(() => {
+    if (CAPS.indexOf(cap) < 0) setCapDraft(String(cap));
+    else setCapDraft('');
+  }, [cap]);
+  const saveCustomCap = () => {
+    const n = parseFloat(String(capDraft).replace(',', '.'));
+    if (!isFinite(n) || n < 0.5 || n > 24) {
+      setCapErr('Enter a number of hours from 0.5 to 24.');
+      return;
+    }
+    setCapErr('');
+    saveCap(Math.round(n * 2) / 2);
+  };
   useEffect(() => {
     AsyncStorage.getItem(REC_ASK_KEY).then(v => {
       if (v === 'off') setRecAsk(false);
@@ -187,12 +203,27 @@ export default function Settings({ hrs, setHrs, themeMode, setThemeMode, cap, sa
 
       <View style={s.card}>
         <Text style={s.cardTitle}>Daily capacity</Text>
-        <Text style={s.small}>How many hours of scheduled time is a full day for you. Used when available hours are off.</Text>
+        <Text style={s.small}>How many hours of scheduled time is a full day for you. Used when available hours are off. Pick a preset or type your own.</Text>
         <View style={s.row}>
           {CAPS.map(v => (
             <Btn key={v} label={v + ' h'} color='#78e2c3' solid={cap === v} onPress={() => saveCap(v)} />
           ))}
         </View>
+        <Text style={[s.small, { marginTop: 10 }]}>{isPreset ? 'Custom hours' : 'Custom: ' + cap + ' h'}</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+          <Input
+            style={[s.input, { flex: 1, marginBottom: 0, marginRight: 8 }]}
+            placeholder='For example 7.5'
+            placeholderTextColor='#8693a8'
+            keyboardType='decimal-pad'
+            value={capDraft}
+            onChangeText={v => { setCapDraft(v); setCapErr(''); }}
+            onSubmitEditing={saveCustomCap}
+            returnKeyType='done'
+          />
+          <Btn solid={!isPreset} label='Set' color='#78e2c3' onPress={saveCustomCap} />
+        </View>
+        {!!capErr && <Text style={[s.small, { color: '#ff9797', marginTop: 6 }]}>{capErr}</Text>}
       </View>
 
       <View style={s.card}>

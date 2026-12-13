@@ -3,6 +3,9 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.52', items: [
+    'Daily capacity in Settings now has a box for your own number of hours, from 0.5 to 24 in half-hour steps. Type it and tap Set. The 6, 8, 10 and 12 presets still work.',
+  ] },
   { v: 'v0.0.51', items: [
     'The Evening recap (or Good morning) card and the This week card now keep the same shape side by side: same height, corners, padding and title style, and both say Show or Hide.',
   ] },
