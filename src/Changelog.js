@@ -3,6 +3,10 @@ import { View, Text } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.48', items: [
+    'The Matrix now also sits at the top of the Audio page, and the separate Matrix page is gone.',
+    'In an open transcript, tap Select for tasks, then tap the speaker blocks you want. Hold the green chip and drag it onto a Matrix box, or tap a box name, to make one task from everything selected.',
+  ] },
   { v: 'v0.0.47', items: [
     'In an open note, highlight text, or just put the cursor on a line, then hold the green chip and drag it onto a Matrix box to make a task. The note is not changed.',
     'A highlight over several lines becomes one task. Bullet and number markers are dropped from the title.',
