@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { View, Text, Pressable, Alert, Linking, PanResponder, Keyboard } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useAudioRecorder, useAudioRecorderState, requestRecordingPermissionsAsync, setAudioModeAsync, IOSOutputFormat, AudioQuality } from 'expo-audio';
+import { useAudioRecorder, useAudioRecorderState, requestRecordingPermissionsAsync, setAudioModeAsync, createAudioPlayer, IOSOutputFormat, AudioQuality } from 'expo-audio';
 import { s } from './styles';
 import { Btn, Input } from './ui';
 import { REC_ASK_KEY } from './Settings';
@@ -58,6 +58,32 @@ const parseTranscript = text => {
 
 const turnText = t => (t.plain ? t.plain : t.text || []).join('\n');
 
+const toSec = str => {
+  const p = String(str).split(':').map(Number);
+  return p.length === 3 ? p[0] * 3600 + p[1] * 60 + p[2] : p[0] * 60 + p[1];
+};
+
+const buildQueue = (turns, idxList) => {
+  const out = [];
+  idxList.forEach(i => {
+    const t = turns[i];
+    if (!t || !t.time) return;
+    const start = toSec(t.time);
+    let end = null;
+    for (let j = i + 1; j < turns.length; j++) {
+      if (turns[j].time) {
+        const e = toSec(turns[j].time);
+        if (e > start) {
+          end = e;
+          break;
+        }
+      }
+    }
+    out.push({ i, start, end });
+  });
+  return out;
+};
+
 const renameInTranscript = (text, oldName, newName) => {
   const parts = String(text || '').split(/(\n\s*\n)/);
   return parts
@@ -85,6 +111,7 @@ export default function Recorder({ visible, supabase, userId, geminiKey, onChang
   const [selMode, setSelMode] = useState(null);
   const [pick, setPick] = useState(null);
   const [lifted, setLifted] = useState(false);
+  const [playNow, setPlayNow] = useState(null);
   const consentAt = useRef(null);
   const lastDur = useRef(0);
   const stopping = useRef(false);
@@ -95,6 +122,11 @@ export default function Recorder({ visible, supabase, userId, geminiKey, onChang
   const lift = useRef({ on: false, timer: null });
   const cb = useRef({});
   cb.current = { start: onDragStart, move: onDragMove, end: onDragEnd };
+  const playerRef = useRef(null);
+  const playerRid = useRef(null);
+  const qRef = useRef({ q: [], k: 0 });
+  const advancing = useRef(false);
+  const onStatusRef = useRef(null);
 
   const chipPan = useRef(
     PanResponder.create({
@@ -142,6 +174,16 @@ export default function Recorder({ visible, supabase, userId, geminiKey, onChang
     if (onState) onState({ rec: !!rs.isRecording, secs: rs.isRecording ? secs : 0 });
   }, [rs.isRecording, secs]);
 
+  useEffect(() => () => {
+    const p = playerRef.current;
+    playerRef.current = null;
+    if (p) {
+      try {
+        p.remove();
+      } catch (e) {}
+    }
+  }, []);
+
   const loadRecs = useCallback(async () => {
     const r = await supabase.from('life_recordings').select(COLS).order('created_at', { ascending: false }).limit(30);
     if (r.error) setErr(r.error.message);
@@ -163,6 +205,108 @@ export default function Recorder({ visible, supabase, userId, geminiKey, onChang
 
   const patchRow = (id, fields) => supabase.from('life_recordings').update(fields).eq('id', id);
 
+  const stopPlay = () => {
+    qRef.current = { q: [], k: 0 };
+    setPlayNow(null);
+    const p = playerRef.current;
+    if (p) {
+      try {
+        p.pause();
+      } catch (e) {}
+    }
+  };
+
+  const dropPlayer = () => {
+    const p = playerRef.current;
+    playerRef.current = null;
+    playerRid.current = null;
+    qRef.current = { q: [], k: 0 };
+    setPlayNow(null);
+    if (p) {
+      try {
+        p.pause();
+        p.remove();
+      } catch (e) {}
+    }
+  };
+
+  const advance = async () => {
+    const { q, k } = qRef.current;
+    const next = q[k + 1];
+    if (!next) {
+      stopPlay();
+      return;
+    }
+    qRef.current = { q, k: k + 1 };
+    setPlayNow(c => (c ? { ...c, i: next.i } : c));
+    const p = playerRef.current;
+    if (p) {
+      await p.seekTo(next.start);
+      p.play();
+    }
+  };
+
+  onStatusRef.current = st => {
+    const cur = qRef.current.q[qRef.current.k];
+    if (!cur || advancing.current || !st) return;
+    const done = st.didJustFinish || (cur.end != null && st.currentTime >= cur.end - 0.05);
+    if (!done) return;
+    advancing.current = true;
+    advance()
+      .catch(() => stopPlay())
+      .then(() => {
+        advancing.current = false;
+      });
+  };
+
+  const startPlay = async (r, queue, who) => {
+    if (!r.audio_path || queue.length === 0) return;
+    setErr('');
+    try {
+      let p = playerRef.current;
+      if (!p || playerRid.current !== r.id) {
+        dropPlayer();
+        const u = await supabase.storage.from('recordings').createSignedUrl(r.audio_path, 3600);
+        if (u.error || !u.data || !u.data.signedUrl) {
+          setErr('Could not load the audio: ' + (u.error ? u.error.message : 'unknown error'));
+          return;
+        }
+        p = createAudioPlayer({ uri: u.data.signedUrl }, { updateInterval: 100 });
+        p.addListener('playbackStatusUpdate', st => {
+          if (onStatusRef.current) onStatusRef.current(st);
+        });
+        playerRef.current = p;
+        playerRid.current = r.id;
+        for (let n = 0; n < 50 && p.isLoaded === false; n++) {
+          await new Promise(res => setTimeout(res, 100));
+        }
+      }
+      await setAudioModeAsync({ playsInSilentMode: true, allowsRecording: false });
+      qRef.current = { q: queue, k: 0 };
+      setPlayNow({ id: r.id, i: queue[0].i, who: who || null });
+      await p.seekTo(queue[0].start);
+      p.play();
+    } catch (e) {
+      stopPlay();
+      setErr('Could not play the audio: ' + String((e && e.message) || e));
+    }
+  };
+
+  const playTurn = (r, text, i) => {
+    if (playNow && playNow.id === r.id && playNow.i === i && !playNow.who) return stopPlay();
+    startPlay(r, buildQueue(parseTranscript(text), [i]), null);
+  };
+
+  const playSpeaker = (r, text, label) => {
+    if (playNow && playNow.id === r.id && playNow.who === label) return stopPlay();
+    const turns = parseTranscript(text);
+    const idx = [];
+    turns.forEach((t, i) => {
+      if (t.who === label) idx.push(i);
+    });
+    startPlay(r, buildQueue(turns, idx), label);
+  };
+
   const saveTitle = async () => {
     const e = editT;
     if (!e) return;
@@ -177,6 +321,7 @@ export default function Recorder({ visible, supabase, userId, geminiKey, onChang
   const startEditTr = id => {
     const cur = trs[id];
     if (cur == null) return;
+    stopPlay();
     setRenSp(null);
     setSelMode(null);
     setEditTr({ id, text: cur });
@@ -205,6 +350,7 @@ export default function Recorder({ visible, supabase, userId, geminiKey, onChang
     const cur = trs[e.id];
     if (!rec || cur == null) return setRenSp(null);
     setErr('');
+    stopPlay();
     const nextText = renameInTranscript(cur, e.old, name);
     const seen = {};
     const nextSp = (Array.isArray(rec.speakers) ? rec.speakers : [])
@@ -271,6 +417,7 @@ export default function Recorder({ visible, supabase, userId, geminiKey, onChang
 
   const beginRec = async () => {
     setErr('');
+    dropPlayer();
     try {
       const p = await requestRecordingPermissionsAsync();
       if (!p.granted) return setErr('Microphone access is off. Turn it on in Settings > Life In Order.');
@@ -354,6 +501,7 @@ export default function Recorder({ visible, supabase, userId, geminiKey, onChang
       {
         text: 'Redo',
         onPress: async () => {
+          dropPlayer();
           setTrs(c => ({ ...c, [r.id]: null }));
           setEditTr(null);
           setRenSp(null);
@@ -367,6 +515,7 @@ export default function Recorder({ visible, supabase, userId, geminiKey, onChang
 
   const showTranscript = async id => {
     if (trs[id] != null) {
+      if (playNow && playNow.id === id) stopPlay();
       setTrs(c => ({ ...c, [id]: null }));
       if (editTr && editTr.id === id) setEditTr(null);
       if (renSp && renSp.id === id) setRenSp(null);
@@ -423,10 +572,11 @@ export default function Recorder({ visible, supabase, userId, geminiKey, onChang
     return (
       <View style={{ marginTop: 8 }}>
         <Pressable onPress={() => setSpkOpen(c => ({ ...c, [r.id]: !c[r.id] }))} style={{ paddingVertical: 8 }}>
-          <Text style={{ color: '#7ab8ff', fontSize: 14, fontWeight: '700' }}>{open ? 'Hide speaker details' : 'Speakers (' + list.length + ') - tap to rename or see why'}</Text>
+          <Text style={{ color: '#7ab8ff', fontSize: 14, fontWeight: '700' }}>{open ? 'Hide speaker details' : 'Speakers (' + list.length + ') - tap to rename, play or see why'}</Text>
         </Pressable>
         {open && list.map((p, i) => {
           const renaming = !!renSp && renSp.id === r.id && renSp.old === p.label;
+          const playingAll = !!playNow && playNow.id === r.id && playNow.who === p.label;
           return (
             <View key={i} style={{ borderLeftWidth: 4, borderLeftColor: colors[p.label] || '#5b6a82', paddingLeft: 10, marginBottom: 10 }}>
               <Text style={{ color: colors[p.label] || '#f2f6ff', fontSize: 15, fontWeight: '800' }}>{p.label}</Text>
@@ -442,6 +592,7 @@ export default function Recorder({ visible, supabase, userId, geminiKey, onChang
               ) : (
                 <View style={s.row}>
                   <Btn label='Rename' color='#7ab8ff' onPress={() => setRenSp({ id: r.id, old: p.label, text: p.label })} />
+                  {!!r.audio_path && <Btn solid={playingAll} label={playingAll ? 'Stop' : 'Play all of ' + p.label} color={colors[p.label] || '#78e2c3'} onPress={() => playSpeaker(r, text, p.label)} />}
                 </View>
               )}
             </View>
@@ -454,19 +605,29 @@ export default function Recorder({ visible, supabase, userId, geminiKey, onChang
   const renderTranscript = (text, id, selecting) => {
     const turns = parseTranscript(text);
     const picked = pickedOf(id);
+    const rec = recs.find(x => x.id === id);
+    const canPlay = !!(rec && rec.audio_path) && !selecting;
     return (
       <View style={{ marginTop: 8 }}>
         {turns.map((t, i) => {
           const on = selecting && picked.indexOf(i) >= 0;
+          const now = !!playNow && playNow.id === id && playNow.i === i;
           const body = t.plain ? (
             t.plain.map((p, j) => (
               <Text key={j} selectable={!selecting} style={[bodyStyle, j > 0 && { marginTop: 10 }]}>{p}</Text>
             ))
           ) : (
-            <View style={{ borderLeftWidth: 4, borderLeftColor: t.color, backgroundColor: t.color + '1f', borderRadius: 8, paddingLeft: 12, paddingRight: 10, paddingVertical: 10 }}>
-              <View style={{ flexDirection: 'row', alignItems: 'baseline' }}>
-                <Text style={{ color: t.color, fontSize: 16, fontWeight: '800' }}>{t.who}</Text>
-                <Text style={{ color: '#8693a8', fontSize: 13, marginLeft: 8 }}>{t.time}</Text>
+            <View style={{ borderLeftWidth: 4, borderLeftColor: t.color, backgroundColor: t.color + (now ? '40' : '1f'), borderRadius: 8, paddingLeft: 12, paddingRight: 10, paddingVertical: 10 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                <View style={{ flexDirection: 'row', alignItems: 'baseline', flex: 1 }}>
+                  <Text style={{ color: t.color, fontSize: 16, fontWeight: '800' }}>{t.who}</Text>
+                  <Text style={{ color: '#8693a8', fontSize: 13, marginLeft: 8 }}>{t.time}</Text>
+                </View>
+                {canPlay && (
+                  <Pressable onPress={() => playTurn(rec, text, i)} hitSlop={8} style={{ paddingHorizontal: 14, paddingVertical: 6, borderRadius: 14, borderWidth: 1, borderColor: t.color, backgroundColor: now ? t.color : 'transparent' }}>
+                    <Text style={{ color: now ? '#10241f' : t.color, fontWeight: '800', fontSize: 13 }}>{now ? 'Stop' : 'Play'}</Text>
+                  </Pressable>
+                )}
               </View>
               {t.text.map((p, j) => (
                 <Text key={j} selectable={!selecting} style={[bodyStyle, { marginTop: j === 0 ? 2 : 10 }]}>{p}</Text>
@@ -554,6 +715,7 @@ export default function Recorder({ visible, supabase, userId, geminiKey, onChang
         text: 'Delete',
         style: 'destructive',
         onPress: async () => {
+          if (playerRid.current === r.id) dropPlayer();
           if (r.audio_path) await supabase.storage.from('recordings').remove([r.audio_path]);
           const d = await supabase.from('life_recordings').delete().eq('id', r.id);
           if (d.error) setErr(d.error.message);
