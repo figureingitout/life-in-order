@@ -18,7 +18,7 @@ import { TimeWheels, LengthWheel, TimeRow } from './src/Wheel';
 import { AIPanel, FeedbackPanel, SiriPanel } from './src/Panels';
 import { VersionList } from './src/Changelog';
 
-const VERSION = 'v0.0.53';
+const VERSION = 'v0.0.54';
 const KEY_STORE = 'life_in_order_gemini_key';
 const CAP_STORE = 'life_in_order_capacity';
 const HRS_STORE = 'life_in_order_hours';
@@ -329,9 +329,50 @@ export default function App() {
     await run(supabase.from('life_tasks').update({ quadrant: q, area: a, ai_quadrant: null, ai_area: null }).eq('id', t.id));
   };
 
+  const captureList = async (body, count, silent, forcedDate) => {
+    setCapBusy(true);
+    setPending(null);
+    setCapMsg('');
+    setPlacedDateOpen(false);
+    const now = new Date();
+    const opts = { body: { mode: 'sort', text: body, today: toStr(now), weekday: WEEKDAYS[now.getDay()] } };
+    if (geminiKey) opts.headers = { 'x-gemini-key': geminiKey };
+    const { data, error } = await supabase.functions.invoke('ai-sort', opts);
+    const list = data && Array.isArray(data.suggestions) ? data.suggestions.filter(x => x && x.title && x.quadrant) : [];
+    if (error || !data || data.error || list.length === 0) {
+      setCapBusy(false);
+      if (!silent) {
+        setPending(body);
+        setCapMsg((data && data.detail ? data.detail : 'The AI could not sort that list right now.') + ' Pick a box yourself.');
+      }
+      return false;
+    }
+    const rows = list.map(x => ({
+      title: x.title,
+      quadrant: x.quadrant,
+      area: x.area || 'Personal',
+      due_date: forcedDate || x.due_date || null,
+      ai_quadrant: x.quadrant,
+      ai_area: x.area || 'Personal',
+    }));
+    const ins = await supabase.from('life_tasks').insert(rows);
+    setCapBusy(false);
+    if (ins.error) {
+      setErr(ins.error.message);
+      return false;
+    }
+    setPlaced(null);
+    setDropMsg('Added ' + rows.length + (rows.length === 1 ? ' task' : ' tasks') + (rows.length < count ? ' from ' + count + ' lines' : ''));
+    setTimeout(() => setDropMsg(''), 3500);
+    await load();
+    return true;
+  };
+
   const captureNote = async (raw, silent, forcedDate) => {
     const body = (raw || '').trim();
     if (!body) return false;
+    const itemCount = body.split('\n').map(l => l.replace(/^\s*(?:[-*\u2022]|\d+[.)])\s+/, '').trim()).filter(Boolean).length;
+    if (itemCount > 1) return captureList(body, itemCount, silent, forcedDate);
     setCapBusy(true);
     setPending(null);
     setCapMsg('');

@@ -3,6 +3,10 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.54', items: [
+    'Quick capture now handles a pasted list. If the note has more than one line, each line becomes its own task and the AI sorts every one into a box. A short message tells you how many were added.',
+    'A single line still works as before, with the Move, Date and Undo buttons.',
+  ] },
   { v: 'v0.0.53', items: [
     'Notes now have bullet and numbered lists. In an open note, tap Bullets or Numbers to turn the current line, or every line you have highlighted, into a list. Tap again to turn it off.',
     'Press return at the end of a list item to start the next one. Numbers count up by themselves. Press return on an empty item to end the list.',
