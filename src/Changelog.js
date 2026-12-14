@@ -3,6 +3,12 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.57', items: [
+    'Shake to undo. Shake the phone twice to bring back the last task or appointment you deleted. A prompt asks you to confirm. It remembers the last 10 deletes and forgets them when you close the app.',
+    'After every delete, a Deleted bar appears for a few seconds with an Undo button, for when shaking is not handy.',
+    'It covers slide to delete, the Delete button on cards, and the Delete button in the time editor. Notes and recordings are not covered. Shake does nothing while you are recording.',
+    'The shake strength needs tuning on your phone.',
+  ] },
   { v: 'v0.0.56', items: [
     'Slide to delete. Drag a row to the left to show a red Delete button, then tap it. A short drag snaps back and nothing is deleted.',
     'It works on Today (hour rows, all-day appointments, No time yet, Not finished, appointment outcome review), the radar list, tasks inside Matrix boxes, and the Calendar day lists.',
