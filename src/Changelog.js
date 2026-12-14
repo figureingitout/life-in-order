@@ -3,6 +3,11 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.56', items: [
+    'Slide to delete. Drag a row to the left to show a red Delete button, then tap it. A short drag snaps back and nothing is deleted.',
+    'It works on Today (hour rows, all-day appointments, No time yet, Not finished, appointment outcome review), the radar list, tasks inside Matrix boxes, and the Calendar day lists.',
+    'It is not on notes or recordings yet. A delete cannot be taken back until shake to undo arrives.',
+  ] },
   { v: 'v0.0.55', items: [
     'In an open transcript, every speaker block now has a Play button. It plays just that block, from its time stamp to the next one, and turns into Stop while it plays.',
     'Under Speakers, tap Play all of a name to hear every block by that speaker, one after another.',

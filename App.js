@@ -12,13 +12,14 @@ import Fan from './src/Fan';
 import Settings, { mergeHours, dayWin, isAvail, availHours } from './src/Settings';
 import Recorder from './src/Recorder';
 import SwipeSheet from './src/SwipeSheet';
+import SwipeRow from './src/SwipeRow';
 import DrawEditor, { DrawingView } from './src/Draw';
 import TodayScreen from './src/TodayScreen';
 import { TimeWheels, LengthWheel, TimeRow } from './src/Wheel';
 import { AIPanel, FeedbackPanel, SiriPanel } from './src/Panels';
 import { VersionList } from './src/Changelog';
 
-const VERSION = 'v0.0.55';
+const VERSION = 'v0.0.56';
 const KEY_STORE = 'life_in_order_gemini_key';
 const CAP_STORE = 'life_in_order_capacity';
 const HRS_STORE = 'life_in_order_hours';
@@ -277,6 +278,7 @@ export default function App() {
   };
   const toggle = t => run(supabase.from('life_tasks').update({ done: !t.done }).eq('id', t.id));
   const remove = id => run(supabase.from('life_tasks').delete().eq('id', id));
+  const removeEvent = id => run(supabase.from('life_events').delete().eq('id', id));
   const setDue = (id, str) => {
     setDateFor(null);
     return run(supabase.from('life_tasks').update({ due_date: str, ...(str ? {} : { start_time: null, duration_min: null }) }).eq('id', id));
@@ -968,32 +970,36 @@ export default function App() {
     const overdue = t.due_date && t.due_date < today && !t.done;
     const q = qOf(t.quadrant);
     return (
-      <View key={t.id} style={[s.task, { marginTop: 10, borderLeftWidth: t.start_time ? 4 : 0, borderLeftColor: q.color }]}>
-        <Text style={s.body}>{t.title}</Text>
-        <Text style={[s.small, overdue && { color: '#ff9797' }]}>{t.area + (t.start_time ? ' - ' + rangeStr(t.start_time, t.duration_min) : '') + (t.due_date ? ' - due ' + niceDate(t.due_date) + (overdue ? ' (overdue)' : '') : '') + (impText(t.importance) ? ' - ' + impText(t.importance) : '') + (t.prep_min ? ' - prep ' + prepText(t.prep_min) : '') + (t.ai_quadrant ? ' - placed by AI' : '')}</Text>
-        <View style={[s.row, { justifyContent: 'flex-end' }]}>
-          <Btn label='Delete' color='#ff6b6b' onPress={() => remove(t.id)} />
-          {showMove && <Btn label={'Make ' + otherArea(t.area)} color='#b8c5d8' onPress={() => adjust(t, t.quadrant, otherArea(t.area))} />}
-          {showMove && Q.filter(x => x.id !== t.quadrant).map(x => (
-            <Btn key={x.id} label={'Move: ' + x.action} color={x.color} onPress={() => adjust(t, x.id, t.area)} />
-          ))}
-          <Btn label='Date' color='#ffd180' onPress={() => setDateFor(dateFor === t.id ? null : t.id)} />
-          <Btn label='Edit / time' color='#7ab8ff' onPress={() => openTaskTime(t, true)} />
-          <Btn solid label='Done' onPress={() => toggle(t)} />
+      <SwipeRow key={t.id} onDelete={() => remove(t.id)}>
+        <View style={[s.task, { marginTop: 10, borderLeftWidth: t.start_time ? 4 : 0, borderLeftColor: q.color }]}>
+          <Text style={s.body}>{t.title}</Text>
+          <Text style={[s.small, overdue && { color: '#ff9797' }]}>{t.area + (t.start_time ? ' - ' + rangeStr(t.start_time, t.duration_min) : '') + (t.due_date ? ' - due ' + niceDate(t.due_date) + (overdue ? ' (overdue)' : '') : '') + (impText(t.importance) ? ' - ' + impText(t.importance) : '') + (t.prep_min ? ' - prep ' + prepText(t.prep_min) : '') + (t.ai_quadrant ? ' - placed by AI' : '')}</Text>
+          <View style={[s.row, { justifyContent: 'flex-end' }]}>
+            <Btn label='Delete' color='#ff6b6b' onPress={() => remove(t.id)} />
+            {showMove && <Btn label={'Make ' + otherArea(t.area)} color='#b8c5d8' onPress={() => adjust(t, t.quadrant, otherArea(t.area))} />}
+            {showMove && Q.filter(x => x.id !== t.quadrant).map(x => (
+              <Btn key={x.id} label={'Move: ' + x.action} color={x.color} onPress={() => adjust(t, x.id, t.area)} />
+            ))}
+            <Btn label='Date' color='#ffd180' onPress={() => setDateFor(dateFor === t.id ? null : t.id)} />
+            <Btn label='Edit / time' color='#7ab8ff' onPress={() => openTaskTime(t, true)} />
+            <Btn solid label='Done' onPress={() => toggle(t)} />
+          </View>
+          {dateFor === t.id && dateOptions(str => setDue(t.id, str))}
         </View>
-        {dateFor === t.id && dateOptions(str => setDue(t.id, str))}
-      </View>
+      </SwipeRow>
     );
   };
 
   const eventCard = e => (
-    <View key={e.id} style={[s.event, e.status === 'completed' && { opacity: 0.7 }, e.status === 'missed' && { borderLeftWidth: 4, borderLeftColor: '#ff6b6b' }]}>
-      <Text style={[s.body, e.status === 'completed' && s.done]}>{e.title}</Text>
-      <Text style={[s.small, e.status === 'missed' && { color: '#ff9797' }]}>{'Appointment - ' + (e.start_time ? rangeStr(e.start_time, e.duration_min) : 'All day') + (impText(e.importance) ? ' - ' + impText(e.importance) : '') + (e.prep_min ? ' - prep ' + prepText(e.prep_min) : '') + statusTag(e.status)}</Text>
-      <View style={[s.row, { justifyContent: 'flex-end' }]}>
-        <Btn label='Edit' color='#7ab8ff' onPress={() => openEditEvent(e)} />
+    <SwipeRow key={e.id} onDelete={() => removeEvent(e.id)}>
+      <View style={[s.event, e.status === 'completed' && { opacity: 0.7 }, e.status === 'missed' && { borderLeftWidth: 4, borderLeftColor: '#ff6b6b' }]}>
+        <Text style={[s.body, e.status === 'completed' && s.done]}>{e.title}</Text>
+        <Text style={[s.small, e.status === 'missed' && { color: '#ff9797' }]}>{'Appointment - ' + (e.start_time ? rangeStr(e.start_time, e.duration_min) : 'All day') + (impText(e.importance) ? ' - ' + impText(e.importance) : '') + (e.prep_min ? ' - prep ' + prepText(e.prep_min) : '') + statusTag(e.status)}</Text>
+        <View style={[s.row, { justifyContent: 'flex-end' }]}>
+          <Btn label='Edit' color='#7ab8ff' onPress={() => openEditEvent(e)} />
+        </View>
       </View>
-    </View>
+    </SwipeRow>
   );
 
   const miniRow = (t, tag, actions) => (
@@ -1013,21 +1019,25 @@ export default function App() {
       const t = x.obj;
       const q = qOf(t.quadrant);
       return (
-        <View key={'t' + t.id} style={[s.task, { flexDirection: 'row', alignItems: 'center', borderLeftWidth: 4, borderLeftColor: q.color, marginBottom: 6 }]}>
-          <Pressable style={{ flex: 1 }} onPress={() => openTaskTime(t, true)}>
-            <Text style={[s.body, t.done && s.done]}>{t.title}</Text>
-            <Text style={s.small}>{rangeStr(t.start_time, t.duration_min)}</Text>
-          </Pressable>
-          <Btn solid={!t.done} label={t.done ? 'Undo' : 'Done'} onPress={() => toggle(t)} />
-        </View>
+        <SwipeRow key={'t' + t.id} onDelete={() => remove(t.id)}>
+          <View style={[s.task, { flexDirection: 'row', alignItems: 'center', borderLeftWidth: 4, borderLeftColor: q.color, marginBottom: 6 }]}>
+            <Pressable style={{ flex: 1 }} onPress={() => openTaskTime(t, true)}>
+              <Text style={[s.body, t.done && s.done]}>{t.title}</Text>
+              <Text style={s.small}>{rangeStr(t.start_time, t.duration_min)}</Text>
+            </Pressable>
+            <Btn solid={!t.done} label={t.done ? 'Undo' : 'Done'} onPress={() => toggle(t)} />
+          </View>
+        </SwipeRow>
       );
     }
     const e = x.obj;
     return (
-      <Pressable key={'e' + e.id} onPress={() => openEditEvent(e)} style={[s.event, { marginBottom: 6 }, e.status === 'completed' && { opacity: 0.7 }, e.status === 'missed' && { borderLeftWidth: 4, borderLeftColor: '#ff6b6b' }]}>
-        <Text style={[s.body, e.status === 'completed' && s.done]}>{e.title}</Text>
-        <Text style={[s.small, e.status === 'missed' && { color: '#ff9797' }]}>{'Appointment - ' + rangeStr(e.start_time, e.duration_min) + statusTag(e.status)}</Text>
-      </Pressable>
+      <SwipeRow key={'e' + e.id} onDelete={() => removeEvent(e.id)}>
+        <Pressable onPress={() => openEditEvent(e)} style={[s.event, { marginBottom: 6 }, e.status === 'completed' && { opacity: 0.7 }, e.status === 'missed' && { borderLeftWidth: 4, borderLeftColor: '#ff6b6b' }]}>
+          <Text style={[s.body, e.status === 'completed' && s.done]}>{e.title}</Text>
+          <Text style={[s.small, e.status === 'missed' && { color: '#ff9797' }]}>{'Appointment - ' + rangeStr(e.start_time, e.duration_min) + statusTag(e.status)}</Text>
+        </Pressable>
+      </SwipeRow>
     );
   };
 
@@ -1110,14 +1120,16 @@ export default function App() {
         <Text style={s.muted}>{quad.label}</Text>
         {doneL.length > 0 && <Text style={[s.small, { marginTop: 14 }]}>{'Completed (' + doneL.length + ')'}</Text>}
         {doneL.map(t => (
-          <View key={t.id} style={[s.task, { marginTop: 8, opacity: 0.75 }]}>
-            <Text style={[s.body, s.done]}>{t.title}</Text>
-            <Text style={s.small}>{t.area + (t.completed_at ? ' - done ' + shortDate(new Date(t.completed_at)) : '')}</Text>
-            <View style={[s.row, { justifyContent: 'flex-end' }]}>
-              <Btn label='Delete' color='#ff6b6b' onPress={() => remove(t.id)} />
-              <Btn label='Reopen' color='#b8c5d8' onPress={() => toggle(t)} />
+          <SwipeRow key={t.id} onDelete={() => remove(t.id)}>
+            <View style={[s.task, { marginTop: 8, opacity: 0.75 }]}>
+              <Text style={[s.body, s.done]}>{t.title}</Text>
+              <Text style={s.small}>{t.area + (t.completed_at ? ' - done ' + shortDate(new Date(t.completed_at)) : '')}</Text>
+              <View style={[s.row, { justifyContent: 'flex-end' }]}>
+                <Btn label='Delete' color='#ff6b6b' onPress={() => remove(t.id)} />
+                <Btn label='Reopen' color='#b8c5d8' onPress={() => toggle(t)} />
+              </View>
             </View>
-          </View>
+          </SwipeRow>
         ))}
         {openL.length === 0 && <Text style={[s.muted, { marginTop: 12 }]}>{doneL.length > 0 ? 'All done here.' : 'Nothing here yet.'}</Text>}
         {openL.map(t => taskCard(t, true))}
@@ -1216,12 +1228,14 @@ export default function App() {
 
         {dayDone.length > 0 && <Text style={[s.small, { marginTop: 10 }]}>{'Done (' + dayDone.length + ')'}</Text>}
         {dayDone.map(t => (
-          <View key={t.id} style={[s.task, { marginTop: 8, opacity: 0.75 }]}>
-            <Text style={[s.body, s.done]}>{t.title}</Text>
-            <View style={[s.row, { justifyContent: 'flex-end' }]}>
-              <Btn label='Reopen' color='#b8c5d8' onPress={() => toggle(t)} />
+          <SwipeRow key={t.id} onDelete={() => remove(t.id)}>
+            <View style={[s.task, { marginTop: 8, opacity: 0.75 }]}>
+              <Text style={[s.body, s.done]}>{t.title}</Text>
+              <View style={[s.row, { justifyContent: 'flex-end' }]}>
+                <Btn label='Reopen' color='#b8c5d8' onPress={() => toggle(t)} />
+              </View>
             </View>
-          </View>
+          </SwipeRow>
         ))}
 
         {overdue.length > 0 && (
@@ -1291,6 +1305,8 @@ export default function App() {
           openTaskTime={openTaskTime} openNewEvent={openNewEvent} openEditEvent={openEditEvent}
           openAiSheet={() => setSheet('ai')}
           onSetStatus={setEventStatus}
+          onDeleteTask={t => remove(t.id)}
+          onDeleteEvent={e => removeEvent(e.id)}
           planRef={planRef} scrolledRef={scrolledRef}
           notesView={notesView} setNotesView={setNotesView} matrixEl={quad ? renderQuadrant() : renderMatrix()}
           quadOpen={!!quad}
