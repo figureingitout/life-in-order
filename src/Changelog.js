@@ -3,6 +3,12 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.55', items: [
+    'In an open transcript, every speaker block now has a Play button. It plays just that block, from its time stamp to the next one, and turns into Stop while it plays.',
+    'Under Speakers, tap Play all of a name to hear every block by that speaker, one after another.',
+    'Playback stops when you start a recording, edit the transcript, rename a speaker, hide the transcript, redo it or delete the recording. The Play buttons are hidden while Select for tasks is on.',
+    'Block edges follow the transcript time stamps, so they can be a second or two off. This needs testing on your phone.',
+  ] },
   { v: 'v0.0.54', items: [
     'Quick capture now handles a pasted list. If the note has more than one line, each line becomes its own task and the AI sorts every one into a box. A short message tells you how many were added.',
     'A single line still works as before, with the Move, Date and Undo buttons.',
