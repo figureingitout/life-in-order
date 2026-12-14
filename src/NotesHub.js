@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { View, Text, Pressable, ScrollView, Alert, useWindowDimensions, PanResponder, Keyboard } from 'react-native';
 import { Input } from './ui';
 import DrawEditor, { DrawingView } from './Draw';
+import { continueList, applyList } from './listTools';
 
 const MINT = '#78e2c3';
 const CARD = '#252e40';
@@ -58,6 +59,7 @@ export default function NotesHub({ supabase, notes, reload, winW, onEditing, new
   const [drawOpen, setDrawOpen] = useState(false);
   const [msg, setMsg] = useState('');
   const [selRange, setSelRange] = useState({ start: 0, end: 0 });
+  const [forceSel, setForceSel] = useState(null);
   const [chip, setChip] = useState('');
   const [lifted, setLifted] = useState(false);
   const timer = useRef(null);
@@ -188,8 +190,31 @@ export default function NotesHub({ supabase, notes, reload, winW, onEditing, new
     if (n && (n.text !== o.text || n.drawing !== o.drawing || n.folder !== o.folder)) timer.current = setTimeout(flush, 400);
   };
 
+  const placeCursor = (a, b) => {
+    setForceSel({ start: a, end: b });
+    setTimeout(() => setForceSel(null), 80);
+  };
+
   const edit = v => {
-    setOpen(c => ({ ...c, text: v }));
+    const prev = openRef.current ? openRef.current.text : '';
+    const c = continueList(prev, v);
+    const nv = c ? c.text : v;
+    setOpen(cur => ({ ...cur, text: nv }));
+    if (c) {
+      setSelRange({ start: c.pos, end: c.pos });
+      placeCursor(c.pos, c.pos);
+    }
+    clearTimeout(timer.current);
+    timer.current = setTimeout(flush, 800);
+  };
+
+  const listTap = kind => {
+    const o = openRef.current;
+    if (!o) return;
+    const r = applyList(o.text, selRange, kind);
+    setOpen(cur => ({ ...cur, text: r.text }));
+    setSelRange({ start: r.start, end: r.end });
+    placeCursor(r.start, r.end);
     clearTimeout(timer.current);
     timer.current = setTimeout(flush, 800);
   };
@@ -318,6 +343,12 @@ export default function NotesHub({ supabase, notes, reload, winW, onEditing, new
     </Pressable>
   );
 
+  const listBtn = (label, onPress) => (
+    <Pressable onPress={onPress} style={{ paddingHorizontal: 14, paddingVertical: 8, borderRadius: 14, borderWidth: 1, borderColor: MINT, marginRight: 8 }}>
+      <Text style={{ color: MINT, fontWeight: '800', fontSize: 14 }}>{label}</Text>
+    </Pressable>
+  );
+
   const drawEl = (
     <DrawEditor visible={drawOpen} initial={open ? open.drawing : null} onSave={saveSketch} onCancel={() => setDrawOpen(false)} />
   );
@@ -348,6 +379,10 @@ export default function NotesHub({ supabase, notes, reload, winW, onEditing, new
           </View>
         )}
         <View style={{ backgroundColor: CARD, borderRadius: 16, borderLeftWidth: 4, borderLeftColor: edgeOf(open.folder), padding: 12 }}>
+          <View style={{ flexDirection: 'row', marginBottom: 8 }}>
+            {listBtn('\u2022  Bullets', () => listTap('bullet'))}
+            {listBtn('1.  Numbers', () => listTap('num'))}
+          </View>
           <Input
             style={{ backgroundColor: FIELD, color: TXT, borderRadius: 12, padding: 14, fontSize: 17, lineHeight: 24, minHeight: Math.round(winH * 0.3), textAlignVertical: 'top' }}
             multiline
@@ -356,6 +391,7 @@ export default function NotesHub({ supabase, notes, reload, winW, onEditing, new
             placeholderTextColor='#6b7a93'
             value={open.text}
             onChangeText={edit}
+            selection={forceSel || undefined}
             onSelectionChange={e => setSelRange(e.nativeEvent.selection)}
           />
           {!!open.drawing && (

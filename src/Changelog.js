@@ -3,6 +3,11 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.53', items: [
+    'Notes now have bullet and numbered lists. In an open note, tap Bullets or Numbers to turn the current line, or every line you have highlighted, into a list. Tap again to turn it off.',
+    'Press return at the end of a list item to start the next one. Numbers count up by themselves. Press return on an empty item to end the list.',
+    'Typing a dash and a space, or 1. and a space, at the start of a line works the same way.',
+  ] },
   { v: 'v0.0.52', items: [
     'Daily capacity in Settings now has a box for your own number of hours, from 0.5 to 24 in half-hour steps. Type it and tap Set. The 6, 8, 10 and 12 presets still work.',
   ] },
