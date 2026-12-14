@@ -18,7 +18,7 @@ import { TimeWheels, LengthWheel, TimeRow } from './src/Wheel';
 import { AIPanel, FeedbackPanel, SiriPanel } from './src/Panels';
 import { VersionList } from './src/Changelog';
 
-const VERSION = 'v0.0.51';
+const VERSION = 'v0.0.52';
 const KEY_STORE = 'life_in_order_gemini_key';
 const CAP_STORE = 'life_in_order_capacity';
 const HRS_STORE = 'life_in_order_hours';
@@ -184,7 +184,8 @@ export default function App() {
       if (v) setGeminiKey(v);
     });
     AsyncStorage.getItem(CAP_STORE).then(v => {
-      if (v && CAPS.indexOf(Number(v)) >= 0) setCap(Number(v));
+      const n = Number(v);
+      if (v && n >= 0.5 && n <= 24) setCap(n);
     });
     AsyncStorage.getItem(HRS_STORE).then(v => {
       if (!v) return;
