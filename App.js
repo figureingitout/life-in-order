@@ -18,8 +18,9 @@ import TodayScreen from './src/TodayScreen';
 import { TimeWheels, LengthWheel, TimeRow } from './src/Wheel';
 import { AIPanel, FeedbackPanel, SiriPanel } from './src/Panels';
 import { VersionList } from './src/Changelog';
+import { useUndo, UndoBar } from './src/undo';
 
-const VERSION = 'v0.0.56';
+const VERSION = 'v0.0.57';
 const KEY_STORE = 'life_in_order_gemini_key';
 const CAP_STORE = 'life_in_order_capacity';
 const HRS_STORE = 'life_in_order_hours';
@@ -258,6 +259,8 @@ export default function App() {
     return r;
   };
 
+  const undo = useUndo({ supabase, load, setErr, setDropMsg, recLive });
+
   const signIn = async () => {
     setAuthMsg('');
     const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
@@ -277,8 +280,14 @@ export default function App() {
     run(supabase.from('life_tasks').insert({ title, quadrant: qid, area }));
   };
   const toggle = t => run(supabase.from('life_tasks').update({ done: !t.done }).eq('id', t.id));
-  const remove = id => run(supabase.from('life_tasks').delete().eq('id', id));
-  const removeEvent = id => run(supabase.from('life_events').delete().eq('id', id));
+  const remove = id => {
+    undo.stash('task', tasks.find(t => t.id === id));
+    return run(supabase.from('life_tasks').delete().eq('id', id));
+  };
+  const removeEvent = id => {
+    undo.stash('event', events.find(e => e.id === id));
+    return run(supabase.from('life_events').delete().eq('id', id));
+  };
   const setDue = (id, str) => {
     setDateFor(null);
     return run(supabase.from('life_tasks').update({ due_date: str, ...(str ? {} : { start_time: null, duration_min: null }) }).eq('id', id));
@@ -895,12 +904,14 @@ export default function App() {
     const te = timeEdit;
     if (!te || !te.id) return;
     setTimeEdit(null);
+    undo.stash('event', events.find(e => e.id === te.id));
     await run(supabase.from('life_events').delete().eq('id', te.id));
   };
   const deleteTaskEdit = async () => {
     const te = timeEdit;
     if (!te || !te.id) return;
     setTimeEdit(null);
+    undo.stash('task', tasks.find(t => t.id === te.id));
     await run(supabase.from('life_tasks').delete().eq('id', te.id));
   };
   const setEventStatus = (e, v) => run(supabase.from('life_events').update({ status: v, status_at: new Date().toISOString() }).eq('id', e.id));
@@ -1427,6 +1438,8 @@ export default function App() {
             {placedDateOpen && dateOptions(setPlacedDue)}
           </View>
         )}
+
+        <UndoBar undo={undo} hidden={!!pending || !!placed} />
 
         {showCapture && (
           <View style={s.capture}>
