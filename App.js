@@ -20,7 +20,7 @@ import { AIPanel, FeedbackPanel, SiriPanel } from './src/Panels';
 import { VersionList } from './src/Changelog';
 import { useUndo, UndoBar } from './src/undo';
 
-const VERSION = 'v0.0.57';
+const VERSION = 'v0.0.58';
 const KEY_STORE = 'life_in_order_gemini_key';
 const CAP_STORE = 'life_in_order_capacity';
 const HRS_STORE = 'life_in_order_hours';
@@ -76,21 +76,27 @@ export default function App() {
   const recRef = useRef(false);
   const tapRef = useRef({ t: 0, timer: null });
   const recLive = useRef(false);
+  const viewRef = useRef('notes');
+  const dragRef = useRef(false);
+  const editRef = useRef(false);
   tabRef.current = tab;
   pageRef.current = page;
   recRef.current = tab === 'Today' && page === 'notes' && notesView === 'record';
+  viewRef.current = notesView;
   const swipe = useRef(
     PanResponder.create({
-      onMoveShouldSetPanResponder: (_e, g) => tabRef.current !== 'Recordings' && !recRef.current && Math.abs(g.dx) > 30 && Math.abs(g.dx) > Math.abs(g.dy) * 2,
+      onMoveShouldSetPanResponder: (_e, g) => tabRef.current !== 'Recordings' && !dragRef.current && Math.abs(g.dx) > 30 && Math.abs(g.dx) > Math.abs(g.dy) * 2,
       onPanResponderRelease: (_e, g) => {
         const t = tabRef.current;
-        if (t === 'Recordings' || recRef.current) return;
+        if (t === 'Recordings' || dragRef.current) return;
         if (g.dx < -70) {
           if (t === 'Today') {
             if (pageRef.current === 'plan') {
               backRef.current = 'Today';
               setNotesView('notes');
               setPage('notes');
+            } else if (pageRef.current === 'notes' && viewRef.current === 'notes' && !editRef.current) {
+              setNotesView('record');
             }
           } else {
             backRef.current = t;
@@ -101,10 +107,14 @@ export default function App() {
           }
         } else if (g.dx > 70) {
           if (t === 'Today' && pageRef.current === 'notes') {
-            const back = backRef.current;
-            backRef.current = 'Today';
-            setPage('plan');
-            if (back && back !== 'Today') setTab(back);
+            if (viewRef.current === 'record') {
+              setNotesView('notes');
+            } else {
+              const back = backRef.current;
+              backRef.current = 'Today';
+              setPage('plan');
+              if (back && back !== 'Today') setTab(back);
+            }
           }
         }
       },
@@ -127,6 +137,8 @@ export default function App() {
   const [recState, setRecState] = useState({ rec: false, secs: 0 });
   recLive.current = recState.rec;
   const [drag, setDrag] = useState(null);
+  dragRef.current = !!drag;
+  editRef.current = noteEditing;
   const [dropMsg, setDropMsg] = useState('');
   const tileRefs = useRef({});
   const tileRects = useRef({});
