@@ -4,12 +4,13 @@ import { s } from './styles';
 import { Input, Btn } from './ui';
 import { DrawingView } from './Draw';
 import NotesHub from './NotesHub';
+import SwipeRow from './SwipeRow';
 import { niceDate } from './util';
 
 export default function NotesPage({
   pins, pinOpen, setPinOpen, pinText, setPinText, addPin, editPin, setEditPin, savePin, removePin,
   setDrawFor, winW, today, toggle, doNow, supabase, reload, newTick, onEditing,
-  onDragStart, onDragMove, onDragEnd,
+  onDragStart, onDragMove, onDragEnd, onDeleteTask,
 }) {
   const [editing, setEditing] = React.useState(false);
   const [moreOpen, setMoreOpen] = React.useState(false);
@@ -20,15 +21,17 @@ export default function NotesPage({
   };
 
   const miniRow = (t, tag, actions) => (
-    <View key={t.id} style={s.task}>
-      <Text style={s.body}>{t.title}</Text>
-      {!!tag && <Text style={[s.small, { color: '#ff9797' }]}>{tag}</Text>}
-      <View style={[s.row, { justifyContent: 'flex-end' }]}>
-        {actions.map((a, i) => (
-          <Btn key={i} solid={a.solid} label={a.label} color={a.color} onPress={a.onPress} />
-        ))}
+    <SwipeRow key={t.id} onDelete={() => onDeleteTask && onDeleteTask(t)}>
+      <View style={s.task}>
+        <Text style={s.body}>{t.title}</Text>
+        {!!tag && <Text style={[s.small, { color: '#ff9797' }]}>{tag}</Text>}
+        <View style={[s.row, { justifyContent: 'flex-end' }]}>
+          {actions.map((a, i) => (
+            <Btn key={i} solid={a.solid} label={a.label} color={a.color} onPress={a.onPress} />
+          ))}
+        </View>
       </View>
-    </View>
+    </SwipeRow>
   );
 
   return (

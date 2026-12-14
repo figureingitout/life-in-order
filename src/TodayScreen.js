@@ -6,6 +6,7 @@ import DayCard from './DayCard';
 import DayRows from './DayRows';
 import NotesPage from './NotesPage';
 import WeekCard from './WeekCard';
+import SwipeRow from './SwipeRow';
 import { availHours } from './Settings';
 import { addDays, niceDate, loadOf, rangeStr, Q } from './util';
 
@@ -14,7 +15,7 @@ export default function TodayScreen({
   page, setPage, viewOff, setViewOff, overdueOpen, setOverdueOpen, backRef,
   moveTasks, toggle, toggleTop, openTaskTime, openNewEvent, openEditEvent, openAiSheet,
   planRef, scrolledRef, notesProps,
-  notesView, setNotesView, matrixEl, onSetStatus, quadOpen,
+  notesView, setNotesView, matrixEl, onSetStatus, quadOpen, onDeleteTask, onDeleteEvent,
 }) {
   const [openCard, setOpenCard] = React.useState(null);
   const [outcomeOpen, setOutcomeOpen] = React.useState(false);
@@ -48,25 +49,29 @@ export default function TodayScreen({
   const dayOff = hrs.on && availH === 0;
 
   const miniRow = (t, tag, actions) => (
-    <View key={t.id} style={s.task}>
-      <Text style={s.body}>{t.title}</Text>
-      {!!tag && <Text style={[s.small, { color: '#ff9797' }]}>{tag}</Text>}
-      <View style={[s.row, { justifyContent: 'flex-end' }]}>
-        {actions.map((a, i) => (
-          <Btn key={i} solid={a.solid} label={a.label} color={a.color} onPress={a.onPress} />
-        ))}
+    <SwipeRow key={t.id} onDelete={() => onDeleteTask && onDeleteTask(t)}>
+      <View style={s.task}>
+        <Text style={s.body}>{t.title}</Text>
+        {!!tag && <Text style={[s.small, { color: '#ff9797' }]}>{tag}</Text>}
+        <View style={[s.row, { justifyContent: 'flex-end' }]}>
+          {actions.map((a, i) => (
+            <Btn key={i} solid={a.solid} label={a.label} color={a.color} onPress={a.onPress} />
+          ))}
+        </View>
       </View>
-    </View>
+    </SwipeRow>
   );
 
   const eventCard = e => (
-    <View key={e.id} style={[s.event, e.status === 'completed' && { opacity: 0.7 }, e.status === 'missed' && { borderLeftWidth: 4, borderLeftColor: '#ff6b6b' }]}>
-      <Text style={[s.body, e.status === 'completed' && s.done]}>{e.title}</Text>
-      <Text style={[s.small, e.status === 'missed' && { color: '#ff9797' }]}>{'Appointment - All day' + (e.status === 'completed' ? ' - Completed' : e.status === 'missed' ? ' - Missed' : '')}</Text>
-      <View style={[s.row, { justifyContent: 'flex-end' }]}>
-        <Btn label='Edit' color='#7ab8ff' onPress={() => openEditEvent(e)} />
+    <SwipeRow key={e.id} onDelete={() => onDeleteEvent && onDeleteEvent(e)}>
+      <View style={[s.event, e.status === 'completed' && { opacity: 0.7 }, e.status === 'missed' && { borderLeftWidth: 4, borderLeftColor: '#ff6b6b' }]}>
+        <Text style={[s.body, e.status === 'completed' && s.done]}>{e.title}</Text>
+        <Text style={[s.small, e.status === 'missed' && { color: '#ff9797' }]}>{'Appointment - All day' + (e.status === 'completed' ? ' - Completed' : e.status === 'missed' ? ' - Missed' : '')}</Text>
+        <View style={[s.row, { justifyContent: 'flex-end' }]}>
+          <Btn label='Edit' color='#7ab8ff' onPress={() => openEditEvent(e)} />
+        </View>
       </View>
-    </View>
+    </SwipeRow>
   );
 
   const goPage = p => {
@@ -118,15 +123,17 @@ export default function TodayScreen({
           {outcomeOpen && (
             <ScrollView style={{ marginTop: 8, maxHeight: Math.round(winH * 0.35) }} nestedScrollEnabled>
               {needOutcome.map(e => (
-                <View key={e.id} style={s.task}>
-                  <Text style={s.body}>{e.title}</Text>
-                  <Text style={s.small}>{niceDate(e.event_date) + ' - ' + (e.start_time ? rangeStr(e.start_time, e.duration_min) : 'All day')}</Text>
-                  <View style={[s.row, { justifyContent: 'flex-end' }]}>
-                    <Btn label='Edit' color='#7ab8ff' onPress={() => openEditEvent(e)} />
-                    <Btn label='Missed' color='#ff6b6b' onPress={() => onSetStatus(e, 'missed')} />
-                    <Btn solid label='Completed' color='#78e2c3' onPress={() => onSetStatus(e, 'completed')} />
+                <SwipeRow key={e.id} onDelete={() => onDeleteEvent && onDeleteEvent(e)}>
+                  <View style={s.task}>
+                    <Text style={s.body}>{e.title}</Text>
+                    <Text style={s.small}>{niceDate(e.event_date) + ' - ' + (e.start_time ? rangeStr(e.start_time, e.duration_min) : 'All day')}</Text>
+                    <View style={[s.row, { justifyContent: 'flex-end' }]}>
+                      <Btn label='Edit' color='#7ab8ff' onPress={() => openEditEvent(e)} />
+                      <Btn label='Missed' color='#ff6b6b' onPress={() => onSetStatus(e, 'missed')} />
+                      <Btn solid label='Completed' color='#78e2c3' onPress={() => onSetStatus(e, 'completed')} />
+                    </View>
                   </View>
-                </View>
+                </SwipeRow>
               ))}
             </ScrollView>
           )}
@@ -210,6 +217,8 @@ export default function TodayScreen({
           onEditTask={t => openTaskTime(t, true)}
           onEditEvent={openEditEvent}
           onToggle={toggle}
+          onDeleteTask={onDeleteTask}
+          onDeleteEvent={onDeleteEvent}
         />
       )}
 
@@ -224,6 +233,7 @@ export default function TodayScreen({
               doNow={doNow}
               toggle={toggle}
               cap={cap}
+              onDeleteTask={onDeleteTask}
             />
           )}
         </View>
