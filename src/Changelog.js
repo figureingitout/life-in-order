@@ -3,6 +3,11 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.58', items: [
+    'Swipe left from Today to reach Notes, then swipe left again to reach Record and Audio. Swipe right to go back one page at a time.',
+    'Swiping is paused while you hold a green chip to drag it, and the swipe from Notes to Record is off while a note is open for editing.',
+    'This needs testing on your phone: the swipe may compete with scrolling inside the transcript.',
+  ] },
   { v: 'v0.0.57', items: [
     'Shake to undo. Shake the phone twice to bring back the last task or appointment you deleted. A prompt asks you to confirm. It remembers the last 10 deletes and forgets them when you close the app.',
     'After every delete, a Deleted bar appears for a few seconds with an Undo button, for when shaking is not handy.',
