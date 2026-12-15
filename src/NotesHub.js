@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { View, Text, Pressable, ScrollView, Alert, useWindowDimensions, PanResponder, Keyboard } from 'react-native';
 import { Input } from './ui';
 import DrawEditor, { DrawingView } from './Draw';
+import DragGrip from './DragGrip';
 import { continueList, applyList } from './listTools';
 
 const MINT = '#78e2c3';
@@ -481,6 +482,7 @@ export default function NotesHub({ supabase, notes, reload, winW, onEditing, new
                   <Text style={{ color: '#6b7a93', fontSize: 12, marginTop: 6 }}>{timeText(t) + (sel === 'all' && p.folder_id ? '  -  ' + folderName(p.folder_id) : '')}</Text>
                 </View>
                 {!!p.drawing && <DrawingView drawing={p.drawing} width={100} />}
+                {!!ls[0] && <DragGrip text={stripMark(ls[0]) || ls[0]} onDragStart={onDragStart} onDragMove={onDragMove} onDragEnd={onDragEnd} />}
               </Pressable>
             );
           })}
