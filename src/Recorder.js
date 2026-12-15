@@ -7,7 +7,7 @@ import { Btn, Input } from './ui';
 import { REC_ASK_KEY } from './Settings';
 import { toStr, niceDate, WEEKDAYS, rangeStr, Q } from './util';
 
-const MAX_SEC = 3600;
+const MAX_SEC = 10800;
 const SPEECH = {
   extension: '.m4a',
   sampleRate: 16000,
@@ -17,7 +17,7 @@ const SPEECH = {
   ios: { outputFormat: IOSOutputFormat.MPEG4AAC, audioQuality: AudioQuality.MEDIUM },
   web: { mimeType: 'audio/webm', bitsPerSecond: 32000 },
 };
-const COLS = 'id,created_at,title,duration_sec,status,error,summary,suggestions,audio_path,speakers';
+const COLS = 'id,created_at,title,duration_sec,status,error,summary,suggestions,audio_path,speakers,audio_bytes';
 const SPK = ['#78e2c3', '#7ab8ff', '#ffd180', '#ff9797', '#b6afff', '#f2a6e8'];
 const TURN = /^\[?(\d{1,2}:\d{2}(?::\d{2})?)\]?\s*([^:\n]{1,40}):\s*([\s\S]*)$/;
 const TURN_HEAD = /^(\[?\d{1,2}:\d{2}(?::\d{2})?\]?\s*)([^:\n]{1,40})(:)/;
@@ -30,6 +30,14 @@ const fmt = sec => {
   const two = n => (n < 10 ? '0' + n : '' + n);
   return (h > 0 ? h + ':' + two(m) : m) + ':' + two(x);
 };
+
+const sizeStr = b => {
+  const n = Number(b) || 0;
+  if (n <= 0) return '';
+  return n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
+};
+
+const staleMs = r => (25 + Math.ceil((Number(r.duration_sec) || 0) / 600)) * 60 * 1000;
 
 const splitParas = text => {
   const body = String(text || '').trim();
@@ -400,7 +408,7 @@ export default function Recorder({ visible, supabase, userId, geminiKey, onChang
       const buf = await res.arrayBuffer();
       const up = await supabase.storage.from('recordings').upload(path, buf, { contentType: 'audio/mp4', upsert: true });
       if (up.error) throw new Error(up.error.message);
-      const u = await patchRow(id, { audio_path: path, status: 'queued', error: null });
+      const u = await patchRow(id, { audio_path: path, audio_bytes: buf.byteLength, status: 'queued', error: null });
       if (u.error) throw new Error(u.error.message);
       setFailed(null);
       setBusy('Starting AI...');
@@ -727,7 +735,7 @@ export default function Recorder({ visible, supabase, userId, geminiKey, onChang
   };
 
   const statusText = r => {
-    const stale = r.status === 'processing' && Date.now() - new Date(r.created_at).getTime() > 25 * 60 * 1000;
+    const stale = r.status === 'processing' && Date.now() - new Date(r.created_at).getTime() > staleMs(r);
     if (stale) return 'Stuck. Tap Retry.';
     if (r.status === 'uploading') return 'Not uploaded';
     if (r.status === 'queued') return 'Waiting for AI...';
@@ -767,15 +775,16 @@ export default function Recorder({ visible, supabase, userId, geminiKey, onChang
       {recs.map(r => {
         const open = openId === r.id;
         const sugg = r.suggestions || [];
-        const stale = r.status === 'processing' && Date.now() - new Date(r.created_at).getTime() > 25 * 60 * 1000;
+        const stale = r.status === 'processing' && Date.now() - new Date(r.created_at).getTime() > staleMs(r);
         const editing = !!editT && editT.id === r.id;
         const editingTr = !!editTr && editTr.id === r.id;
         const selecting = selMode === r.id;
+        const sz = sizeStr(r.audio_bytes);
         return (
           <View key={r.id} style={s.card}>
             <Pressable onPress={() => setOpenId(open ? null : r.id)}>
               <Text style={s.cardTitle}>{r.title}</Text>
-              <Text style={s.small}>{fmt(r.duration_sec) + ' - ' + new Date(r.created_at).toLocaleString()}</Text>
+              <Text style={s.small}>{fmt(r.duration_sec) + (sz ? ' - ' + sz : '') + ' - ' + new Date(r.created_at).toLocaleString()}</Text>
               <Text style={[s.small, r.status === 'error' || stale ? { color: '#ff9797' } : r.status === 'done' ? { color: '#78e2c3' } : { color: '#ffd180' }]}>{statusText(r)}</Text>
             </Pressable>
             {open && (
@@ -809,7 +818,7 @@ export default function Recorder({ visible, supabase, userId, geminiKey, onChang
                 ))}
                 {sugg.length > 1 && <View style={[s.row, { justifyContent: 'flex-end' }]}><Btn solid label='Approve all' onPress={() => approveAll(r)} /></View>}
                 {r.status === 'done' && <View style={s.row}><Btn label={trs[r.id] != null ? 'Hide transcript' : 'Show transcript'} color='#7ab8ff' onPress={() => showTranscript(r.id)} />{trs[r.id] != null && !editingTr && <Btn label='Edit transcript' color='#78e2c3' onPress={() => startEditTr(r.id)} />}{trs[r.id] != null && !editingTr && <Btn label={selecting ? 'Stop selecting' : 'Select for tasks'} color='#78e2c3' solid={selecting} onPress={() => toggleSelMode(r.id)} />}{!!r.audio_path && <Btn label='Redo transcript' color='#ffd180' onPress={() => redo(r)} />}</View>}
-                {trs[r.id] != null && !editingTr && selecting && renderSelectBar(r.id)}
+                {selecting && !editingTr && renderSelectBar(r.id)}
                 {trs[r.id] != null && !editingTr && renderSpeakers(r, trs[r.id])}
                 {trs[r.id] != null && !editingTr && renderTranscript(trs[r.id], r.id, selecting)}
                 {editingTr && (
