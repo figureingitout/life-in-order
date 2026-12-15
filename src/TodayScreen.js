@@ -8,6 +8,7 @@ import NotesPage from './NotesPage';
 import WeekCard from './WeekCard';
 import SwipeRow from './SwipeRow';
 import DragGrip from './DragGrip';
+import PhotosHost from './PhotosHost';
 import { availHours } from './Settings';
 import { addDays, niceDate, loadOf, rangeStr, Q } from './util';
 
@@ -193,6 +194,7 @@ export default function TodayScreen({
         {pill('Day', '#78e2c3', onPlan, () => goPage('plan'))}
         {pill('Notes', '#78e2c3', page === 'notes' && notesView === 'notes', () => goNotes('notes'))}
         {pill('Audio', '#b8c5d8', page === 'notes' && notesView === 'record', () => goNotes('record'))}
+        {pill('Photos', '#ffd180', page === 'notes' && notesView === 'photos', () => goNotes('photos'))}
         {onPlan && pill('+ Add', '#7ab8ff', false, () => openNewEvent(null, day))}
       </View>
 
@@ -244,6 +246,15 @@ export default function TodayScreen({
             />
           )}
         </View>
+      )}
+
+      {page === 'notes' && notesView === 'photos' && (
+        <PhotosHost
+          supabase={notesProps && notesProps.supabase}
+          userId={notesProps && notesProps.userId}
+          geminiKey={notesProps && notesProps.geminiKey}
+          onChanged={notesProps && notesProps.onChanged}
+        />
       )}
     </View>
   );
