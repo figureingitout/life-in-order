@@ -6,6 +6,8 @@ import { s } from './styles';
 import { Btn, Input } from './ui';
 import { REC_ASK_KEY } from './Settings';
 import { toStr, niceDate, WEEKDAYS, rangeStr, Q } from './util';
+import StorageLine from './StorageLine';
+import UploadAudio from './UploadAudio';
 
 const MAX_SEC = 10800;
 const SPEECH = {
@@ -137,6 +139,7 @@ export default function Recorder({ visible, supabase, userId, geminiKey, onChang
   const qRef = useRef({ q: [], k: 0 });
   const advancing = useRef(false);
   const onStatusRef = useRef(null);
+  const retriedAt = useRef({});
 
   const chipPan = useRef(
     PanResponder.create({
@@ -385,6 +388,7 @@ export default function Recorder({ visible, supabase, userId, geminiKey, onChang
   };
 
   const process = async id => {
+    retriedAt.current[id] = Date.now();
     const now = new Date();
     const opts = { body: { recording_id: id, today: toStr(now), weekday: WEEKDAYS[now.getDay()] } };
     if (geminiKey) opts.headers = { 'x-gemini-key': geminiKey };
@@ -741,9 +745,10 @@ export default function Recorder({ visible, supabase, userId, geminiKey, onChang
     ]);
   };
 
+  const isStale = r => r.status === 'processing' && Date.now() - Math.max(new Date(r.created_at).getTime(), retriedAt.current[r.id] || 0) > staleMs(r);
+
   const statusText = r => {
-    const stale = r.status === 'processing' && Date.now() - new Date(r.created_at).getTime() > staleMs(r);
-    if (stale) return 'Stuck. Tap Retry.';
+    if (isStale(r)) return 'Stuck. Tap Retry.';
     if (r.status === 'uploading') return 'Not uploaded';
     if (r.status === 'queued') return 'Waiting for AI...';
     if (r.status === 'processing') return 'AI is listening. This can take a few minutes.';
@@ -772,9 +777,11 @@ export default function Recorder({ visible, supabase, userId, geminiKey, onChang
           </View>
         ) : (
           <View>
+            <StorageLine supabase={supabase} tick={recs.length} />
             <Text style={s.cardTitle}>New recording</Text>
             <Text style={s.small}>{ask ? 'You will be asked to confirm that everyone agreed before recording starts. Recording laws differ by state.' : 'The reminder to confirm everyone agreed is off. You can turn it back on in Settings.'}</Text>
             {!!busy ? <Text style={s.small}>{busy}</Text> : <View style={s.row}><Btn solid color='#78e2c3' label='Start recording' onPress={confirmThenStart} /></View>}
+            {!busy && <UploadAudio supabase={supabase} userId={userId} geminiKey={geminiKey} onDone={loadRecs} />}
           </View>
         )}
       </View>
@@ -783,7 +790,7 @@ export default function Recorder({ visible, supabase, userId, geminiKey, onChang
       {recs.map(r => {
         const open = openId === r.id;
         const sugg = r.suggestions || [];
-        const stale = r.status === 'processing' && Date.now() - new Date(r.created_at).getTime() > staleMs(r);
+        const stale = isStale(r);
         const editing = !!editT && editT.id === r.id;
         const editingTr = !!editTr && editTr.id === r.id;
         const selecting = selMode === r.id;
