@@ -12,36 +12,37 @@ const dayName = ds => WEEKDAYS[fromStr(ds).getDay()].slice(0, 3) + ' ' + niceDat
 const leadDays = (imp, prep) => (BUFFER[imp] || 0) + (prep >= 240 ? Math.max(1, Math.ceil(prep / 480)) : 0);
 const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
-export default function WeekCard({ tasks, events, today, winH, open: openProp, onToggle, compact }) {
+export default function WeekCard({ tasks, events, today, winH, open: openProp, onToggle, compact, onSchedTask, onOpenEvent }) {
   const open = !!openProp;
   const [tab, setTab] = useState('ahead');
+  const [sel, setSel] = useState(null);
 
   const end = addDays(today, 6);
   const items = [];
   tasks.forEach(t => {
     if (!t.done && t.due_date && t.due_date >= today && t.due_date <= end) {
-      items.push({ key: 't' + t.id, date: t.due_date, start: (t.start_time || '').slice(0, 5), title: t.title, kind: 'Task' });
+      items.push({ key: 't' + t.id, date: t.due_date, start: (t.start_time || '').slice(0, 5), title: t.title, kind: 'Task', task: t });
     }
   });
   events.forEach(e => {
     if (e.event_date >= today && e.event_date <= end) {
-      items.push({ key: 'e' + e.id, date: e.event_date, start: (e.start_time || '').slice(0, 5), title: e.title, kind: 'Appointment' });
+      items.push({ key: 'e' + e.id, date: e.event_date, start: (e.start_time || '').slice(0, 5), title: e.title, kind: 'Appointment', event: e });
     }
   });
   items.sort((a, b) => cmp(a.date, b.date) || cmp(a.start, b.start));
 
   const horizon = addDays(today, 14);
   const prepList = [];
-  const addPrep = (key, date, title, imp, prep) => {
+  const addPrep = (key, date, title, imp, prep, task, event) => {
     if (!date || date < today || date > horizon) return;
     if (!prep && !imp) return;
     const by = addDays(date, -leadDays(imp, prep || 0));
-    prepList.push({ key, date, title, imp, prep, by, now: by <= today });
+    prepList.push({ key: 'p' + key, date, title, imp, prep, by, now: by <= today, task, event });
   };
   tasks.forEach(t => {
-    if (!t.done) addPrep('t' + t.id, t.due_date, t.title, t.importance, t.prep_min);
+    if (!t.done) addPrep('t' + t.id, t.due_date, t.title, t.importance, t.prep_min, t, null);
   });
-  events.forEach(e => addPrep('e' + e.id, e.event_date, e.title, e.importance, e.prep_min));
+  events.forEach(e => addPrep('e' + e.id, e.event_date, e.title, e.importance, e.prep_min, null, e));
   prepList.sort((a, b) => cmp(a.by, b.by));
   const startNow = prepList.filter(p => p.now);
 
@@ -57,6 +58,31 @@ export default function WeekCard({ tasks, events, today, winH, open: openProp, o
   const summary = compact
     ? items.length + ' in 7 days' + (amber ? ', ' + startNow.length + ' to prep' : '')
     : items.length + (items.length === 1 ? ' thing' : ' things') + ' in the next 7 days' + (amber ? ' - ' + startNow.length + ' to start prepping' : '');
+
+  const actions = x => {
+    if (x.task) {
+      return (
+        <View style={[s.row, { justifyContent: 'flex-end' }]}>
+          {x.task.due_date !== today && <Btn label='Schedule today' color='#78e2c3' onPress={() => { setSel(null); onSchedTask && onSchedTask(x.task, 'today'); }} />}
+          <Btn solid label={x.task.due_date === today ? 'Set time' : 'Set time on its day'} color='#7ab8ff' onPress={() => { setSel(null); onSchedTask && onSchedTask(x.task, 'own'); }} />
+        </View>
+      );
+    }
+    return (
+      <View style={[s.row, { justifyContent: 'flex-end' }]}>
+        <Btn solid label='Edit' color='#7ab8ff' onPress={() => { setSel(null); onOpenEvent && onOpenEvent(x.event); }} />
+      </View>
+    );
+  };
+
+  const card = (x, children) => (
+    <Pressable key={x.key} onPress={() => setSel(c => (c === x.key ? null : x.key))}>
+      <View style={[s.task, { marginTop: 6 }, sel === x.key && { borderWidth: 1, borderColor: '#7ab8ff' }]}>
+        {children}
+        {sel === x.key && actions(x)}
+      </View>
+    </Pressable>
+  );
 
   return (
     <View style={box}>
@@ -77,23 +103,23 @@ export default function WeekCard({ tasks, events, today, winH, open: openProp, o
           <ScrollView style={{ maxHeight: Math.round(winH * 0.3) }} nestedScrollEnabled>
             {tab === 'ahead' && (
               <View>
-                {prepList.length > 0 && <Text style={[s.small, { marginTop: 6 }]}>Prep</Text>}
-                {prepList.map(p => (
-                  <View key={p.key} style={[s.task, { marginTop: 6 }]}>
+                {prepList.length > 0 && <Text style={[s.small, { marginTop: 6 }]}>Prep (tap to schedule)</Text>}
+                {prepList.map(p => card(p, (
+                  <View>
                     <Text style={s.body}>{p.title}</Text>
                     <Text style={[s.small, p.now && { color: '#ffd180' }]}>
                       {(p.now ? 'Start now' : 'Start by ' + dayName(p.by)) + ' - due ' + dayName(p.date) + (impName(p.imp) ? ' - ' + impName(p.imp) : '') + (p.prep ? ' - prep ' + prepName(p.prep) : '')}
                     </Text>
                   </View>
-                ))}
-                <Text style={[s.small, { marginTop: 10 }]}>Next 7 days</Text>
+                )))}
+                <Text style={[s.small, { marginTop: 10 }]}>Next 7 days (tap to schedule)</Text>
                 {items.length === 0 && <Text style={[s.small, { marginTop: 6 }]}>Nothing dated in the next 7 days.</Text>}
-                {items.map(x => (
-                  <View key={x.key} style={[s.task, { marginTop: 6 }]}>
+                {items.map(x => card(x, (
+                  <View>
                     <Text style={s.body}>{x.title}</Text>
                     <Text style={s.small}>{x.kind + ' - ' + dayName(x.date) + (x.start ? ' at ' + x.start : '')}</Text>
                   </View>
-                ))}
+                )))}
               </View>
             )}
             {tab === 'last' && (

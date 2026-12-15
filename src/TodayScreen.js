@@ -10,7 +10,7 @@ import SwipeRow from './SwipeRow';
 import DragGrip from './DragGrip';
 import PhotosHost from './PhotosHost';
 import { availHours } from './Settings';
-import { addDays, niceDate, loadOf, rangeStr, Q } from './util';
+import { addDays, niceDate, loadOf, rangeStr, hhmm, Q } from './util';
 
 export default function TodayScreen({
   tasks, events, hrs, cap, today, winH, winW,
@@ -22,6 +22,8 @@ export default function TodayScreen({
 }) {
   const [openCard, setOpenCard] = React.useState(null);
   const [outcomeOpen, setOutcomeOpen] = React.useState(false);
+  const [hotSlot, setHotSlot] = React.useState(null);
+  const slotApi = React.useRef({ rows: {}, scrollY: 0, rect: null, wrap: null, y: -1, timer: null, task: null });
   const flipCard = k => setOpenCard(c => (c === k ? null : k));
   const day = addDays(today, viewOff);
   const onPlan = page === 'plan';
@@ -51,13 +53,92 @@ export default function TodayScreen({
   const loadColor = pct > 1 ? '#ff9797' : pct >= 0.8 ? '#ffd180' : '#78e2c3';
   const dayOff = hrs.on && availH === 0;
 
+  const slotAt = (px, py) => {
+    const a = slotApi.current;
+    const r = a.rect;
+    if (!r || px < r.x || px > r.x + r.w || py < r.y || py > r.y + r.h) return null;
+    const cy = py - r.y + a.scrollY;
+    const keys = Object.keys(a.rows);
+    for (let i = 0; i < keys.length; i++) {
+      const row = a.rows[keys[i]];
+      if (cy >= row.y && cy < row.y + row.h) return Number(keys[i]);
+    }
+    return null;
+  };
+  const measureBox = () => {
+    const w = slotApi.current.wrap;
+    if (w && w.measureInWindow) {
+      w.measureInWindow((x, y, wd, h) => { slotApi.current.rect = { x, y, w: wd, h }; });
+    }
+  };
+  const stopTimer = () => {
+    const a = slotApi.current;
+    if (a.timer) clearInterval(a.timer);
+    a.timer = null;
+    a.y = -1;
+  };
+  const tick = () => {
+    const a = slotApi.current;
+    if (!a.rect || a.y < 0 || !planRef.current) return;
+    const top = a.rect.y + 70;
+    const bot = a.rect.y + a.rect.h - 90;
+    let d = 0;
+    if (a.y > bot) d = Math.min(36, 8 + (a.y - bot) / 3);
+    else if (a.y < top) d = -Math.min(36, 8 + (top - a.y) / 3);
+    if (!d) return;
+    const ny = Math.max(0, a.scrollY + d);
+    a.scrollY = ny;
+    planRef.current.scrollTo({ y: ny, animated: false });
+  };
+  const dragStartW = (text, task) => {
+    const a = slotApi.current;
+    a.task = task || null;
+    a.y = -1;
+    if (a.task && onPlan) {
+      measureBox();
+      if (a.timer) clearInterval(a.timer);
+      a.timer = setInterval(tick, 40);
+    }
+    if (onDragStart) onDragStart(text, task);
+  };
+  const dragMoveW = (x, y) => {
+    const a = slotApi.current;
+    if (a.task && onPlan) {
+      a.y = y;
+      measureBox();
+      const m = slotAt(x, y);
+      setHotSlot(p => (p === m ? p : m));
+    }
+    if (onDragMove) onDragMove(x, y);
+  };
+  const dropOnSlot = (task, m) => {
+    const sup = notesProps && notesProps.supabase;
+    if (!sup || !task) return;
+    sup
+      .from('life_tasks')
+      .update({ due_date: day, start_time: hhmm(Math.floor(m / 60), m % 60), duration_min: task.duration_min || 60 })
+      .eq('id', task.id)
+      .then(() => { if (notesProps.reload) notesProps.reload(); });
+  };
+  const dragEndW = (x, y, t) => {
+    const a = slotApi.current;
+    const task = a.task;
+    a.task = null;
+    stopTimer();
+    setHotSlot(null);
+    const onTile = onDragEnd ? onDragEnd(x, y, t) : false;
+    if (onTile || !task || !onPlan || x < 0) return;
+    const m = slotAt(x, y);
+    if (m != null) dropOnSlot(task, m);
+  };
+
   const miniRow = (t, tag, actions) => (
     <SwipeRow key={t.id} onDelete={() => onDeleteTask && onDeleteTask(t)}>
       <View style={s.task}>
         <Text style={s.body}>{t.title}</Text>
         {!!tag && <Text style={[s.small, { color: '#ff9797' }]}>{tag}</Text>}
         <View style={[s.row, { justifyContent: 'flex-end', alignItems: 'center' }]}>
-          {!!onDragStart && <DragGrip text={t.title} task={t} onDragStart={onDragStart} onDragMove={onDragMove} onDragEnd={onDragEnd} />}
+          {!!onDragStart && <DragGrip text={t.title} task={t} onDragStart={dragStartW} onDragMove={dragMoveW} onDragEnd={dragEndW} />}
           {actions.map((a, i) => (
             <Btn key={i} solid={a.solid} label={a.label} color={a.color} onPress={a.onPress} />
           ))}
@@ -168,6 +249,8 @@ export default function TodayScreen({
               open={openCard === 'week'}
               onToggle={() => flipCard('week')}
               compact={!openCard}
+              onSchedTask={(t, when) => openTaskTime(when === 'today' ? { ...t, due_date: today } : t, false)}
+              onOpenEvent={openEditEvent}
             />
           </View>
         </View>
@@ -224,10 +307,12 @@ export default function TodayScreen({
           onToggle={toggle}
           onDeleteTask={onDeleteTask}
           onDeleteEvent={onDeleteEvent}
-          onDragStart={onDragStart}
-          onDragMove={onDragMove}
-          onDragEnd={onDragEnd}
+          onDragStart={dragStartW}
+          onDragMove={dragMoveW}
+          onDragEnd={dragEndW}
           dragging={dragging}
+          slotApi={slotApi}
+          hotSlot={hotSlot}
         />
       )}
 
