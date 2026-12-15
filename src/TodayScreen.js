@@ -145,8 +145,8 @@ export default function TodayScreen({
       )}
 
       {onPlan && viewOff === 0 && (
-        <View style={openCard ? undefined : { flexDirection: 'row' }}>
-          <View style={openCard ? undefined : { flex: 1, marginRight: 8 }}>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+          <View style={{ width: openCard === 'day' ? '100%' : '48.5%', display: openCard === 'week' ? 'none' : 'flex', overflow: 'hidden' }}>
             <DayCard
               tasks={tasks}
               events={events}
@@ -159,7 +159,7 @@ export default function TodayScreen({
               compact={!openCard}
             />
           </View>
-          <View style={openCard ? undefined : { flex: 1 }}>
+          <View style={{ width: openCard === 'week' ? '100%' : '48.5%', display: openCard === 'day' ? 'none' : 'flex', overflow: 'hidden' }}>
             <WeekCard
               tasks={tasks}
               events={events}
