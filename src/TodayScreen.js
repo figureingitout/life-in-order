@@ -7,6 +7,7 @@ import DayRows from './DayRows';
 import NotesPage from './NotesPage';
 import WeekCard from './WeekCard';
 import SwipeRow from './SwipeRow';
+import DragGrip from './DragGrip';
 import { availHours } from './Settings';
 import { addDays, niceDate, loadOf, rangeStr, Q } from './util';
 
@@ -16,6 +17,7 @@ export default function TodayScreen({
   moveTasks, toggle, toggleTop, openTaskTime, openNewEvent, openEditEvent, openAiSheet,
   planRef, scrolledRef, notesProps,
   notesView, setNotesView, matrixEl, onSetStatus, quadOpen, onDeleteTask, onDeleteEvent,
+  onDragStart, onDragMove, onDragEnd, dragging,
 }) {
   const [openCard, setOpenCard] = React.useState(null);
   const [outcomeOpen, setOutcomeOpen] = React.useState(false);
@@ -53,7 +55,8 @@ export default function TodayScreen({
       <View style={s.task}>
         <Text style={s.body}>{t.title}</Text>
         {!!tag && <Text style={[s.small, { color: '#ff9797' }]}>{tag}</Text>}
-        <View style={[s.row, { justifyContent: 'flex-end' }]}>
+        <View style={[s.row, { justifyContent: 'flex-end', alignItems: 'center' }]}>
+          {!!onDragStart && <DragGrip text={t.title} task={t} onDragStart={onDragStart} onDragMove={onDragMove} onDragEnd={onDragEnd} />}
           {actions.map((a, i) => (
             <Btn key={i} solid={a.solid} label={a.label} color={a.color} onPress={a.onPress} />
           ))}
@@ -102,7 +105,7 @@ export default function TodayScreen({
               <View style={[s.row, { justifyContent: 'flex-end' }]}>
                 <Btn solid color='#ffd180' label='Move all to today' onPress={() => { setOverdueOpen(false); moveTasks(overdueAll, today); }} />
               </View>
-              <ScrollView style={{ maxHeight: Math.round(winH * 0.35) }} nestedScrollEnabled>
+              <ScrollView style={{ maxHeight: Math.round(winH * 0.35) }} nestedScrollEnabled scrollEnabled={!dragging}>
                 {overdueAll.map(t => miniRow(t, 'Due ' + niceDate(t.due_date), [
                   { label: 'Today', color: '#ffd180', onPress: () => moveTasks([t], today) },
                   { label: 'Tomorrow', color: '#ffd180', onPress: () => moveTasks([t], addDays(today, 1)) },
@@ -219,6 +222,10 @@ export default function TodayScreen({
           onToggle={toggle}
           onDeleteTask={onDeleteTask}
           onDeleteEvent={onDeleteEvent}
+          onDragStart={onDragStart}
+          onDragMove={onDragMove}
+          onDragEnd={onDragEnd}
+          dragging={dragging}
         />
       )}
 

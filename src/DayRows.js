@@ -3,12 +3,14 @@ import { View, Text, Pressable, ScrollView } from 'react-native';
 import { s } from './styles';
 import { Btn } from './ui';
 import SwipeRow from './SwipeRow';
+import DragGrip from './DragGrip';
 import { qOf, rangeStr, SLOTS, slotMin, slotText } from './util';
 import { dayWin, isAvail } from './Settings';
 
 export default function DayRows({
   ds, head, foot, boxStyle, tasks, events, hrs, today, planRef, scrolledRef,
   onNewEvent, onEditTask, onEditEvent, onToggle, onDeleteTask, onDeleteEvent,
+  onDragStart, onDragMove, onDragEnd, dragging,
 }) {
   const nowD = new Date();
   const nowSlot = Math.floor((nowD.getHours() * 60 + nowD.getMinutes()) / 30) * 30;
@@ -35,6 +37,7 @@ export default function DayRows({
               <Text style={[s.body, t.done && s.done]}>{t.title}</Text>
               <Text style={s.small}>{rangeStr(t.start_time, t.duration_min)}</Text>
             </Pressable>
+            {!t.done && !!onDragStart && <DragGrip text={t.title} task={t} onDragStart={onDragStart} onDragMove={onDragMove} onDragEnd={onDragEnd} />}
             <Btn solid={!t.done} label={t.done ? 'Undo' : 'Done'} onPress={() => onToggle(t)} />
           </View>
         </SwipeRow>
@@ -53,7 +56,7 @@ export default function DayRows({
   };
 
   return (
-    <ScrollView ref={planRef} style={boxStyle} nestedScrollEnabled showsVerticalScrollIndicator>
+    <ScrollView ref={planRef} style={boxStyle} nestedScrollEnabled showsVerticalScrollIndicator scrollEnabled={!dragging}>
       {head}
       {rows.map(m => {
         const list = inSlot(m);
