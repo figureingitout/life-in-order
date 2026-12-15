@@ -120,6 +120,8 @@ export default function Recorder({ visible, supabase, userId, geminiKey, onChang
   const [pick, setPick] = useState(null);
   const [lifted, setLifted] = useState(false);
   const [playNow, setPlayNow] = useState(null);
+  const [recName, setRecName] = useState('');
+  const recNameRef = useRef('');
   const consentAt = useRef(null);
   const lastDur = useRef(0);
   const stopping = useRef(false);
@@ -426,6 +428,8 @@ export default function Recorder({ visible, supabase, userId, geminiKey, onChang
   const beginRec = async () => {
     setErr('');
     dropPlayer();
+    recNameRef.current = '';
+    setRecName('');
     try {
       const p = await requestRecordingPermissionsAsync();
       if (!p.granted) return setErr('Microphone access is off. Turn it on in Settings > Life In Order.');
@@ -472,7 +476,10 @@ export default function Recorder({ visible, supabase, userId, geminiKey, onChang
       const uri = recorder.uri;
       if (!uri) throw new Error('No audio file was produced.');
       setBusy('Saving...');
-      const title = 'Conversation ' + niceDate(toStr(new Date()));
+      const typed = recNameRef.current.trim().slice(0, 80);
+      const title = typed || 'Conversation ' + niceDate(toStr(new Date()));
+      recNameRef.current = '';
+      setRecName('');
       const ins = await supabase.from('life_recordings').insert({ title, duration_sec: dur, consent_at: consentAt.current || new Date().toISOString() }).select('id').single();
       if (ins.error) throw new Error(ins.error.message);
       await uploadAndProcess(ins.data.id, uri);
@@ -758,6 +765,7 @@ export default function Recorder({ visible, supabase, userId, geminiKey, onChang
           <View>
             <Text style={[s.cardTitle, { color: '#ff9797' }]}>{'Recording  ' + fmt(secs)}</Text>
             <Text style={s.small}>{'Stops by itself at ' + fmt(MAX_SEC) + '. Keep the app open and the screen on.'}</Text>
+            <Input style={[s.input, { marginTop: 8 }]} value={recName} onChangeText={v => { recNameRef.current = v; setRecName(v); }} placeholder='Name this recording (optional)' placeholderTextColor='#8693a8' maxLength={80} returnKeyType='done' />
             <View style={s.row}>
               <Btn solid color='#ff6b6b' label='Stop and process' onPress={stopRec} />
             </View>
