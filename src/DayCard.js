@@ -24,13 +24,15 @@ export default function DayCard({ tasks, events, today, hour, onMoveTomorrow, on
     ? doneToday.length + ' done, ' + left.length + ' left'
     : appts.length + ' appts, ' + goals.length + ' goals, ' + left.length + ' tasks';
 
-  const shape = compact ? { flex: 1, minHeight: 58, borderRadius: 12, paddingVertical: 8, paddingHorizontal: 10 } : null;
+  const shape = compact
+    ? { height: 62, marginTop: 0, marginBottom: 6, borderRadius: 12, borderWidth: 1, borderColor: '#2a3a52', paddingVertical: 8, paddingHorizontal: 10, justifyContent: 'center' }
+    : { marginTop: 0, marginBottom: 8, borderRadius: 12, borderWidth: 1, borderColor: '#2a3a52', padding: 12 };
 
   return (
-    <View style={[s.card, { marginBottom: compact ? 6 : 8 }, shape]}>
+    <View style={[s.card, shape]}>
       <Pressable onPress={onToggle}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
-          <Text style={[s.cardTitle, compact && { fontSize: 14 }, { flexShrink: 1, marginRight: 6 }]} numberOfLines={1}>{title}</Text>
+          <Text style={[s.cardTitle, compact && { fontSize: 14, marginBottom: 2 }, { flexShrink: 1, marginRight: 6 }]} numberOfLines={1}>{title}</Text>
           <Text style={[s.small, { color: '#78e2c3', fontSize: 12 }]}>{open ? 'Hide' : 'Show'}</Text>
         </View>
         <Text style={[s.small, compact && { fontSize: 12 }]} numberOfLines={compact ? 1 : undefined}>{summary}</Text>

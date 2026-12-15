@@ -50,8 +50,10 @@ export default function WeekCard({ tasks, events, today, winH, open: openProp, o
   const late = tasks.filter(t => !t.done && t.due_date && t.due_date < today).sort((a, b) => cmp(a.due_date, b.due_date));
 
   const amber = startNow.length > 0;
-  const shape = compact ? { flex: 1, minHeight: 58, paddingVertical: 8, paddingHorizontal: 10 } : { padding: 10 };
-  const box = { backgroundColor: '#7ab8ff22', borderColor: amber ? '#ffd180' : '#7ab8ff', borderWidth: 1, borderRadius: 12, marginBottom: compact ? 6 : 8, ...shape };
+  const shape = compact
+    ? { height: 62, paddingVertical: 8, paddingHorizontal: 10, justifyContent: 'center' }
+    : { padding: 12 };
+  const box = { backgroundColor: '#7ab8ff22', borderColor: amber ? '#ffd180' : '#7ab8ff', borderWidth: 1, borderRadius: 12, marginTop: 0, marginBottom: compact ? 6 : 8, ...shape };
   const summary = compact
     ? items.length + ' in 7 days' + (amber ? ', ' + startNow.length + ' to prep' : '')
     : items.length + (items.length === 1 ? ' thing' : ' things') + ' in the next 7 days' + (amber ? ' - ' + startNow.length + ' to start prepping' : '');
@@ -60,7 +62,7 @@ export default function WeekCard({ tasks, events, today, winH, open: openProp, o
     <View style={box}>
       <Pressable onPress={onToggle}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
-          <Text style={[s.cardTitle, { color: '#7ab8ff', flexShrink: 1, marginRight: 6 }, compact && { fontSize: 14 }]} numberOfLines={1}>This week</Text>
+          <Text style={[s.cardTitle, { color: '#7ab8ff', flexShrink: 1, marginRight: 6 }, compact && { fontSize: 14, marginBottom: 2 }]} numberOfLines={1}>This week</Text>
           <Text style={[s.small, { color: '#7ab8ff', fontSize: 12 }]}>{open ? 'Hide' : 'Show'}</Text>
         </View>
         <Text style={[s.small, compact && { fontSize: 12 }, amber && { color: '#ffd180' }]} numberOfLines={compact ? 1 : undefined}>{summary}</Text>
