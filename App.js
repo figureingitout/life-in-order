@@ -1,7 +1,7 @@
 import 'react-native-url-polyfill/auto';
 import { setThemeMode as applyMode } from './src/theme';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { SafeAreaView, View, Text, Pressable, ScrollView, StatusBar, ActivityIndicator, KeyboardAvoidingView, Platform, Linking, Modal, AppState, PanResponder, useWindowDimensions, useColorScheme } from 'react-native';
+import { SafeAreaView, View, Text, Pressable, ScrollView, StatusBar, ActivityIndicator, KeyboardAvoidingView, Platform, Linking, Modal, AppState, PanResponder, Animated, Alert, useWindowDimensions, useColorScheme } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient } from '@supabase/supabase-js';
 import { Q, qOf, WEEKDAYS, MONTHS, pad, toStr, fromStr, addDays, niceDate, shortDate, clamp, hhmm, rangeStr, CAPS, SLOTS, slotMin, slotText, loadOf } from './src/util';
@@ -19,8 +19,10 @@ import { TimeWheels, LengthWheel, TimeRow } from './src/Wheel';
 import { AIPanel, FeedbackPanel, SiriPanel } from './src/Panels';
 import { VersionList } from './src/Changelog';
 import { useUndo, UndoBar } from './src/undo';
+import ErrorBoundary from './src/ErrorBoundary';
+import { syncAlerts, endedNoOutcome } from './src/Alerts';
 
-const VERSION = 'v0.0.58';
+const VERSION = 'v0.0.59';
 const KEY_STORE = 'life_in_order_gemini_key';
 const CAP_STORE = 'life_in_order_capacity';
 const HRS_STORE = 'life_in_order_hours';
@@ -49,7 +51,7 @@ const FAN_ITEMS = [
   { key: 'feedback', label: 'Feedback', color: '#ffd180' },
 ];
 
-export default function App() {
+function AppMain() {
   const scrollRef = useRef(null);
   const recScrollRef = useRef(null);
   const planRef = useRef(null);
@@ -83,40 +85,64 @@ export default function App() {
   pageRef.current = page;
   recRef.current = tab === 'Today' && page === 'notes' && notesView === 'record';
   viewRef.current = notesView;
+  const slideX = useRef(new Animated.Value(0)).current;
+  const winWRef = useRef(winW);
+  winWRef.current = winW;
+  const dirOf = dx => {
+    const t = tabRef.current;
+    if (t === 'Recordings') return null;
+    if (dx < 0) {
+      if (t !== 'Today') return 'toNotes';
+      if (pageRef.current === 'plan') return 'toNotes';
+      if (pageRef.current === 'notes' && viewRef.current === 'notes' && !editRef.current) return 'toRecord';
+      return null;
+    }
+    if (t === 'Today' && pageRef.current === 'notes') return viewRef.current === 'record' ? 'toNotesView' : 'toPlan';
+    return null;
+  };
+  const doSwipe = kind => {
+    const t = tabRef.current;
+    if (kind === 'toNotes') {
+      backRef.current = t;
+      if (t !== 'Today') {
+        setSel(null);
+        setTab('Today');
+      }
+      setNotesView('notes');
+      setPage('notes');
+    } else if (kind === 'toRecord') {
+      setNotesView('record');
+    } else if (kind === 'toNotesView') {
+      setNotesView('notes');
+    } else if (kind === 'toPlan') {
+      const back = backRef.current;
+      backRef.current = 'Today';
+      setPage('plan');
+      if (back && back !== 'Today') setTab(back);
+    }
+  };
   const swipe = useRef(
     PanResponder.create({
-      onMoveShouldSetPanResponder: (_e, g) => tabRef.current !== 'Recordings' && !dragRef.current && Math.abs(g.dx) > 30 && Math.abs(g.dx) > Math.abs(g.dy) * 2,
+      onMoveShouldSetPanResponder: (_e, g) => !dragRef.current && Math.abs(g.dx) > 30 && Math.abs(g.dx) > Math.abs(g.dy) * 2 && !!dirOf(g.dx),
+      onPanResponderMove: (_e, g) => {
+        if (dragRef.current) return;
+        if (dirOf(g.dx)) slideX.setValue(g.dx * 0.85);
+      },
       onPanResponderRelease: (_e, g) => {
-        const t = tabRef.current;
-        if (t === 'Recordings' || dragRef.current) return;
-        if (g.dx < -70) {
-          if (t === 'Today') {
-            if (pageRef.current === 'plan') {
-              backRef.current = 'Today';
-              setNotesView('notes');
-              setPage('notes');
-            } else if (pageRef.current === 'notes' && viewRef.current === 'notes' && !editRef.current) {
-              setNotesView('record');
-            }
-          } else {
-            backRef.current = t;
-            setSel(null);
-            setTab('Today');
-            setNotesView('notes');
-            setPage('notes');
-          }
-        } else if (g.dx > 70) {
-          if (t === 'Today' && pageRef.current === 'notes') {
-            if (viewRef.current === 'record') {
-              setNotesView('notes');
-            } else {
-              const back = backRef.current;
-              backRef.current = 'Today';
-              setPage('plan');
-              if (back && back !== 'Today') setTab(back);
-            }
-          }
+        const kind = dragRef.current ? null : dirOf(g.dx);
+        if (!kind || Math.abs(g.dx) < 70) {
+          Animated.spring(slideX, { toValue: 0, useNativeDriver: true, bounciness: 0 }).start();
+          return;
         }
+        const out = g.dx < 0 ? -winWRef.current : winWRef.current;
+        Animated.timing(slideX, { toValue: out, duration: 120, useNativeDriver: true }).start(() => {
+          doSwipe(kind);
+          slideX.setValue(-out);
+          Animated.timing(slideX, { toValue: 0, duration: 170, useNativeDriver: true }).start();
+        });
+      },
+      onPanResponderTerminate: () => {
+        Animated.spring(slideX, { toValue: 0, useNativeDriver: true, bounciness: 0 }).start();
       },
     })
   ).current;
@@ -142,6 +168,8 @@ export default function App() {
   const [dropMsg, setDropMsg] = useState('');
   const tileRefs = useRef({});
   const tileRects = useRef({});
+  const dragTask = useRef(null);
+  const alertedRef = useRef(false);
   const [cap, setCap] = useState(8);
   const [hrs, setHrsState] = useState(() => mergeHours(null));
   const [routineLog, setRoutineLog] = useState([]);
@@ -265,13 +293,37 @@ export default function App() {
   }, [session, load]);
 
   const run = async p => {
-    const r = await p;
-    if (r.error) setErr(r.error.message);
-    else await load();
-    return r;
+    try {
+      const r = await p;
+      if (r.error) setErr(r.error.message);
+      else await load();
+      return r;
+    } catch (e) {
+      setErr(String((e && e.message) || e));
+      return { error: e };
+    }
   };
 
   const undo = useUndo({ supabase, load, setErr, setDropMsg, recLive });
+
+  useEffect(() => {
+    if (!session) return undefined;
+    const t = setTimeout(() => {
+      syncAlerts(events);
+    }, 1500);
+    return () => clearTimeout(t);
+  }, [session, events]);
+
+  useEffect(() => {
+    if (!session || alertedRef.current || events.length === 0) return;
+    alertedRef.current = true;
+    const missed = endedNoOutcome(events);
+    if (missed.length === 0) return;
+    Alert.alert(
+      missed.length === 1 ? '1 appointment needs an outcome' : missed.length + ' appointments need an outcome',
+      missed.slice(0, 3).map(e => e.title).join('\n') + (missed.length > 3 ? '\n...' : '') + '\n\nOpen Today and tap Review to mark each one Completed or Missed.'
+    );
+  }, [session, events]);
 
   const signIn = async () => {
     setAuthMsg('');
@@ -612,7 +664,8 @@ export default function App() {
     setTimeout(() => setDropMsg(''), 2500);
     run(supabase.from('life_tasks').insert({ title: t, quadrant: qid, area: 'Personal' }));
   };
-  const onDragStart = t => {
+  const onDragStart = (t, task) => {
+    dragTask.current = task || null;
     setDrag({ text: t, x: -1, y: -1, over: null });
     const sc = recRef.current ? recScrollRef : scrollRef;
     if (sc.current) sc.current.scrollTo({ y: 0, animated: false });
@@ -625,8 +678,19 @@ export default function App() {
   };
   const onDragEnd = (x, y, t) => {
     const over = x >= 0 ? hitTile(x, y) : null;
+    const tk = dragTask.current;
+    dragTask.current = null;
     setDrag(null);
-    if (!over || !t) return;
+    if (!over) return;
+    if (tk) {
+      if (over !== tk.quadrant) {
+        adjust(tk, over, tk.area);
+        setDropMsg('Moved to ' + qOf(over).action);
+        setTimeout(() => setDropMsg(''), 2500);
+      }
+      return;
+    }
+    if (!t) return;
     makeTask(t, over);
   };
 
@@ -1333,6 +1397,7 @@ export default function App() {
           planRef={planRef} scrolledRef={scrolledRef}
           notesView={notesView} setNotesView={setNotesView} matrixEl={quad ? renderQuadrant() : renderMatrix()}
           quadOpen={!!quad}
+          dragging={!!drag} onDragStart={onDragStart} onDragMove={onDragMove} onDragEnd={onDragEnd}
           notesProps={{ pins, pinOpen, setPinOpen, pinText, setPinText, addPin, editPin, setEditPin, savePin, removePin, setDrawFor, topPick, setTopPick, saveCap, supabase, reload: load, newTick: noteTick, onEditing: setNoteEditing, onDragStart, onDragMove, onDragEnd }}
         />
       )}
@@ -1397,7 +1462,7 @@ export default function App() {
     <SafeAreaView style={s.app}>
       <StatusBar barStyle={barStyle} />
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <View style={{ flex: 1 }} {...swipe.panHandlers}>
+        <Animated.View style={{ flex: 1, transform: [{ translateX: slideX }] }} {...swipe.panHandlers}>
           <View style={[s.inner, { paddingBottom: 0 }]}>{titleEl}</View>
           {!recVisible && (pageLocked ? (
             <View style={[s.inner, { flex: 1 }]}>{content}</View>
@@ -1407,17 +1472,18 @@ export default function App() {
               style={{ flex: 1 }}
               contentContainerStyle={[s.inner, { flexGrow: 1, justifyContent: 'flex-end', paddingBottom: 96 }]}
               keyboardShouldPersistTaps='handled'
+              scrollEnabled={!drag}
             >
               {content}
             </ScrollView>
           ))}
           <View style={recVisible ? { flex: 1 } : { display: 'none' }}>
-            <ScrollView ref={recScrollRef} style={{ flex: 1 }} contentContainerStyle={[s.inner, { paddingBottom: 96 }]} keyboardShouldPersistTaps='handled'>
+            <ScrollView ref={recScrollRef} style={{ flex: 1 }} contentContainerStyle={[s.inner, { paddingBottom: 96 }]} keyboardShouldPersistTaps='handled' scrollEnabled={!drag}>
               {recVisible && <View style={{ marginBottom: 12 }}>{quad ? renderQuadrant() : renderMatrix()}</View>}
               <Recorder visible={recVisible} supabase={supabase} userId={session.user.id} geminiKey={geminiKey} onChanged={load} startTick={recTick} stopTick={stopTick} onState={setRecState} onDragStart={onDragStart} onDragMove={onDragMove} onDragEnd={onDragEnd} onMakeTask={makeTask} />
             </ScrollView>
           </View>
-        </View>
+        </Animated.View>
 
         {!!pending && (
           <View style={s.banner}>
@@ -1500,6 +1566,12 @@ export default function App() {
         </>
       )}
 
+      {!!drag && tab === 'Today' && page === 'plan' && (
+        <View pointerEvents='none' style={{ position: 'absolute', top: 70, left: 12, right: 12, padding: 8, borderRadius: 16, backgroundColor: '#0b1220f2', borderWidth: 1, borderColor: '#2a3a52' }}>
+          {renderMatrix()}
+        </View>
+      )}
+
       {!!drag && drag.x >= 0 && (
         <View pointerEvents='none' style={{ position: 'absolute', left: Math.max(8, Math.min(winW - 188, drag.x - 90)), top: Math.max(8, drag.y - 70), width: 180, padding: 10, borderRadius: 12, backgroundColor: '#78e2c3' }}>
           <Text numberOfLines={3} style={{ color: '#10241f', fontWeight: '700', fontSize: 14 }}>{drag.text}</Text>
@@ -1574,5 +1646,13 @@ export default function App() {
 
       <DrawEditor visible={!!drawFor} initial={drawFor ? drawFor.initial : null} onSave={saveDrawing} onCancel={() => setDrawFor(null)} />
     </SafeAreaView>
+  );
+}
+
+export default function App() {
+  return (
+    <ErrorBoundary>
+      <AppMain />
+    </ErrorBoundary>
   );
 }
