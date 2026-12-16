@@ -3,6 +3,9 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.106', d: 'Dec 16, 2026', items: [
+    '"+ New note" shows only on your list of notes. It no longer covers the buttons on your tasks.',
+  ] },
   { v: 'v0.0.105', d: 'Dec 16, 2026', items: [
     'After you add a task you get one small line, like "Added to Schedule", with Undo and Change. It goes away by itself.',
     'Change opens the task, where you can move it, set a date or pick Work or Personal.',

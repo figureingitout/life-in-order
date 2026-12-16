@@ -1951,7 +1951,7 @@ function AppMain() {
               <Text style={{ color: '#10241f', fontWeight: '800', fontSize: 15 }}>Back to today</Text>
             </Pressable>
           )}
-          {tab === 'Today' && page === 'notes' && notesView === 'notes' && !noteEditing && (
+          {tab === 'Today' && page === 'notes' && notesView === 'notes' && !noteEditing && !quad && (
             <Pressable onPress={() => setNoteTick(n => n + 1)} accessibilityRole='button' style={{ position: 'absolute', right: 16, bottom: 10, height: 48, borderRadius: 24, paddingHorizontal: 18, justifyContent: 'center', backgroundColor: '#78e2c3' }}>
               <Text style={{ color: '#10241f', fontWeight: '800', fontSize: 16 }}>+ New note</Text>
             </Pressable>
