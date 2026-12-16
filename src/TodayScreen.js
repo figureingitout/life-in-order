@@ -142,13 +142,10 @@ export default function TodayScreen({
 
   const eventCard = e => (
     <SwipeRow key={e.id} onDelete={() => onDeleteEvent && onDeleteEvent(e)}>
-      <View style={[s.event, e.status === 'completed' && { opacity: 0.7 }, e.status === 'missed' && { borderLeftWidth: 4, borderLeftColor: '#ff6b6b' }]}>
+      <Pressable onPress={() => openEditEvent(e)} accessibilityRole='button' style={[s.event, e.status === 'completed' && { opacity: 0.7 }, e.status === 'missed' && { borderLeftWidth: 4, borderLeftColor: '#ff6b6b' }]}>
         <Text style={[s.body, e.status === 'completed' && s.done]}>{e.title}</Text>
-        <Text style={[s.small, e.status === 'missed' && { color: '#ff9797' }]}>{'Appointment - All day' + (e.status === 'completed' ? ' - Completed' : e.status === 'missed' ? ' - Missed' : '')}</Text>
-        <View style={[s.row, { justifyContent: 'flex-end' }]}>
-          <Btn label='Edit' color='#7ab8ff' onPress={() => openEditEvent(e)} />
-        </View>
-      </View>
+        <Text style={[s.small, e.status === 'missed' && { color: '#ff9797' }]}>{'All day' + (e.status === 'completed' ? ' - Completed' : e.status === 'missed' ? ' - Missed' : '')}</Text>
+      </Pressable>
     </SwipeRow>
   );
 

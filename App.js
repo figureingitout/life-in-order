@@ -13,6 +13,7 @@ import Settings, { mergeHours, dayWin, isAvail } from './src/Settings';
 import Recorder from './src/Recorder';
 import SwipeSheet from './src/SwipeSheet';
 import SwipeRow from './src/SwipeRow';
+import TaskRow from './src/TaskRow';
 import DrawEditor from './src/Draw';
 import TodayScreen from './src/TodayScreen';
 import { TimeWheels, LengthWheel } from './src/Wheel';
@@ -263,7 +264,6 @@ function AppMain() {
   const capDraft = useRef('');
   const [rText, setRText] = useState('');
   const [drafts, setDrafts] = useState({});
-  const [dateFor, setDateFor] = useState(null);
   const [timeEdit, setTimeEdit] = useState(null);
   const [calText, setCalText] = useState('');
   const [calM, setCalM] = useState(() => {
@@ -649,11 +649,6 @@ function AppMain() {
     ]);
     return undefined;
   };
-  const setDue = (id, str) => {
-    setDateFor(null);
-    return patchTask(id, { due_date: str, ...(str ? {} : { start_time: null, duration_min: null }) });
-  };
-
   const addPin = () => {
     const body = pinText.trim();
     if (!body) return;
@@ -1319,7 +1314,9 @@ function AppMain() {
       key: 't' + t.id,
       kind: 'task',
       id: t.id,
-      date: t.due_date || (tab === 'Calendar' ? calSel : today),
+      date: t.due_date || (keepNoTime ? null : tab === 'Calendar' ? calSel : today),
+      box: t.quadrant,
+      area: t.area,
       title: t.title,
       h: t.start_time ? Number(t.start_time.slice(0, 2)) : nextHour(),
       m: t.start_time ? Number(t.start_time.slice(3, 5)) : 0,
@@ -1371,8 +1368,11 @@ function AppMain() {
     const more = { ...(extra.repeat ? { repeat: ruleFor(te.repeat, te.date) } : {}), ...(extra.client ? { client: te.client.trim() || null } : {}) };
     if (te.kind === 'task') {
       setTimeEdit(null);
-      const r = await patchTask(te.id, { title: te.title.trim(), start_time: start, duration_min: start ? te.dur : null, due_date: te.date, importance: imp, prep_min: prep, ...more });
+      const was = tasks.find(x => x.id === te.id);
+      const moved = !!was && (was.quadrant !== te.box || was.area !== te.area);
+      const r = await patchTask(te.id, { title: te.title.trim(), start_time: start, duration_min: start ? te.dur : null, due_date: te.date, importance: imp, prep_min: prep, ...(moved ? { quadrant: te.box, area: te.area, ai_quadrant: null, ai_area: null } : {}), ...more });
       if (r.error) setTimeEdit(te);
+      else if (moved) await logCorrection(was, te.box, te.area);
     } else {
       const row = { title: te.title.trim(), event_date: te.date, start_time: start, duration_min: te.dur, importance: imp, prep_min: prep, status: te.status || null, status_at: te.status ? (te.statusAt || new Date().toISOString()) : null, ...more };
       const old = te.isNew ? null : events.find(x => x.id === te.id);
@@ -1463,22 +1463,23 @@ function AppMain() {
       </Pressable>
     );
     const pickStatus = v => upd(te.status === v ? { status: null, statusAt: null } : { status: v, statusAt: new Date().toISOString() });
-    const dayName = te.date === today ? 'Today' : te.date === addDays(today, 1) ? 'Tomorrow' : WEEKDAYS[fromStr(te.date).getDay()].slice(0, 3);
+    const dayName = !te.date ? '' : te.date === today ? 'Today' : te.date === addDays(today, 1) ? 'Tomorrow' : WEEKDAYS[fromStr(te.date).getDay()].slice(0, 3);
     return (
       <View>
         {!!err && <Text style={[s.small, { color: '#ff9797', marginBottom: 8 }]}>{err}</Text>}
         <Input style={[s.input, { marginBottom: 14 }]} placeholder={te.kind === 'event' ? 'What is it? (for example, Dentist)' : 'Task'} placeholderTextColor='#8693a8' value={te.title} onChangeText={v => upd({ title: v })} returnKeyType='done' />
 
         <View style={group}>
-          {pickRow('date', 'Date', dayName + ', ' + niceDate(te.date), false)}
+          {pickRow('date', 'Date', te.date ? dayName + ', ' + niceDate(te.date) : 'No date', false)}
           {te.open === 'date' && (
             <View style={{ paddingBottom: 10 }}>
               <DatePick calendarOnly today={today} current={te.date} onPick={d => upd({ date: d, open: null })} />
+              {te.kind === 'task' && !!te.date && <View style={s.row}><Btn label='No date' color='#b8c5d8' onPress={() => upd({ date: null, allDay: true, repeat: 'none', open: null })} /></View>}
             </View>
           )}
           <View style={[line, rule]}>
             <Text style={label}>{te.kind === 'event' ? 'All day' : 'No set time'}</Text>
-            <Switch value={te.allDay} onValueChange={v => upd({ allDay: v, open: null })} trackColor={{ true: '#34c759' }} />
+            <Switch value={te.allDay} onValueChange={v => upd({ allDay: v, open: null, ...(!v && !te.date ? { date: today } : {}) })} trackColor={{ true: '#34c759' }} />
           </View>
           {!te.allDay && pickRow('time', 'Starts', fmtTime(hhmm(te.h, te.m)), true)}
           {!te.allDay && te.open === 'time' && <View style={{ paddingBottom: 10 }}><TimeWheels h={te.h} m={te.m} onChange={p => upd(p)} /></View>}
@@ -1491,6 +1492,24 @@ function AppMain() {
             </View>
           )}
         </View>
+
+        {te.kind === 'task' && (
+          <View style={{ marginBottom: 14 }}>
+            <Text style={head}>Box</Text>
+            <View style={{ backgroundColor: '#172133', borderRadius: 14, paddingHorizontal: 14, marginBottom: 14 }}>
+              {Q.map((x, i) => (
+                <Pressable key={x.id} onPress={() => upd({ box: x.id })} accessibilityRole='button' accessibilityState={{ selected: te.box === x.id }} style={[line, { minHeight: 44 }, i > 0 && rule]}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                    <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: x.color, marginRight: 10 }} />
+                    <Text style={label}>{x.action}</Text>
+                  </View>
+                  {te.box === x.id && <Text style={{ color: '#78e2c3', fontSize: 18, fontWeight: '800' }}>{'\u2713'}</Text>}
+                </Pressable>
+              ))}
+            </View>
+            <Segmented items={[{ id: 'Personal', label: 'Personal' }, { id: 'Work', label: 'Work' }]} value={te.area} onChange={v => upd({ area: v })} />
+          </View>
+        )}
 
         <Text style={head}>Importance</Text>
         <View style={{ marginBottom: 14 }}>
@@ -1514,7 +1533,7 @@ function AppMain() {
         {extra.repeat && (
           <View style={{ marginBottom: 14 }}>
             <Text style={head}>Repeats</Text>
-            <Segmented items={REPEATS} value={te.repeat} onChange={v => upd({ repeat: v })} />
+            <Segmented items={REPEATS} value={te.repeat} onChange={v => upd({ repeat: v, ...(v !== 'none' && !te.date ? { date: today } : {}) })} />
           </View>
         )}
         {te.kind === 'event' && !te.isNew && (
@@ -1542,39 +1561,26 @@ function AppMain() {
 
   const dateOptions = (onPick, current) => <DatePick onPick={onPick} today={today} current={current} />;
 
-  const taskCard = (t, showMove) => {
-    const overdue = t.due_date && t.due_date < today && !t.done;
-    const q = qOf(t.quadrant);
-    return (
-      <SwipeRow key={t.id} onDelete={() => remove(t.id)}>
-        <View style={[s.task, { marginTop: 10, borderLeftWidth: t.start_time ? 4 : 0, borderLeftColor: q.color }]}>
-          <Text style={s.body}>{t.title}</Text>
-          <Text style={[s.small, overdue && { color: '#ff9797' }]}>{t.area + (t.start_time ? ' - ' + rangeStr(t.start_time, t.duration_min) : '') + (t.due_date ? ' - due ' + niceDate(t.due_date) + (overdue ? ' (overdue)' : '') : '') + (impText(t.importance) ? ' - ' + impText(t.importance) : '') + (t.prep_min ? ' - prep ' + prepText(t.prep_min) : '') + (t.client ? ' - ' + t.client : '') + (t.repeat ? ' - repeats' : '') + (t.ai_quadrant ? ' - placed by AI' : '')}</Text>
-          <View style={[s.row, { justifyContent: 'flex-end' }]}>
-            <Btn label='Delete' color='#ff6b6b' onPress={() => remove(t.id)} />
-            {showMove && <Btn label={'Make ' + otherArea(t.area)} color='#b8c5d8' onPress={() => adjust(t, t.quadrant, otherArea(t.area))} />}
-            {showMove && Q.filter(x => x.id !== t.quadrant).map(x => (
-              <Btn key={x.id} label={'Move: ' + x.action} color={x.color} onPress={() => adjust(t, x.id, t.area)} />
-            ))}
-            <Btn label='Date' color='#ffd180' onPress={() => setDateFor(dateFor === t.id ? null : t.id)} />
-            <Btn label='Edit / time' color='#7ab8ff' onPress={() => openTaskTime(t, true)} />
-            <Btn solid label='Done' onPress={() => toggle(t)} />
-          </View>
-          {dateFor === t.id && dateOptions(str => setDue(t.id, str), t.due_date)}
-        </View>
-      </SwipeRow>
-    );
+  // The one short line under a task: its time, or the day it is due.
+  const lineOf = t => {
+    const late = !t.done && t.due_date && t.due_date < today;
+    const day = !t.due_date || t.due_date === today ? '' : niceDate(t.due_date);
+    if (late) return 'Was due ' + day;
+    if (t.start_time) return (day ? day + ', ' : '') + rangeStr(t.start_time, t.duration_min);
+    return t.due_date ? 'Due ' + (day || 'today') : '';
   };
+  const taskCard = t => (
+    <SwipeRow key={t.id} onDelete={() => remove(t.id)}>
+      <TaskRow title={t.title} line={t.done ? (t.completed_at ? 'Done ' + shortDate(new Date(t.completed_at)) : '') : lineOf(t)} late={!t.done && !!t.due_date && t.due_date < today} color={qOf(t.quadrant).color} done={t.done} onPress={() => openTaskTime(t, true)} onToggle={() => toggle(t)} />
+    </SwipeRow>
+  );
 
   const eventCard = e => (
     <SwipeRow key={e.id} onDelete={() => removeEvent(e.id)}>
-      <View style={[s.event, e.status === 'completed' && { opacity: 0.7 }, e.status === 'missed' && { borderLeftWidth: 4, borderLeftColor: '#ff6b6b' }]}>
+      <Pressable onPress={() => openEditEvent(e)} accessibilityRole='button' style={[s.event, e.status === 'completed' && { opacity: 0.7 }, e.status === 'missed' && { borderLeftWidth: 4, borderLeftColor: '#ff6b6b' }]}>
         <Text style={[s.body, e.status === 'completed' && s.done]}>{e.title}</Text>
-        <Text style={[s.small, e.status === 'missed' && { color: '#ff9797' }]}>{'Appointment - ' + (e.start_time ? rangeStr(e.start_time, e.duration_min) : 'All day') + (impText(e.importance) ? ' - ' + impText(e.importance) : '') + (e.prep_min ? ' - prep ' + prepText(e.prep_min) : '') + (e.client ? ' - ' + e.client : '') + (e.repeat ? ' - repeats' : '') + statusTag(e.status)}</Text>
-        <View style={[s.row, { justifyContent: 'flex-end' }]}>
-          <Btn label='Edit' color='#7ab8ff' onPress={() => openEditEvent(e)} />
-        </View>
-      </View>
+        <Text style={[s.small, e.status === 'missed' && { color: '#ff9797' }]}>{(e.start_time ? rangeStr(e.start_time, e.duration_min) : 'All day') + statusTag(e.status)}</Text>
+      </Pressable>
     </SwipeRow>
   );
 
@@ -1584,13 +1590,7 @@ function AppMain() {
       const q = qOf(t.quadrant);
       return (
         <SwipeRow key={'t' + t.id} onDelete={() => remove(t.id)}>
-          <View style={[s.task, { flexDirection: 'row', alignItems: 'center', borderLeftWidth: 4, borderLeftColor: q.color, marginBottom: 6 }]}>
-            <Pressable style={{ flex: 1 }} onPress={() => openTaskTime(t, true)}>
-              <Text style={[s.body, t.done && s.done]}>{t.title}</Text>
-              <Text style={s.small}>{rangeStr(t.start_time, t.duration_min)}</Text>
-            </Pressable>
-            <Btn solid={!t.done} label={t.done ? 'Undo' : 'Done'} onPress={() => toggle(t)} />
-          </View>
+          <TaskRow title={t.title} line={rangeStr(t.start_time, t.duration_min)} color={q.color} done={t.done} onPress={() => openTaskTime(t, true)} onToggle={() => toggle(t)} />
         </SwipeRow>
       );
     }
@@ -1599,7 +1599,7 @@ function AppMain() {
       <SwipeRow key={'e' + e.id} onDelete={() => removeEvent(e.id)}>
         <Pressable onPress={() => openEditEvent(e)} style={[s.event, { marginBottom: 6 }, e.status === 'completed' && { opacity: 0.7 }, e.status === 'missed' && { borderLeftWidth: 4, borderLeftColor: '#ff6b6b' }]}>
           <Text style={[s.body, e.status === 'completed' && s.done]}>{e.title}</Text>
-          <Text style={[s.small, e.status === 'missed' && { color: '#ff9797' }]}>{'Appointment - ' + rangeStr(e.start_time, e.duration_min) + statusTag(e.status)}</Text>
+          <Text style={[s.small, e.status === 'missed' && { color: '#ff9797' }]}>{rangeStr(e.start_time, e.duration_min) + statusTag(e.status)}</Text>
         </Pressable>
       </SwipeRow>
     );
@@ -1684,21 +1684,10 @@ function AppMain() {
       <View>
         <Text style={[s.qTitle, { color: quad.color }]}>{quad.action}</Text>
         <Text style={s.muted}>{quad.label}</Text>
-        {doneL.length > 0 && <Text style={[s.small, { marginTop: 14 }]}>{'Completed (' + doneL.length + ')'}</Text>}
-        {doneL.map(t => (
-          <SwipeRow key={t.id} onDelete={() => remove(t.id)}>
-            <View style={[s.task, { marginTop: 8, opacity: 0.75 }]}>
-              <Text style={[s.body, s.done]}>{t.title}</Text>
-              <Text style={s.small}>{t.area + (t.completed_at ? ' - done ' + shortDate(new Date(t.completed_at)) : '')}</Text>
-              <View style={[s.row, { justifyContent: 'flex-end' }]}>
-                <Btn label='Delete' color='#ff6b6b' onPress={() => remove(t.id)} />
-                <Btn label='Reopen' color='#b8c5d8' onPress={() => toggle(t)} />
-              </View>
-            </View>
-          </SwipeRow>
-        ))}
         {openL.length === 0 && <Text style={[s.muted, { marginTop: 12 }]}>{doneL.length > 0 ? 'All done here.' : 'Nothing here yet.'}</Text>}
-        {openL.map(t => taskCard(t, true))}
+        {openL.map(t => taskCard(t))}
+        {doneL.length > 0 && <Text style={[s.small, { marginTop: 14, marginBottom: 6 }]}>{'Completed (' + doneL.length + ')'}</Text>}
+        {doneL.map(t => taskCard(t))}
         <View style={s.card}>
           <Input style={s.input} placeholder={'Add to ' + quad.action} placeholderTextColor='#8693a8' value={text} onChangeText={setText} onSubmitEditing={() => add(quad.id)} />
           <View style={[s.row, { justifyContent: 'flex-end' }]}>
@@ -1790,24 +1779,15 @@ function AppMain() {
         {renderRows(calSel)}
 
         {unsched.length > 0 && <Text style={[s.small, { marginTop: 10 }]}>Unscheduled</Text>}
-        {unsched.map(t => taskCard(t, false))}
+        {unsched.map(t => taskCard(t))}
 
         {dayDone.length > 0 && <Text style={[s.small, { marginTop: 10 }]}>{'Done (' + dayDone.length + ')'}</Text>}
-        {dayDone.map(t => (
-          <SwipeRow key={t.id} onDelete={() => remove(t.id)}>
-            <View style={[s.task, { marginTop: 8, opacity: 0.75 }]}>
-              <Text style={[s.body, s.done]}>{t.title}</Text>
-              <View style={[s.row, { justifyContent: 'flex-end' }]}>
-                <Btn label='Reopen' color='#b8c5d8' onPress={() => toggle(t)} />
-              </View>
-            </View>
-          </SwipeRow>
-        ))}
+        {dayDone.map(t => taskCard(t))}
 
         {overdue.length > 0 && (
           <View>
             <Text style={[s.small, { color: '#ff9797', marginTop: 12 }]}>{'Overdue (' + overdue.length + ')'}</Text>
-            {overdue.map(t => taskCard(t, false))}
+            {overdue.map(t => taskCard(t))}
           </View>
         )}
 
