@@ -68,7 +68,7 @@ const fetchAll = async query => {
   }
 };
 
-function CaptureBar({ busy, draft, onSubmit }) {
+function CaptureBar({ busy, draft, onSubmit, mic, recording }) {
   const [text, setText] = useState(draft.current);
   const change = v => {
     draft.current = v;
@@ -84,7 +84,8 @@ function CaptureBar({ busy, draft, onSubmit }) {
   return (
     <View style={s.capture}>
       <Input style={[s.input, { flex: 1, marginBottom: 0, marginRight: 8 }]} placeholder={busy ? 'Sorting...' : 'Quick capture (AI sorts it)'} placeholderTextColor='#8693a8' value={text} onChangeText={change} onSubmitEditing={submit} returnKeyType='done' editable={!busy} />
-      {busy ? <ActivityIndicator color='#78e2c3' /> : <Btn solid label='Capture' onPress={submit} />}
+      {busy ? <ActivityIndicator color='#78e2c3' style={{ marginRight: 8 }} /> : text.trim() ? <Btn solid label='Capture' onPress={submit} /> : null}
+      {(recording || (!busy && !text.trim())) && mic}
     </View>
   );
 }
@@ -114,7 +115,6 @@ function AppMain() {
   const pageRef = useRef('plan');
   const backRef = useRef('Today');
   const recRef = useRef(false);
-  const tapRef = useRef({ t: 0, timer: null });
   const recLive = useRef(false);
   const viewRef = useRef('notes');
   const dragRef = useRef(false);
@@ -1094,7 +1094,9 @@ function AppMain() {
   const recVisible = tab === 'Recordings' || (tab === 'Today' && page === 'notes' && notesView === 'record');
 
   const shownDay = page === 'plan' ? addDays(today, viewOff) : today;
-  const dayHeading = (shownDay === today ? '' : shownDay < today ? 'Past: ' : 'Future: ') + WEEKDAYS[fromStr(shownDay).getDay()] + ', ' + niceDate(shownDay);
+  const weekday = WEEKDAYS[fromStr(shownDay).getDay()];
+  const dayHeading = weekday + ', ' + niceDate(shownDay);
+  const dayTitle = shownDay === today ? 'Today' : shownDay === addDays(today, 1) ? 'Tomorrow' : shownDay === addDays(today, -1) ? 'Yesterday' : weekday;
 
   // Day / Notes / Audio / Photos row under the title
   const goTodayView = v => {
@@ -1108,28 +1110,10 @@ function AppMain() {
       setNotesView(v);
     }
   };
-  const goRecordPage = () => {
-    backRef.current = 'Today';
-    setTab('Today');
-    setSel(null);
-    setPage('notes');
-    setNotesView('record');
-  };
   const micTap = () => {
-    const r = tapRef.current;
-    const now = Date.now();
-    if (r.timer && now - r.t < 450) {
-      clearTimeout(r.timer);
-      r.timer = null;
-      goRecordPage();
-      return;
-    }
-    r.t = now;
-    r.timer = setTimeout(() => {
-      r.timer = null;
-      if (recLive.current) setStopTick(n => n + 1);
-      else setRecTick(n => n + 1);
-    }, 330);
+    buzzLift();
+    if (recState.rec) setStopTick(n => n + 1);
+    else setRecTick(n => n + 1);
   };
   const micInk = recState.rec ? '#ffffff' : '#10241f';
 
@@ -1649,9 +1633,25 @@ function AppMain() {
       <Pressable onPress={() => setVerOpen(true)} hitSlop={8}>
         <Text style={s.brand}>{'LIFE / IN ORDER  ' + VERSION}</Text>
       </Pressable>
-      <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' }}>
-        <Text style={s.title}>{tab}</Text>
-        {tab === 'Today' && <Text style={[s.cardTitle, { flexShrink: 1, marginLeft: 10, textAlign: 'right' }]} numberOfLines={1}>{dayHeading}</Text>}
+      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+        <View style={{ flex: 1 }}>
+          <Text style={[s.title, { marginBottom: 0 }]} numberOfLines={1}>{tab === 'Today' ? dayTitle : tab}</Text>
+          {tab === 'Today' && <Text style={[s.small, { fontSize: 15 }]} numberOfLines={1}>{dayHeading}</Text>}
+        </View>
+        {pageLocked && (
+          <>
+            {viewOff !== 0 && (
+              <Pressable onPress={() => setViewOff(0)} accessibilityRole='button' accessibilityLabel='Back to today' style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 10 }}>
+                <Text style={{ color: '#ffd180', fontSize: 16, fontWeight: '700' }}>Today</Text>
+              </Pressable>
+            )}
+            {[[-1, '\u2039', 'Previous day'], [1, '\u203a', 'Next day']].map(x => (
+              <Pressable key={x[0]} onPress={() => setViewOff(v => v + x[0])} accessibilityRole='button' accessibilityLabel={x[2]} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
+                <Text style={{ color: '#78e2c3', fontSize: 32, lineHeight: 36, fontWeight: '500' }}>{x[1]}</Text>
+              </Pressable>
+            ))}
+          </>
+        )}
       </View>
       {tab === 'Matrix' && !quad && <Text style={s.muted}>{openCount + ' open tasks. Tap a box to open it.'}</Text>}
     </View>
@@ -1736,8 +1736,18 @@ function AppMain() {
     </>
   );
 
-  const roundBtn = { position: 'absolute', bottom: 100, width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' };
-  const arrowBtn = { ...roundBtn, backgroundColor: '#17233a', borderWidth: 1, borderColor: '#2a3a52' };
+  const micEl = (
+    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+      {recState.rec && <RecClock clock={recClock} style={{ color: '#ff9797', fontSize: 15, fontWeight: '800', marginRight: 8 }} />}
+      <Pressable onPress={micTap} accessibilityRole='button' accessibilityLabel={recState.rec ? 'Stop recording' : 'Start recording'} style={{ width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: recState.rec ? '#ff4d4d' : '#78e2c3' }}>
+        <View style={{ width: 20, height: 24 }}>
+          <View style={{ position: 'absolute', top: 0, left: 5, width: 10, height: 15, borderRadius: 5, backgroundColor: micInk }} />
+          <View style={{ position: 'absolute', top: 7, left: 1, width: 18, height: 10, borderBottomLeftRadius: 9, borderBottomRightRadius: 9, borderWidth: 2, borderTopWidth: 0, borderColor: micInk }} />
+          <View style={{ position: 'absolute', top: 17, left: 9, width: 2, height: 5, backgroundColor: micInk }} />
+        </View>
+      </Pressable>
+    </View>
+  );
 
   return (
     <SafeAreaView style={s.app}>
@@ -1767,6 +1777,11 @@ function AppMain() {
               <Recorder visible={recVisible} supabase={supabase} userId={session.user.id} geminiKey={geminiKey} onChanged={load} startTick={recTick} stopTick={stopTick} onState={onRecState} onDragStart={onDragStart} onDragMove={onDragMove} onDragEnd={onDragEnd} onMakeTask={makeTask} />
             </ScrollView>
           </View>
+          {tab === 'Today' && page === 'notes' && notesView === 'notes' && !noteEditing && (
+            <Pressable onPress={() => setNoteTick(n => n + 1)} accessibilityRole='button' style={{ position: 'absolute', right: 16, bottom: 10, height: 48, borderRadius: 24, paddingHorizontal: 18, justifyContent: 'center', backgroundColor: '#78e2c3' }}>
+              <Text style={{ color: '#10241f', fontWeight: '800', fontSize: 16 }}>+ New note</Text>
+            </Pressable>
+          )}
         </Animated.View>
 
         {!!pending && (
@@ -1803,47 +1818,11 @@ function AppMain() {
 
         <UndoBar undo={undo} hidden={!!pending || !!placed} />
 
-        {showCapture && <CaptureBar busy={capBusy} draft={capDraft} onSubmit={v => captureNote(v, false)} />}
+        {showCapture && <CaptureBar busy={capBusy} draft={capDraft} onSubmit={v => captureNote(v, false)} mic={micEl} recording={recState.rec} />}
+        {!showCapture && recState.rec && (
+          <View style={[s.capture, { justifyContent: 'flex-end', paddingRight: 96 }]}>{micEl}</View>
+        )}
       </KeyboardAvoidingView>
-
-      {(tab === 'Today' || recState.rec) && !noteEditing && (
-        <>
-          {recState.rec && (
-            <View pointerEvents='none' style={{ position: 'absolute', bottom: 150, right: 74, width: 64, alignItems: 'center' }}>
-              <RecClock clock={recClock} style={{ color: '#ff9797', fontSize: 14, fontWeight: '800' }} />
-            </View>
-          )}
-          <Pressable onPress={micTap} style={[roundBtn, { right: 84, backgroundColor: recState.rec ? '#ff4d4d' : '#78e2c3' }]}>
-            <View style={{ width: 20, height: 24 }}>
-              <View style={{ position: 'absolute', top: 0, left: 5, width: 10, height: 15, borderRadius: 5, backgroundColor: micInk }} />
-              <View style={{ position: 'absolute', top: 7, left: 1, width: 18, height: 10, borderBottomLeftRadius: 9, borderBottomRightRadius: 9, borderWidth: 2, borderTopWidth: 0, borderColor: micInk }} />
-              <View style={{ position: 'absolute', top: 17, left: 9, width: 2, height: 5, backgroundColor: micInk }} />
-            </View>
-          </Pressable>
-
-          {tab === 'Today' && page === 'plan' && (
-            <>
-              <Pressable onPress={() => setViewOff(v => v + 1)} style={[arrowBtn, { right: 136 }]}>
-                <Text style={{ color: '#78e2c3', fontSize: 20, fontWeight: '800' }}>{'>'}</Text>
-              </Pressable>
-              <Pressable onPress={() => setViewOff(v => v - 1)} style={[arrowBtn, { right: 188 }]}>
-                <Text style={{ color: '#78e2c3', fontSize: 20, fontWeight: '800' }}>{'<'}</Text>
-              </Pressable>
-              {viewOff !== 0 && (
-                <Pressable onPress={() => setViewOff(0)} style={[roundBtn, { right: 240, width: undefined, paddingHorizontal: 14, borderWidth: 1, borderColor: '#ffd180', backgroundColor: '#0b1220' }]}>
-                  <Text style={{ color: '#ffd180', fontSize: 14, fontWeight: '700' }}>Back to today</Text>
-                </Pressable>
-              )}
-            </>
-          )}
-
-          {tab === 'Today' && page === 'notes' && notesView === 'notes' && (
-            <Pressable onPress={() => setNoteTick(n => n + 1)} style={[roundBtn, { right: 136, width: undefined, paddingHorizontal: 16, backgroundColor: '#78e2c3' }]}>
-              <Text style={{ color: '#10241f', fontWeight: '800', fontSize: 15 }}>+ New note</Text>
-            </Pressable>
-          )}
-        </>
-      )}
 
       {!!drag && tab === 'Today' && page === 'plan' && (
         <View pointerEvents='none' style={{ position: 'absolute', top: 70, left: 12, right: 12, padding: 8, borderRadius: 16, backgroundColor: '#0b1220f2', borderWidth: 1, borderColor: '#2a3a52' }}>

@@ -4,7 +4,7 @@ import { BUB } from './util';
 export const s = StyleSheet.create({
   app: { flex: 1, backgroundColor: '#0c1220' },
   header: { paddingHorizontal: 24, paddingTop: 12, paddingBottom: 8 },
-  titleRow: { marginTop: 26, marginBottom: 6 },
+  titleRow: { marginTop: 12, marginBottom: 8 },
   brand: { color: '#78e2c3', fontSize: 11, fontWeight: '800', letterSpacing: 3, marginBottom: 6 },
   title: { color: '#f5f7fb', fontSize: 28, fontWeight: '800', marginBottom: 4 },
   inner: { paddingHorizontal: 20, paddingBottom: 12, width: '100%', maxWidth: 700, alignSelf: 'center' },
@@ -51,7 +51,7 @@ export const s = StyleSheet.create({
   pLine: { flexDirection: 'row', alignItems: 'center', borderTopWidth: 1, borderTopColor: '#cfc7b4', minHeight: 46, paddingHorizontal: 12 },
   pLineIn: { flexDirection: 'row', alignItems: 'center', borderBottomWidth: 1, borderBottomColor: '#cfc7b4', paddingVertical: 4 },
   pNum: { width: 22, color: '#5b5545', fontSize: 15 },
-  banner: { backgroundColor: '#172133', marginHorizontal: 12, marginTop: 6, marginBottom: 54, borderRadius: 16, padding: 14 },
+  banner: { backgroundColor: '#172133', marginHorizontal: 12, marginTop: 6, marginBottom: 6, borderRadius: 16, padding: 14 },
   body: { color: '#edf1f8', fontSize: 17, lineHeight: 24 },
   done: { textDecorationLine: 'line-through', color: '#7e8ca1' },
   muted: { color: '#a7b5c8', fontSize: 15, lineHeight: 22 },

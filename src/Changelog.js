@@ -3,6 +3,10 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.76', d: 'Dec 16, 2026', items: [
+    'Calmer Today screen. The day arrows moved up next to the date, and the microphone is now in the capture bar.',
+    'Capture appears when you start typing. The microphone now starts and stops with one tap, with no delay.',
+  ] },
   { v: 'v0.0.75', d: 'Dec 16, 2026', items: [
     'Buttons have one softer look across the app and dim when you press them, matching the new appointment sheet.',
   ] },
