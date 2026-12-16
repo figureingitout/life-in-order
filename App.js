@@ -8,7 +8,7 @@ import { Q, qOf, WEEKDAYS, MONTHS, toStr, fromStr, addDays, niceDate, shortDate,
 import { s } from './src/styles';
 import { Input, Btn, Segmented } from './src/ui';
 import Report from './src/Report';
-import Fan from './src/Fan';
+import TabBar from './src/TabBar';
 import Settings, { mergeHours, dayWin, isAvail } from './src/Settings';
 import Recorder from './src/Recorder';
 import SwipeSheet from './src/SwipeSheet';
@@ -45,16 +45,6 @@ const PREP_SHORT = [[0, 'None'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h
 const prepText = m => (PREPS.find(p => p[0] === m) || [m, m + ' min'])[1];
 const impText = v => (v === 'critical' ? 'Critical' : v === 'important' ? 'Important' : '');
 const statusTag = v => (v === 'completed' ? ' - Completed' : v === 'missed' ? ' - Missed' : '');
-
-const FAN_ITEMS = [
-  { key: 'Today', label: 'Today' },
-  { key: 'Calendar', label: 'Calendar' },
-  { key: 'Routines', label: 'Routines' },
-  { key: 'Report', label: 'Report' },
-  { key: 'Settings', label: 'Settings' },
-  { key: 'ai', label: 'Ask AI', color: '#78e2c3' },
-  { key: 'feedback', label: 'Feedback', color: '#ffd180' },
-];
 
 // Supabase sends at most 1,000 rows at a time, so ask for the next batch until there are no more.
 const PAGE = 1000;
@@ -1025,8 +1015,8 @@ function AppMain() {
     setSheet(which);
   };
 
-  const fanSelect = key => {
-    if (key === 'ai' || key === 'feedback') return openSheet(key);
+  const tabSelect = key => {
+    if (key === 'Today') return goToday();
     backRef.current = 'Today';
     setTab(key);
     setSel(null);
@@ -1034,7 +1024,7 @@ function AppMain() {
     setNotesView('notes');
     setPage('plan');
   };
-  const fanDouble = () => {
+  const goToday = () => {
     backRef.current = 'Today';
     setTab('Today');
     setSel(null);
@@ -1630,9 +1620,14 @@ function AppMain() {
 
   const titleEl = (
     <View style={s.titleRow}>
-      <Pressable onPress={() => setVerOpen(true)} hitSlop={8}>
-        <Text style={s.brand}>{'LIFE / IN ORDER  ' + VERSION}</Text>
-      </Pressable>
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+        <Pressable onPress={() => setVerOpen(true)} hitSlop={8} accessibilityRole='button' accessibilityLabel={'Version history. This is ' + VERSION}>
+          <Text style={[s.brand, { marginBottom: 0 }]}>{'LIFE / IN ORDER  ' + VERSION}</Text>
+        </Pressable>
+        <Pressable onPress={() => openSheet('ai')} accessibilityRole='button' style={({ pressed }) => ({ minHeight: 44, justifyContent: 'center', paddingLeft: 16, opacity: pressed ? 0.6 : 1 })}>
+          <Text style={{ color: '#7ab8ff', fontSize: 16, fontWeight: '700' }}>Ask AI</Text>
+        </Pressable>
+      </View>
       <View style={{ flexDirection: 'row', alignItems: 'center' }}>
         <View style={{ flex: 1 }}>
           <Text style={[s.title, { marginBottom: 0 }]} numberOfLines={1}>{tab === 'Today' ? dayTitle : tab}</Text>
@@ -1692,6 +1687,13 @@ function AppMain() {
       {tab === 'Settings' && (
         <View>
           <Settings hrs={hrs} setHrs={setHrs} themeMode={themeMode} setThemeMode={saveTheme} cap={cap} saveCap={saveCap} />
+          <View style={s.card}>
+            <Text style={s.cardTitle}>Help</Text>
+            <View style={s.row}>
+              <Btn label='Send feedback' color='#ffd180' onPress={() => openSheet('feedback')} />
+              <Btn label='Set up Siri' color='#7ab8ff' onPress={() => openSheet('siri')} />
+            </View>
+          </View>
           <View style={s.card}>
             <Text style={s.cardTitle}>Account</Text>
             <Text style={s.small}>{'Signed in as ' + (session.user.email || '')}</Text>
@@ -1820,9 +1822,10 @@ function AppMain() {
 
         {showCapture && <CaptureBar busy={capBusy} draft={capDraft} onSubmit={v => captureNote(v, false)} mic={micEl} recording={recState.rec} />}
         {!showCapture && recState.rec && (
-          <View style={[s.capture, { justifyContent: 'flex-end', paddingRight: 96 }]}>{micEl}</View>
+          <View style={[s.capture, { justifyContent: 'flex-end' }]}>{micEl}</View>
         )}
       </KeyboardAvoidingView>
+      <TabBar active={tab === 'Matrix' || tab === 'Recordings' ? 'Today' : tab} onSelect={tabSelect} />
 
       {!!drag && tab === 'Today' && page === 'plan' && (
         <View pointerEvents='none' style={{ position: 'absolute', top: 70, left: 12, right: 12, padding: 8, borderRadius: 16, backgroundColor: '#0b1220f2', borderWidth: 1, borderColor: '#2a3a52' }}>
@@ -1841,8 +1844,6 @@ function AppMain() {
           <Text style={{ backgroundColor: '#78e2c3', color: '#10241f', fontWeight: '800', paddingHorizontal: 14, paddingVertical: 8, borderRadius: 14, overflow: 'hidden' }}>{dropMsg}</Text>
         </View>
       )}
-
-      <Fan items={FAN_ITEMS} active={tab} onSelect={fanSelect} onDouble={fanDouble} bottom={showCapture ? 92 : 24} />
 
       <Modal visible={!!timeEdit} animationType='slide' transparent onRequestClose={() => setTimeEdit(null)}>
         <View style={s.backdrop}>

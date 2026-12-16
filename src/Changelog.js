@@ -3,6 +3,10 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.77', d: 'Dec 16, 2026', items: [
+    'New tab bar at the bottom: Today, Calendar, Report and Settings are always one tap away. It replaces the floating Menu button.',
+    'Ask AI is now at the top right of every screen. Feedback and Siri are in Settings.',
+  ] },
   { v: 'v0.0.76', d: 'Dec 16, 2026', items: [
     'Calmer Today screen. The day arrows moved up next to the date, and the microphone is now in the capture bar.',
     'Capture appears when you start typing. The microphone now starts and stops with one tap, with no delay.',
