@@ -111,7 +111,7 @@ function CaptureBar({ busy, draft, onSubmit, nav, mic, recording }) {
       )}
       <View style={s.capture}>
         <Input
-          style={[s.input, { flex: 1, marginBottom: 0, marginRight: 8 }]}
+          style={[s.input, { flex: 1, minWidth: 0, marginBottom: 0, marginRight: 8 }]}
           placeholder={busy ? 'Sorting...' : 'Add, search or ask'}
           placeholderTextColor='#8693a8'
           value={text}

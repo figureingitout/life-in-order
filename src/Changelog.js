@@ -3,6 +3,9 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.93', d: 'Dec 16, 2026', items: [
+    'The box at the bottom now shrinks to make room, so the record button always fits on the screen.',
+  ] },
   { v: 'v0.0.92', d: 'Dec 16, 2026', items: [
     'The day arrows are side by side next to the record button, easy to reach with your right thumb.',
     'On any other day, a "Back to today" button shows just above them.',
