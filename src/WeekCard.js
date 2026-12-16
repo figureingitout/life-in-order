@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { View, Text, Pressable, ScrollView } from 'react-native';
 import { s } from './styles';
 import { Btn } from './ui';
-import { WEEKDAYS, addDays, fromStr, niceDate, toStr } from './util';
+import { WEEKDAYS, addDays, fromStr, niceDate } from './util';
 
 const BUFFER = { critical: 3, important: 1 };
 const PREP_NAMES = { 30: '30 min', 60: '1 h', 120: '2 h', 240: 'half a day', 480: 'a full day' };
@@ -46,13 +46,8 @@ export const weekInfo = (tasks, events, today) => {
 
 export default function WeekCard({ tasks, events, today, winH, open: openProp, onToggle, compact, onSchedTask, onOpenEvent }) {
   const open = !!openProp;
-  const [tab, setTab] = useState('ahead');
   const [sel, setSel] = useState(null);
   const { items, prepList, startNow } = weekInfo(tasks, events, today);
-
-  const since = addDays(today, -6);
-  const doneWeek = tasks.filter(t => t.done && t.completed_at && toStr(new Date(t.completed_at)) >= since);
-  const late = tasks.filter(t => !t.done && t.due_date && t.due_date < today).sort((a, b) => cmp(a.due_date, b.due_date));
 
   const amber = startNow.length > 0;
   const shape = compact
@@ -100,12 +95,7 @@ export default function WeekCard({ tasks, events, today, winH, open: openProp, o
 
       {open && (
         <View style={{ marginTop: 8 }}>
-          <View style={s.row}>
-            <Btn label='Ahead' color='#7ab8ff' solid={tab === 'ahead'} onPress={() => setTab('ahead')} />
-            <Btn label='Last week' color='#7ab8ff' solid={tab === 'last'} onPress={() => setTab('last')} />
-          </View>
           <ScrollView style={{ maxHeight: Math.round(winH * 0.3) }} nestedScrollEnabled>
-            {tab === 'ahead' && (
               <View>
                 {prepList.length > 0 && <Text style={[s.small, { marginTop: 6 }]}>Prep (tap to schedule)</Text>}
                 {prepList.map(p => card(p, (
@@ -125,20 +115,6 @@ export default function WeekCard({ tasks, events, today, winH, open: openProp, o
                   </View>
                 )))}
               </View>
-            )}
-            {tab === 'last' && (
-              <View>
-                <Text style={[s.body, { marginTop: 6 }]}>{'Finished in the last 7 days: ' + doneWeek.length}</Text>
-                <Text style={[s.body, late.length > 0 && { color: '#ff9797' }]}>{'Still open and late: ' + late.length}</Text>
-                {late.slice(0, 5).map(t => (
-                  <View key={t.id} style={[s.task, { marginTop: 6 }]}>
-                    <Text style={s.body}>{t.title}</Text>
-                    <Text style={[s.small, { color: '#ff9797' }]}>{'Due ' + dayName(t.due_date)}</Text>
-                  </View>
-                ))}
-                {late.length > 5 && <Text style={[s.small, { marginTop: 6 }]}>{'and ' + (late.length - 5) + ' more'}</Text>}
-              </View>
-            )}
           </ScrollView>
         </View>
       )}

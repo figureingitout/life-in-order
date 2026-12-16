@@ -1686,7 +1686,6 @@ function AppMain() {
     const unsched = dayTasks.filter(t => !t.done && !t.start_time);
     const dayDone = dayTasks.filter(t => t.done && !t.start_time);
     const allDayEv = events.filter(e => e.event_date === calSel && !e.start_time);
-    const overdue = openDue.filter(t => t.due_date < today);
     const prev = () => setCalM(c => (c.m === 0 ? { y: c.y - 1, m: 11 } : { y: c.y, m: c.m - 1 }));
     const next = () => setCalM(c => (c.m === 11 ? { y: c.y + 1, m: 0 } : { y: c.y, m: c.m + 1 }));
     const goToday = () => {
@@ -1750,13 +1749,6 @@ function AppMain() {
 
         {dayDone.length > 0 && <Text style={[s.small, { marginTop: 10 }]}>{'Done (' + dayDone.length + ')'}</Text>}
         {dayDone.map(t => taskCard(t))}
-
-        {overdue.length > 0 && (
-          <View>
-            <Text style={[s.small, { color: '#ff9797', marginTop: 12 }]}>{'Overdue (' + overdue.length + ')'}</Text>
-            {overdue.map(t => taskCard(t))}
-          </View>
-        )}
 
       </View>
     );

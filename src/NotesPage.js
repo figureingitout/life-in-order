@@ -4,35 +4,15 @@ import { s } from './styles';
 import { Input, Btn } from './ui';
 import { DrawingView } from './Draw';
 import NotesHub from './NotesHub';
-import SwipeRow from './SwipeRow';
-import { niceDate } from './util';
 
 export default function NotesPage({
   pins, pinOpen, setPinOpen, pinText, setPinText, addPin, editPin, setEditPin, savePin, removePin,
-  setDrawFor, winW, today, toggle, doNow, supabase, reload, newTick, onEditing, onNoteDeleted,
-  onDragStart, onDragMove, onDragEnd, onDeleteTask,
+  setDrawFor, winW, supabase, reload, newTick, onEditing, onNoteDeleted,
+  onDragStart, onDragMove, onDragEnd,
 }) {
-  const [editing, setEditing] = React.useState(false);
-  const [moreOpen, setMoreOpen] = React.useState(false);
-  const showRadar = !supabase || (!editing && moreOpen);
   const trackEditing = v => {
-    setEditing(v);
     if (onEditing) onEditing(v);
   };
-
-  const miniRow = (t, tag, actions) => (
-    <SwipeRow key={t.id} onDelete={() => onDeleteTask && onDeleteTask(t)}>
-      <View style={s.task}>
-        <Text style={s.body}>{t.title}</Text>
-        {!!tag && <Text style={[s.small, { color: '#ff9797' }]}>{tag}</Text>}
-        <View style={[s.row, { justifyContent: 'flex-end' }]}>
-          {actions.map((a, i) => (
-            <Btn key={i} solid={a.solid} label={a.label} color={a.color} onPress={a.onPress} />
-          ))}
-        </View>
-      </View>
-    </SwipeRow>
-  );
 
   return (
     <View>
@@ -95,21 +75,6 @@ export default function NotesPage({
         </View>
       )}
 
-      {!!supabase && !editing && doNow.length > 0 && (
-        <Pressable onPress={() => setMoreOpen(v => !v)} style={s.card}>
-          <Text style={s.cardTitle}>{(moreOpen ? 'Hide' : 'Show') + ' radar'}</Text>
-          <Text style={s.small}>{doNow.length + (doNow.length === 1 ? ' task' : ' tasks') + ' on your radar'}</Text>
-        </Pressable>
-      )}
-
-      {showRadar && doNow.length > 0 && (
-        <View style={s.card}>
-          <Text style={s.cardTitle}>On your radar</Text>
-          <Text style={[s.small, { color: '#ff9797', marginBottom: 6 }]}>{'Do now (' + doNow.length + ')'}</Text>
-          {doNow.slice(0, 5).map(t => miniRow(t, t.due_date && t.due_date < today ? 'Overdue - due ' + niceDate(t.due_date) : '', [{ solid: true, label: 'Done', onPress: () => toggle(t) }]))}
-          {doNow.length > 5 && <Text style={s.small}>{'+' + (doNow.length - 5) + ' more in the Matrix'}</Text>}
-        </View>
-      )}
     </View>
   );
 }

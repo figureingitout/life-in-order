@@ -8,9 +8,10 @@ import NotesPage from './NotesPage';
 import WeekCard, { weekInfo } from './WeekCard';
 import SwipeRow from './SwipeRow';
 import DragGrip from './DragGrip';
+import TaskRow from './TaskRow';
 import PhotosHost from './PhotosHost';
 import { availHours } from './Settings';
-import { addDays, niceDate, toStr, loadOf, rangeStr, hhmm } from './util';
+import { addDays, niceDate, toStr, loadOf, rangeStr, hhmm, qOf } from './util';
 
 export default function TodayScreen({
   tasks, events, hrs, cap, today, winH, winW,
@@ -31,7 +32,6 @@ export default function TodayScreen({
   const dayEvents = events.filter(e => e.event_date === day);
   const allDayEv = dayEvents.filter(e => !e.start_time);
   const todoOpen = dayTasks.filter(t => !t.start_time && !t.done);
-  const doNow = tasks.filter(t => !t.done && t.quadrant === 'do');
   const overdueAll = tasks.filter(t => !t.done && t.due_date && t.due_date < today);
 
   const nowD = new Date();
@@ -162,8 +162,8 @@ export default function TodayScreen({
   const doneToday = tasks.filter(t => t.done && t.completed_at && toStr(new Date(t.completed_at)) === today).length;
   const many = (n, one) => n + ' ' + one + (n === 1 ? '' : 's');
   const chips = [
-    overdueAll.length > 0 && { id: 'late', title: 'Not finished', sub: many(overdueAll.length, 'task'), color: '#ff9797', open: overdueOpen },
-    needOutcome.length > 0 && { id: 'outcome', title: 'Appointments', sub: needOutcome.length + ' to confirm', color: '#ffd180', open: outcomeOpen },
+    onPlan && overdueAll.length > 0 && { id: 'late', title: 'Not finished', sub: many(overdueAll.length, 'task'), color: '#ff9797', open: overdueOpen },
+    onPlan && needOutcome.length > 0 && { id: 'outcome', title: 'Appointments', sub: needOutcome.length + ' to confirm', color: '#ffd180', open: outcomeOpen },
     onPlan && viewOff === 0 && { id: 'day', title: hour >= 17 ? 'Evening recap' : hour < 12 ? 'Good morning' : 'Good afternoon', sub: hour >= 17 ? doneToday + ' done, ' + dueLeft + ' left' : apptsToday + ' appt, ' + many(dueLeft, 'task'), color: '#78e2c3', open: openCard === 'day' },
     onPlan && viewOff === 0 && { id: 'week', title: 'This week', sub: week.items.length + (week.startNow.length > 0 ? ' items, ' + week.startNow.length + ' to prep' : ' in 7 days'), color: week.startNow.length > 0 ? '#ffd180' : '#7ab8ff', open: openCard === 'week' },
   ].filter(Boolean);
@@ -183,26 +183,26 @@ export default function TodayScreen({
         </View>
       )}
 
-      {overdueAll.length > 0 && overdueOpen && (
-        <View style={{ backgroundColor: '#ff979722', borderColor: '#ff9797', borderWidth: 1, borderRadius: 12, padding: 10, marginBottom: 8 }}>
-          {overdueOpen && (
-            <View style={{ marginTop: 8 }}>
-              <View style={[s.row, { justifyContent: 'flex-end' }]}>
-                <Btn solid color='#ffd180' label='Move all to today' onPress={() => { setOverdueOpen(false); moveTasks(overdueAll, today); }} />
-              </View>
-              <ScrollView style={{ maxHeight: Math.round(winH * 0.35) }} nestedScrollEnabled scrollEnabled={!dragging}>
-                {overdueAll.map(t => miniRow(t, 'Due ' + niceDate(t.due_date), [
-                  { label: 'Today', color: '#ffd180', onPress: () => moveTasks([t], today) },
-                  { label: 'Tomorrow', color: '#ffd180', onPress: () => moveTasks([t], addDays(today, 1)) },
-                  { solid: true, label: 'Done', onPress: () => toggle(t) },
-                ]))}
-              </ScrollView>
+      {onPlan && overdueAll.length > 0 && overdueOpen && (
+        <View style={{ marginBottom: 8 }}>
+          <ScrollView style={{ maxHeight: Math.round(winH * 0.4) }} nestedScrollEnabled scrollEnabled={!dragging}>
+            {overdueAll.map(t => (
+              <SwipeRow key={t.id} onDelete={() => onDeleteTask && onDeleteTask(t)}>
+                <TaskRow title={t.title} line={'Was due ' + niceDate(t.due_date)} late color={qOf(t.quadrant).color} onPress={() => openTaskTime(t, true)} onToggle={() => toggle(t)}>
+                  <View style={{ marginTop: 8 }}><Btn label='Today' a11y={'Move ' + t.title + ' to today'} color='#b8c5d8' onPress={() => moveTasks([t], today)} /></View>
+                </TaskRow>
+              </SwipeRow>
+            ))}
+          </ScrollView>
+          {overdueAll.length > 1 && (
+            <View style={[s.row, { justifyContent: 'flex-end' }]}>
+              <Btn label='Move all to today' color='#b8c5d8' onPress={() => { setOverdueOpen(false); moveTasks(overdueAll, today); }} />
             </View>
           )}
         </View>
       )}
 
-      {needOutcome.length > 0 && outcomeOpen && (
+      {onPlan && needOutcome.length > 0 && outcomeOpen && (
         <View style={{ backgroundColor: '#ffd18022', borderColor: '#ffd180', borderWidth: 1, borderRadius: 12, padding: 10, marginBottom: 8 }}>
           <Text style={[s.small, { color: '#ffd180' }]}>{needOutcome.length === 1 ? 'This appointment needs an outcome' : 'These appointments need an outcome'}</Text>
           {outcomeOpen && (
@@ -310,11 +310,6 @@ export default function TodayScreen({
             <NotesPage
               {...notesProps}
               winW={winW}
-              today={today}
-              doNow={doNow}
-              toggle={toggle}
-              cap={cap}
-              onDeleteTask={onDeleteTask}
             />
           )}
         </View>

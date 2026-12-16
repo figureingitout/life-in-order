@@ -3,6 +3,10 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.110', d: 'Dec 16, 2026', items: [
+    'Late tasks now have one list: Not finished, at the top of Today. They no longer repeat in Calendar, This week and Notes. They still count in their boxes.',
+    'In that list, tap Today to move a task to today, or tap the task for any other day.',
+  ] },
   { v: 'v0.0.109', d: 'Dec 16, 2026', items: [
     'Calendar is down to the month and the day you picked. Task and Appointment buttons sit next to the date.',
     'Setting up your phone calendar moved to Settings.',
