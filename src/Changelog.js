@@ -3,6 +3,9 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.89', d: 'Dec 16, 2026', items: [
+    'If a recording cannot start or save, a message now pops up on whatever screen you are on.',
+  ] },
   { v: 'v0.0.88', d: 'Dec 16, 2026', items: [
     'The round record button is now in the bottom right of every screen, including Calendar, Report and Settings.',
   ] },

@@ -133,6 +133,11 @@ export default function Recorder({ reloadTick, visible, supabase, userId, gemini
   const liftText = useRef('');
   const lift = useRef({ on: false, timer: null });
   const cb = useRef({});
+  // The record button is on every screen, so these problems pop up instead of only showing on Audio.
+  const fail = msg => {
+    setErr(msg);
+    Alert.alert('Recording problem', msg);
+  };
   cb.current = { start: onDragStart, move: onDragMove, end: onDragEnd };
   const playerRef = useRef(null);
   const playerRid = useRef(null);
@@ -436,7 +441,7 @@ export default function Recorder({ reloadTick, visible, supabase, userId, gemini
     setRecName('');
     try {
       const p = await requestRecordingPermissionsAsync();
-      if (!p.granted) return setErr('Microphone access is off. Turn it on in Settings > Life In Order.');
+      if (!p.granted) return fail('Microphone access is off. Turn it on in Settings > Life In Order.');
       await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true, allowsBackgroundRecording: true });
       await recorder.prepareToRecordAsync();
       consentAt.current = new Date().toISOString();
@@ -444,7 +449,7 @@ export default function Recorder({ reloadTick, visible, supabase, userId, gemini
       stopping.current = false;
       recorder.record();
     } catch (e) {
-      setErr('Could not start recording: ' + String((e && e.message) || e));
+      fail('Could not start recording: ' + String((e && e.message) || e));
     }
   };
 
@@ -489,7 +494,7 @@ export default function Recorder({ reloadTick, visible, supabase, userId, gemini
       await uploadAndProcess(ins.data.id, uri);
     } catch (e) {
       setBusy('');
-      setErr('Could not save the recording: ' + String((e && e.message) || e));
+      fail('Could not save the recording: ' + String((e && e.message) || e));
     }
   };
 
