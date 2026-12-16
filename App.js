@@ -105,7 +105,6 @@ function AppMain() {
   applyMode(effMode);
   const tabRef = useRef('Today');
   const pageRef = useRef('plan');
-  const backRef = useRef('Today');
   const recRef = useRef(false);
   const recLive = useRef(false);
   const viewRef = useRef('notes');
@@ -120,25 +119,18 @@ function AppMain() {
   winWRef.current = winW;
   const dirOf = dx => {
     const t = tabRef.current;
-    if (t === 'Recordings') return null;
+    if (t !== 'Today') return null;
     if (dx < 0) {
-      if (t !== 'Today') return 'toNotes';
       if (pageRef.current === 'plan') return 'toNotes';
       if (pageRef.current === 'notes' && viewRef.current === 'notes' && !editRef.current) return 'toRecord';
       if (pageRef.current === 'notes' && viewRef.current === 'record') return 'toPhotos';
       return null;
     }
-    if (t === 'Today' && pageRef.current === 'notes') return viewRef.current === 'photos' ? 'toRecordView' : viewRef.current === 'record' ? 'toNotesView' : 'toPlan';
+    if (pageRef.current === 'notes') return viewRef.current === 'photos' ? 'toRecordView' : viewRef.current === 'record' ? 'toNotesView' : 'toPlan';
     return null;
   };
   const doSwipe = kind => {
-    const t = tabRef.current;
     if (kind === 'toNotes') {
-      backRef.current = t;
-      if (t !== 'Today') {
-        setSel(null);
-        setTab('Today');
-      }
       setNotesView('notes');
       setPage('notes');
     } else if (kind === 'toRecord') {
@@ -150,10 +142,7 @@ function AppMain() {
     } else if (kind === 'toNotesView') {
       setNotesView('notes');
     } else if (kind === 'toPlan') {
-      const back = backRef.current;
-      backRef.current = 'Today';
       setPage('plan');
-      if (back && back !== 'Today') setTab(back);
     }
   };
   const swipe = useRef(
@@ -1103,7 +1092,6 @@ function AppMain() {
 
   const tabSelect = key => {
     if (key === 'Today') return goToday();
-    backRef.current = 'Today';
     setTab(key);
     setSel(null);
     setTimeEdit(null);
@@ -1111,7 +1099,6 @@ function AppMain() {
     setPage('plan');
   };
   const goToday = () => {
-    backRef.current = 'Today';
     setTab('Today');
     setSel(null);
     setTimeEdit(null);
@@ -1176,7 +1163,6 @@ function AppMain() {
 
   // Day / Notes / Audio / Photos row under the title
   const goTodayView = v => {
-    backRef.current = 'Today';
     setTab('Today');
     setSel(null);
     if (v === 'plan') {

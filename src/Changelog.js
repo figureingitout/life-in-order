@@ -3,6 +3,9 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.86', d: 'Dec 16, 2026', items: [
+    'Swiping sideways in Settings, Calendar or Report no longer jumps to Notes. Swiping between pages only works inside Today.',
+  ] },
   { v: 'v0.0.85', d: 'Dec 16, 2026', items: [
     'Version history is now at the very bottom of Settings, below Help and Account.',
   ] },
