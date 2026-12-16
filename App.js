@@ -23,6 +23,7 @@ import { useUndo, UndoBar } from './src/undo';
 import ErrorBoundary from './src/ErrorBoundary';
 import { syncAlerts, endedNoOutcome } from './src/Alerts';
 import DatePick from './src/DatePick';
+import { isOffline, keepForLater, waitingCount, sendWaiting, saveDraft, clearDraft, readDraft } from './src/outbox';
 
 const KEY_STORE = 'life_in_order_gemini_key';
 const CAP_STORE = 'life_in_order_capacity';
@@ -285,6 +286,8 @@ function AppMain() {
   const queueRef = useRef(Promise.resolve());
   const loadRef = useRef(null);
   const savingRef = useRef(false);
+  const pendDate = useRef(null);
+  const [waiting, setWaiting] = useState(0);
 
   const load = useCallback(async () => {
     const seq = seqRef.current;
@@ -420,6 +423,55 @@ function AppMain() {
     );
   }, [session, events]);
 
+  const uid = session ? session.user.id : null;
+  const insertTask = row => supabase.from('life_tasks').insert(row).select().single();
+  // Adds one task. With no connection it is kept on this phone and sent later.
+  const safeAddTask = async row => {
+    let r;
+    try {
+      r = await insertTask(row);
+    } catch (e) {
+      r = { error: { message: String((e && e.message) || e) } };
+    }
+    if (!r.error) {
+      addRow(setTasks, r.data);
+      return true;
+    }
+    if (!isOffline(r.error)) {
+      setErr(r.error.message);
+      return false;
+    }
+    await keepForLater(uid, row);
+    setWaiting(await waitingCount(uid));
+    return true;
+  };
+  const flushRef = useRef(null);
+  flushRef.current = async () => {
+    if (!uid || !(await waitingCount(uid))) return setWaiting(0);
+    const r = await sendWaiting(uid, insertTask);
+    r.saved.forEach(row => addRow(setTasks, row));
+    if (r.refused) setErr('A saved task could not be sent: ' + r.refused);
+    setWaiting(await waitingCount(uid));
+  };
+  useEffect(() => {
+    if (!uid) return undefined;
+    flushRef.current();
+    const t = setInterval(() => flushRef.current(), 30000);
+    const sub = AppState.addEventListener('change', st => {
+      if (st === 'active') flushRef.current();
+    });
+    readDraft(uid).then(d => {
+      if (!d) return;
+      pendDate.current = d.date;
+      setPending(c => c || d.text);
+      setCapMsg('This was not saved last time. Pick a box to keep it.');
+    });
+    return () => {
+      clearInterval(t);
+      sub.remove();
+    };
+  }, [uid]);
+
   const signIn = async () => {
     setAuthMsg('');
     const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
@@ -436,7 +488,7 @@ function AppMain() {
     const title = text.trim();
     if (!title) return;
     setText('');
-    run(supabase.from('life_tasks').insert({ title, quadrant: qid, area }));
+    safeAddTask({ title, quadrant: qid, area }).then(ok => { if (!ok) setText(c => c || title); });
   };
   const toggle = t => patchTask(t.id, { done: !t.done }, { completed_at: t.done ? null : new Date().toISOString() });
   const remove = id => {
@@ -499,11 +551,23 @@ function AppMain() {
     if (!r.error) await logCorrection(t, q, a);
   };
 
+  const notSaved = (body, silent, error) => {
+    if (silent) setErr(error.message);
+    else {
+      setPending(body);
+      setCapMsg('Could not save it: ' + error.message + ' Pick a box to try again.');
+    }
+    return false;
+  };
   const captureList = async (body, count, silent, forcedDate) => {
     setCapBusy(true);
     setPending(null);
     setCapMsg('');
     setPlacedDateOpen(false);
+    if (!silent) {
+      pendDate.current = forcedDate || null;
+      await saveDraft(uid, body, forcedDate);
+    }
     const now = new Date();
     const opts = { body: { mode: 'sort', text: body, today: toStr(now), weekday: WEEKDAYS[now.getDay()] } };
     if (geminiKey) opts.headers = { 'x-gemini-key': geminiKey };
@@ -527,10 +591,8 @@ function AppMain() {
     }));
     const ins = await supabase.from('life_tasks').insert(rows);
     setCapBusy(false);
-    if (ins.error) {
-      setErr(ins.error.message);
-      return false;
-    }
+    if (ins.error) return notSaved(body, silent, ins.error);
+    if (!silent) clearDraft();
     setPlaced(null);
     setDropMsg('Added ' + rows.length + (rows.length === 1 ? ' task' : ' tasks') + (rows.length < count ? ' from ' + count + ' lines' : ''));
     setTimeout(() => setDropMsg(''), 3500);
@@ -547,6 +609,10 @@ function AppMain() {
     setPending(null);
     setCapMsg('');
     setPlacedDateOpen(false);
+    if (!silent) {
+      pendDate.current = forcedDate || null;
+      await saveDraft(uid, body, forcedDate);
+    }
     const now = new Date();
     const opts = {
       body: {
@@ -587,10 +653,8 @@ function AppMain() {
         prep_min: imp && data.prep_min > 0 ? data.prep_min : null,
       });
       setCapBusy(false);
-      if (evIns.error) {
-        setErr(evIns.error.message);
-        return false;
-      }
+      if (evIns.error) return notSaved(body, silent, evIns.error);
+      if (!silent) clearDraft();
       setPlaced(null);
       setDropMsg('Added appointment: ' + (data.title || body) + ' - ' + niceDate(due) + (data.start_time ? ' at ' + rangeStr(data.start_time, data.duration_min || 60) : ''));
       setTimeout(() => setDropMsg(''), 4500);
@@ -603,10 +667,8 @@ function AppMain() {
       .select()
       .single();
     setCapBusy(false);
-    if (ins.error) {
-      setErr(ins.error.message);
-      return false;
-    }
+    if (ins.error) return notSaved(body, silent, ins.error);
+    if (!silent) clearDraft();
     setPlaced({ id: ins.data.id, title: ins.data.title, q: data.quadrant, a: data.area, aiQ: data.quadrant, aiA: data.area, reason: data.reason || '', corrId: null, due });
     addRow(setTasks, ins.data);
     load();
@@ -624,7 +686,9 @@ function AppMain() {
     const title = pending;
     setPending(null);
     setCapMsg('');
-    await run(supabase.from('life_tasks').insert({ title, quadrant: qid, area: 'Personal' }));
+    const ok = await safeAddTask({ title, quadrant: qid, area: 'Personal', due_date: pendDate.current });
+    if (ok) clearDraft();
+    else setPending(title);
   };
 
   const adjustPlaced = async (q, a) => {
@@ -777,7 +841,7 @@ function AppMain() {
     if (!t || !qid) return;
     setDropMsg('Added to ' + qOf(qid).action);
     setTimeout(() => setDropMsg(''), 2500);
-    run(supabase.from('life_tasks').insert({ title: t, quadrant: qid, area: 'Personal' }));
+    safeAddTask({ title: t, quadrant: qid, area: 'Personal' });
   };
   const onDragStart = (t, task) => {
     dragTask.current = task || null;
@@ -1559,6 +1623,8 @@ function AppMain() {
     <>
       {!!err && !timeEdit && <Text style={[s.small, { color: '#ff9797', marginBottom: 6 }]}>{err}</Text>}
 
+      {waiting > 0 && <Text style={[s.small, { color: '#ffd180', marginBottom: 6 }]}>{waiting + (waiting === 1 ? ' task is' : ' tasks are') + ' saved on this phone and will be sent when you are back online.'}</Text>}
+
       {tab === 'Today' && (
         <TodayScreen
           tasks={tasks} events={events} hrs={hrs} cap={cap} today={today} winH={winH} winW={winW}
@@ -1673,7 +1739,7 @@ function AppMain() {
               {Q.map(x => (
                 <Btn key={x.id} label={x.action} color={x.color} onPress={() => placePending(x.id)} />
               ))}
-              <Btn label='Cancel' color='#b8c5d8' onPress={() => { setPending(null); setCapMsg(''); }} />
+              <Btn label='Cancel' color='#b8c5d8' onPress={() => { setPending(null); setCapMsg(''); clearDraft(); }} />
             </View>
           </View>
         )}
