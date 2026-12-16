@@ -1799,7 +1799,9 @@ function AppMain() {
           <Text style={[s.brand, { marginBottom: 0 }]}>{'LIFE / IN ORDER  ' + VERSION}</Text>
         </Pressable>
         <View style={{ flexDirection: 'row' }}>
-          <View style={{ height: 44 }} />
+          <Pressable onPress={() => openSheet('feedback')} accessibilityRole='button' accessibilityLabel='Send feedback' style={({ pressed }) => ({ minHeight: 44, justifyContent: 'center', paddingLeft: 16, opacity: pressed ? 0.6 : 1 })}>
+            <Text style={{ color: '#7ab8ff', fontSize: 16, fontWeight: '700' }}>Feedback</Text>
+          </Pressable>
         </View>
       </View>
       <View style={{ flexDirection: 'row', alignItems: 'center' }}>

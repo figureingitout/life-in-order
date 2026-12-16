@@ -3,6 +3,9 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.91', d: 'Dec 16, 2026', items: [
+    'Feedback is back: tap Feedback at the top right of any screen.',
+  ] },
   { v: 'v0.0.90', d: 'Dec 16, 2026', items: [
     'One bar for everything: type in the box at the bottom to add something, search, or ask the AI. It is on every screen.',
     'It guesses what you want as you type. Tap Add, Search or Ask above the box to change it.',
