@@ -23,6 +23,7 @@ import { useUndo, UndoBar } from './src/undo';
 import ErrorBoundary from './src/ErrorBoundary';
 import { syncAlerts, endedNoOutcome } from './src/Alerts';
 import DatePick from './src/DatePick';
+import { REPEATS, kindOf, ruleFor, nextDate, nextAfter, copyTo, lastOf, missing } from './src/repeat';
 import RecClock from './src/RecClock';
 import { easeLists } from './src/motion';
 import { buzzPick, buzzTap, buzzLift, buzzDone } from './src/haptics';
@@ -302,6 +303,8 @@ function AppMain() {
   const [reloadTick, setReloadTick] = useState(0);
   const overRef = useRef(null);
   const pendDate = useRef(null);
+  const [extra, setExtra] = useState({ repeat: false, client: false });
+  const toppingUp = useRef(false);
   const [waiting, setWaiting] = useState(0);
 
   const load = useCallback(async () => {
@@ -504,6 +507,47 @@ function AppMain() {
   };
   const refreshEl = <RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor='#78e2c3' />;
 
+  // Repeating items and client labels need extra columns. Hide them until those exist.
+  useEffect(() => {
+    if (!uid) return;
+    const has = async (table, cols) => !(await supabase.from(table).select(cols).limit(1)).error;
+    (async () => {
+      const r = await Promise.all([has('life_tasks', 'repeat'), has('life_events', 'repeat,series_id'), has('life_tasks', 'client'), has('life_events', 'client')]);
+      setExtra({ repeat: r[0] && r[1], client: r[2] && r[3] });
+    })().catch(() => {});
+  }, [uid]);
+
+  // Keep repeating appointments on the calendar for the coming weeks.
+  useEffect(() => {
+    if (!extra.repeat || toppingUp.current || pendRef.current > 0) return;
+    const rows = missing(events, toStr(new Date()));
+    if (rows.length === 0) return;
+    toppingUp.current = true;
+    (async () => {
+      const r = await supabase.from('life_events').insert(rows).select();
+      if (r.error) return setErr('Could not add the repeating appointments: ' + r.error.message);
+      setEvents(c => c.concat(r.data.filter(x => !c.some(y => y.id === x.id))));
+      toppingUp.current = false;
+      return undefined;
+    })().catch(() => {});
+  }, [events, extra.repeat]);
+
+  // Ends a repeating appointment. Later ones that have no outcome are removed, past ones stay.
+  const endSeries = (e, withThis) => {
+    const later = events.filter(x => x.series_id === e.series_id && !x.status && x.id !== e.id && x.event_date > e.event_date);
+    const gone = later.map(x => x.id).concat(withThis ? [e.id] : []);
+    const before = events.filter(x => x.series_id === e.series_id);
+    return quick(
+      () => setEvents(c => c.filter(x => !gone.includes(x.id)).map(x => (x.series_id === e.series_id ? { ...x, repeat: null } : x))),
+      async () => {
+        const u = await supabase.from('life_events').update({ repeat: null }).eq('series_id', e.series_id);
+        if (u.error || gone.length === 0) return u;
+        return supabase.from('life_events').delete().in('id', gone);
+      },
+      () => setEvents(c => c.filter(x => x.series_id !== e.series_id).concat(before))
+    );
+  };
+
   const signIn = async () => {
     setAuthMsg('');
     const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
@@ -525,15 +569,45 @@ function AppMain() {
   const toggle = t => {
     if (t.done) buzzTap();
     else buzzDone();
-    return patchTask(t.id, { done: !t.done }, { completed_at: t.done ? null : new Date().toISOString() });
+    const next = !t.done && t.repeat && t.due_date ? nextAfter(t.due_date, t.repeat, toStr(new Date())) : null;
+    const saved = patchTask(t.id, { done: !t.done, ...(next ? { repeat: null } : {}) }, { completed_at: t.done ? null : new Date().toISOString() });
+    if (next) {
+      saved.then(r => {
+        if (r.error) return;
+        const row = { due_date: next };
+        ['title', 'quadrant', 'area', 'start_time', 'duration_min', 'importance', 'prep_min', 'client', 'repeat'].forEach(k => { if (t[k] != null) row[k] = t[k]; });
+        safeAddTask(row);
+      });
+    }
+    return saved;
   };
   const remove = id => {
     undo.stash('task', tasks.find(t => t.id === id));
     return dropRow('life_tasks', setTasks, tasks, id);
   };
+  const removeOne = async e => {
+    if (e.repeat && e.series_id) {
+      const tail = lastOf(events, e.series_id);
+      // Deleting the last one on the calendar: add the one after it first, so the repeat carries on and skips this date.
+      if (tail && tail.id === e.id) {
+        const r = await supabase.from('life_events').insert(copyTo(e, nextDate(e.event_date, e.repeat))).select().single();
+        if (r.error) return setErr('Could not delete it: ' + r.error.message);
+        addRow(setEvents, r.data);
+      }
+    }
+    undo.stash('event', e);
+    return dropRow('life_events', setEvents, events, e.id);
+  };
   const removeEvent = id => {
-    undo.stash('event', events.find(e => e.id === id));
-    return dropRow('life_events', setEvents, events, id);
+    const e = events.find(x => x.id === id);
+    if (!e) return undefined;
+    if (!e.repeat || !e.series_id) return removeOne(e);
+    Alert.alert('Delete repeating appointment?', e.title, [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Only this one', onPress: () => removeOne(e) },
+      { text: 'This and all later ones', style: 'destructive', onPress: () => endSeries(e, true) },
+    ]);
+    return undefined;
   };
   const setDue = (id, str) => {
     setDateFor(null);
@@ -1147,11 +1221,12 @@ function AppMain() {
       isNew: false,
       imp: t.importance || null,
       prep: t.prep_min || 0,
+      repeat: kindOf(t.repeat),
     });
   };
   const openNewEvent = (h, d, m) => {
     setErr('');
-    setTimeEdit({ key: 'new', kind: 'event', id: null, date: d || calSel, title: '', h: h == null ? nextHour() : h, m: m || 0, dur: 60, allDay: false, hadTime: false, isNew: true, imp: null, prep: 0, status: null, statusAt: null });
+    setTimeEdit({ key: 'new', kind: 'event', id: null, date: d || calSel, title: '', h: h == null ? nextHour() : h, m: m || 0, dur: 60, allDay: false, hadTime: false, isNew: true, imp: null, prep: 0, status: null, statusAt: null, repeat: 'none' });
   };
   const openEditEvent = e => {
     setErr('');
@@ -1169,6 +1244,7 @@ function AppMain() {
       isNew: false,
       imp: e.importance || null,
       prep: e.prep_min || 0,
+      repeat: kindOf(e.repeat),
       status: e.status || null,
       statusAt: e.status_at || null,
     });
@@ -1181,12 +1257,24 @@ function AppMain() {
     const start = te.allDay ? null : hhmm(te.h, te.m);
     const imp = te.imp && te.imp !== 'normal' ? te.imp : null;
     const prep = te.prep > 0 ? te.prep : null;
+    const more = extra.repeat ? { repeat: ruleFor(te.repeat, te.date) } : {};
     if (te.kind === 'task') {
       setTimeEdit(null);
-      const r = await patchTask(te.id, { title: te.title.trim(), start_time: start, duration_min: start ? te.dur : null, due_date: te.date, importance: imp, prep_min: prep });
+      const r = await patchTask(te.id, { title: te.title.trim(), start_time: start, duration_min: start ? te.dur : null, due_date: te.date, importance: imp, prep_min: prep, ...more });
       if (r.error) setTimeEdit(te);
     } else {
-      const row = { title: te.title.trim(), event_date: te.date, start_time: start, duration_min: te.dur, importance: imp, prep_min: prep, status: te.status || null, status_at: te.status ? (te.statusAt || new Date().toISOString()) : null };
+      const row = { title: te.title.trim(), event_date: te.date, start_time: start, duration_min: te.dur, importance: imp, prep_min: prep, status: te.status || null, status_at: te.status ? (te.statusAt || new Date().toISOString()) : null, ...more };
+      const old = te.isNew ? null : events.find(x => x.id === te.id);
+      if (extra.repeat) {
+        const changed = kindOf(old && old.repeat) !== te.repeat;
+        if (!changed && old) row.repeat = old.repeat;
+        if (changed) row.series_id = te.repeat === 'none' ? null : 's' + Date.now() + Math.random().toString(36).slice(2, 8);
+        if (changed && old && old.repeat && old.series_id) {
+          setTimeEdit(null);
+          const ended = await endSeries(old, false);
+          if (ended.error) return setTimeEdit(te);
+        }
+      }
       if (!te.isNew) {
         setTimeEdit(null);
         const r = await patchEvent(te.id, row);
@@ -1212,8 +1300,8 @@ function AppMain() {
     const te = timeEdit;
     if (!te || !te.id) return;
     setTimeEdit(null);
-    undo.stash('event', events.find(e => e.id === te.id));
-    await dropRow('life_events', setEvents, events, te.id);
+    // Let the sheet close first, so the question can show.
+    setTimeout(() => removeEvent(te.id), 450);
   };
   const deleteTaskEdit = async () => {
     const te = timeEdit;
@@ -1301,6 +1389,12 @@ function AppMain() {
           <Segmented items={PREP_SHORT.map(x => ({ id: x[0], label: x[1], color: '#7ab8ff' }))} value={te.prep || 0} onChange={v => upd({ prep: v })} />
         </View>
 
+        {extra.repeat && (
+          <View style={{ marginBottom: 14 }}>
+            <Text style={head}>Repeats</Text>
+            <Segmented items={REPEATS} value={te.repeat} onChange={v => upd({ repeat: v })} />
+          </View>
+        )}
         {te.kind === 'event' && !te.isNew && (
           <View style={{ marginBottom: 14 }}>
             <Text style={head}>How did it go? (tap again to clear)</Text>

@@ -3,6 +3,10 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.80', d: 'Dec 16, 2026', items: [
+    'Tasks and appointments can repeat daily, on weekdays, weekly or monthly. This shows up after the one-time database step is done.',
+    'Finishing a repeating task adds the next one. Repeating appointments are added ahead of time on the calendar.',
+  ] },
   { v: 'v0.0.79', d: 'Dec 16, 2026', items: [
     'Tasks with a set time now remind you 10 minutes before, or earlier if you gave them time to get ready.',
   ] },
