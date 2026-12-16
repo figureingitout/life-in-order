@@ -3,6 +3,10 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.66', d: 'Dec 16, 2026', items: [
+    'Taps now work right away. Checking off, moving, editing and deleting change the screen first and save in the background.',
+    'If a save fails, the change is put back and you see why.',
+  ] },
   { v: 'v0.0.65', d: 'Dec 16, 2026', items: [
     'Day, Notes, Audio and Photos now stay in place at the top of all four screens while you scroll.',
     'The appointment and task sheet is simpler: Cancel and Add stay at the top, and the time wheels open only when you tap Starts or Length.',

@@ -17,7 +17,7 @@ export default function TodayScreen({
   page, viewOff, overdueOpen, setOverdueOpen,
   moveTasks, toggle, toggleTop, openTaskTime, openNewEvent, openEditEvent, openAiSheet,
   planRef, scrolledRef, notesProps,
-  notesView, matrixEl, onSetStatus, quadOpen, onDeleteTask, onDeleteEvent,
+  notesView, matrixEl, onSetStatus, quadOpen, onDeleteTask, onDeleteEvent, onSetSlot,
   onDragStart, onDragMove, onDragEnd, dragging,
 }) {
   const [openCard, setOpenCard] = React.useState(null);
@@ -112,13 +112,7 @@ export default function TodayScreen({
     if (onDragMove) onDragMove(x, y);
   };
   const dropOnSlot = (task, m) => {
-    const sup = notesProps && notesProps.supabase;
-    if (!sup || !task) return;
-    sup
-      .from('life_tasks')
-      .update({ due_date: day, start_time: hhmm(Math.floor(m / 60), m % 60), duration_min: task.duration_min || 60 })
-      .eq('id', task.id)
-      .then(() => { if (notesProps.reload) notesProps.reload(); });
+    if (task && onSetSlot) onSetSlot(task, day, hhmm(Math.floor(m / 60), m % 60));
   };
   const dragEndW = (x, y, t) => {
     const a = slotApi.current;

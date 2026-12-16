@@ -278,7 +278,16 @@ function AppMain() {
     return () => clearTimeout(t);
   }, [tab, sel, page, notesView, calSel, viewOff]);
 
+  // Background saves. A change shows on screen first, then saves in order. A failed save is put back.
+  const pendRef = useRef(0);
+  const seqRef = useRef(0);
+  const staleRef = useRef(false);
+  const queueRef = useRef(Promise.resolve());
+  const loadRef = useRef(null);
+  const savingRef = useRef(false);
+
   const load = useCallback(async () => {
+    const seq = seqRef.current;
     const [t, n, r, c, f, sr, pn, lg, ev] = await Promise.all([
       supabase.from('life_tasks').select('*').order('created_at'),
       supabase.from('life_inbox').select('*').order('created_at'),
@@ -290,6 +299,12 @@ function AppMain() {
       supabase.from('life_routine_log').select('*').order('completed_at', { ascending: false }).limit(1000),
       supabase.from('life_events').select('*').order('event_date'),
     ]);
+    if (pendRef.current > 0 || seq !== seqRef.current) {
+      // Something was changed while this was loading, so these lists are already out of date.
+      if (pendRef.current > 0) staleRef.current = true;
+      else return loadRef.current();
+      return undefined;
+    }
     const bad = t.error || n.error || r.error || c.error || f.error || sr.error || pn.error || lg.error || ev.error;
     if (!t.error) setTasks(t.data);
     if (!n.error) setNotes(n.data);
@@ -308,7 +323,58 @@ function AppMain() {
       );
     }
     setErr(bad ? bad.message : '');
+    return undefined;
   }, []);
+  loadRef.current = load;
+
+  const quick = async (apply, save, putBack) => {
+    seqRef.current += 1;
+    pendRef.current += 1;
+    setErr('');
+    apply();
+    const job = queueRef.current.then(save).catch(e => ({ error: { message: String((e && e.message) || e) } }));
+    queueRef.current = job;
+    const r = await job;
+    pendRef.current -= 1;
+    if (r && r.error) putBack();
+    if (pendRef.current === 0 && staleRef.current) {
+      staleRef.current = false;
+      await load();
+    }
+    if (r && r.error) setErr('Could not save: ' + r.error.message);
+    return r || {};
+  };
+  // Change some fields on rows we already have. extra shows on screen only, until the saved rows come back.
+  const patchRows = (table, setList, list, ids, fields, extra) => {
+    const before = list.filter(x => ids.includes(x.id));
+    const keys = Object.keys({ ...fields, ...extra });
+    return quick(
+      () => setList(c => c.map(x => (ids.includes(x.id) ? { ...x, ...fields, ...extra } : x))),
+      async () => {
+        const r = await supabase.from(table).update(fields).in('id', ids).select();
+        if (!r.error && r.data && pendRef.current === 1) setList(c => c.map(x => r.data.find(y => y.id === x.id) || x));
+        return r;
+      },
+      () => setList(c => c.map(x => {
+        const old = before.find(y => y.id === x.id);
+        if (!old) return x;
+        const out = { ...x };
+        keys.forEach(k => { out[k] = old[k]; });
+        return out;
+      }))
+    );
+  };
+  const dropRow = (table, setList, list, id) => {
+    const old = list.find(x => x.id === id);
+    return quick(
+      () => setList(c => c.filter(x => x.id !== id)),
+      () => supabase.from(table).delete().eq('id', id),
+      () => { if (old) setList(c => (c.some(x => x.id === id) ? c : c.concat(old))); }
+    );
+  };
+  const addRow = (setList, row) => setList(c => (c.some(x => x.id === row.id) ? c : c.concat(row)));
+  const patchTask = (id, fields, extra) => patchRows('life_tasks', setTasks, tasks, [id], fields, extra);
+  const patchEvent = (id, fields) => patchRows('life_events', setEvents, events, [id], fields);
 
   useEffect(() => {
     if (session) load();
@@ -333,7 +399,7 @@ function AppMain() {
     }
   };
 
-  const undo = useUndo({ supabase, load, setErr, setDropMsg, recLive });
+  const undo = useUndo({ supabase, load, settle: () => queueRef.current, setErr, setDropMsg, recLive });
 
   useEffect(() => {
     if (!session) return undefined;
@@ -372,18 +438,18 @@ function AppMain() {
     setText('');
     run(supabase.from('life_tasks').insert({ title, quadrant: qid, area }));
   };
-  const toggle = t => run(supabase.from('life_tasks').update({ done: !t.done }).eq('id', t.id));
+  const toggle = t => patchTask(t.id, { done: !t.done }, { completed_at: t.done ? null : new Date().toISOString() });
   const remove = id => {
     undo.stash('task', tasks.find(t => t.id === id));
-    return run(supabase.from('life_tasks').delete().eq('id', id));
+    return dropRow('life_tasks', setTasks, tasks, id);
   };
   const removeEvent = id => {
     undo.stash('event', events.find(e => e.id === id));
-    return run(supabase.from('life_events').delete().eq('id', id));
+    return dropRow('life_events', setEvents, events, id);
   };
   const setDue = (id, str) => {
     setDateFor(null);
-    return run(supabase.from('life_tasks').update({ due_date: str, ...(str ? {} : { start_time: null, duration_min: null }) }).eq('id', id));
+    return patchTask(id, { due_date: str, ...(str ? {} : { start_time: null, duration_min: null }) });
   };
 
   const addPin = () => {
@@ -393,7 +459,7 @@ function AppMain() {
     setPinOpen(false);
     run(supabase.from('life_notes').insert({ body }));
   };
-  const removePin = id => run(supabase.from('life_notes').delete().eq('id', id));
+  const removePin = id => dropRow('life_notes', setPins, pins, id);
   const savePin = async () => {
     const ep = editPin;
     if (!ep) return;
@@ -429,8 +495,8 @@ function AppMain() {
     });
   };
   const adjust = async (t, q, a) => {
-    await logCorrection(t, q, a);
-    await run(supabase.from('life_tasks').update({ quadrant: q, area: a, ai_quadrant: null, ai_area: null }).eq('id', t.id));
+    const r = await patchTask(t.id, { quadrant: q, area: a, ai_quadrant: null, ai_area: null });
+    if (!r.error) await logCorrection(t, q, a);
   };
 
   const captureList = async (body, count, silent, forcedDate) => {
@@ -542,7 +608,8 @@ function AppMain() {
       return false;
     }
     setPlaced({ id: ins.data.id, title: ins.data.title, q: data.quadrant, a: data.area, aiQ: data.quadrant, aiA: data.area, reason: data.reason || '', corrId: null, due });
-    await load();
+    addRow(setTasks, ins.data);
+    load();
     return true;
   };
 
@@ -563,8 +630,9 @@ function AppMain() {
   const adjustPlaced = async (q, a) => {
     const p = placed;
     if (!p) return;
-    const upd = await supabase.from('life_tasks').update({ quadrant: q, area: a, ai_quadrant: null, ai_area: null }).eq('id', p.id);
-    if (upd.error) return setErr(upd.error.message);
+    setPlaced({ ...p, q, a });
+    const upd = await patchTask(p.id, { quadrant: q, area: a, ai_quadrant: null, ai_area: null });
+    if (upd.error) return setPlaced(p);
     let corrId = p.corrId;
     if (q === p.aiQ && a === p.aiA) {
       if (corrId) await supabase.from('life_corrections').delete().eq('id', corrId);
@@ -579,28 +647,27 @@ function AppMain() {
         .single();
       if (!ins.error) corrId = ins.data.id;
     }
-    setPlaced({ ...p, q, a, corrId });
-    await load();
+    setPlaced(c => (c && c.id === p.id ? { ...c, corrId } : c));
   };
   const setPlacedDue = async str => {
     const p = placed;
     if (!p) return;
     setPlacedDateOpen(false);
     setPlaced({ ...p, due: str });
-    await run(supabase.from('life_tasks').update({ due_date: str }).eq('id', p.id));
+    await patchTask(p.id, { due_date: str });
   };
   const undoPlaced = async () => {
     const p = placed;
     if (!p) return;
-    if (p.corrId) await supabase.from('life_corrections').delete().eq('id', p.corrId);
     setPlaced(null);
-    await run(supabase.from('life_tasks').delete().eq('id', p.id));
+    await dropRow('life_tasks', setTasks, tasks, p.id);
+    if (p.corrId) await supabase.from('life_corrections').delete().eq('id', p.corrId);
   };
   const completePlaced = async () => {
     const p = placed;
     if (!p) return;
     setPlaced(null);
-    await run(supabase.from('life_tasks').update({ done: true }).eq('id', p.id));
+    await patchTask(p.id, { done: true }, { completed_at: new Date().toISOString() });
   };
 
   useEffect(() => {
@@ -651,14 +718,18 @@ function AppMain() {
     setDrafts(c => ({ ...c, [r.id]: '' }));
     run(supabase.from('life_routine_steps').insert({ routine_id: r.id, title: v, position: r.steps.length }));
   };
-  const toggleStep = async (st, r) => {
+  const markStep = (id, done) => setRoutines(c => c.map(r => ({ ...r, steps: r.steps.map(x => (x.id === id ? { ...x, done } : x)) })));
+  const toggleStep = (st, r) => quick(() => markStep(st.id, !st.done), () => saveStep(st, r), () => markStep(st.id, st.done));
+  const saveStep = async (st, r) => {
     if (!st.done) {
       await supabase.from('life_routine_log').insert({ routine_id: r.id, step_id: st.id, routine_title: r.title, step_title: st.title });
     } else {
       const l = await supabase.from('life_routine_log').select('id').eq('step_id', st.id).order('completed_at', { ascending: false }).limit(1);
       if (l.data && l.data[0]) await supabase.from('life_routine_log').delete().eq('id', l.data[0].id);
     }
-    run(supabase.from('life_routine_steps').update({ done: !st.done }).eq('id', st.id));
+    const res = await supabase.from('life_routine_steps').update({ done: !st.done }).eq('id', st.id);
+    staleRef.current = true;
+    return res;
   };
   const removeStep = id => run(supabase.from('life_routine_steps').delete().eq('id', id));
   const resetRoutine = r => run(supabase.from('life_routine_steps').update({ done: false }).eq('routine_id', r.id));
@@ -963,16 +1034,14 @@ function AppMain() {
 
   const topFor = d => tasks.filter(t => t.top_date === d);
   const toggleTop = t => {
-    if (t.top_date === today) return run(supabase.from('life_tasks').update({ top_date: null }).eq('id', t.id));
+    if (t.top_date === today) return patchTask(t.id, { top_date: null });
     if (topFor(today).length >= 3) return setErr('Top 3 is full. Remove one first.');
-    return run(supabase.from('life_tasks').update({ top_date: today }).eq('id', t.id));
+    return patchTask(t.id, { top_date: today });
   };
   const moveTasks = async (list, d) => {
     const ids = list.map(t => t.id);
     if (!ids.length) return;
-    const r = await supabase.from('life_tasks').update({ due_date: d, start_time: null, duration_min: null }).in('id', ids);
-    if (r.error) return setErr(r.error.message);
-    await load();
+    await patchRows('life_tasks', setTasks, tasks, ids, { due_date: d, start_time: null, duration_min: null });
   };
 
   const openTaskTime = (t, keepNoTime) => {
@@ -1026,38 +1095,48 @@ function AppMain() {
     const start = te.allDay ? null : hhmm(te.h, te.m);
     const imp = te.imp && te.imp !== 'normal' ? te.imp : null;
     const prep = te.prep > 0 ? te.prep : null;
-    let r;
     if (te.kind === 'task') {
-      r = await supabase.from('life_tasks').update({ title: te.title.trim(), start_time: start, duration_min: start ? te.dur : null, due_date: te.date, importance: imp, prep_min: prep }).eq('id', te.id);
+      setTimeEdit(null);
+      const r = await patchTask(te.id, { title: te.title.trim(), start_time: start, duration_min: start ? te.dur : null, due_date: te.date, importance: imp, prep_min: prep });
+      if (r.error) setTimeEdit(te);
     } else {
       const row = { title: te.title.trim(), event_date: te.date, start_time: start, duration_min: te.dur, importance: imp, prep_min: prep, status: te.status || null, status_at: te.status ? (te.statusAt || new Date().toISOString()) : null };
-      r = te.isNew ? await supabase.from('life_events').insert(row) : await supabase.from('life_events').update(row).eq('id', te.id);
+      if (!te.isNew) {
+        setTimeEdit(null);
+        const r = await patchEvent(te.id, row);
+        if (r.error) setTimeEdit(te);
+        return;
+      }
+      if (savingRef.current) return;
+      savingRef.current = true;
+      const r = await supabase.from('life_events').insert(row).select().single();
+      savingRef.current = false;
+      if (r.error) return setErr(r.error.message);
+      setTimeEdit(null);
+      addRow(setEvents, r.data);
     }
-    if (r.error) return setErr(r.error.message);
-    setTimeEdit(null);
-    await load();
   };
   const clearTaskTime = async () => {
     const te = timeEdit;
     if (!te) return;
     setTimeEdit(null);
-    await run(supabase.from('life_tasks').update({ start_time: null, duration_min: null }).eq('id', te.id));
+    await patchTask(te.id, { start_time: null, duration_min: null });
   };
   const deleteEvent = async () => {
     const te = timeEdit;
     if (!te || !te.id) return;
     setTimeEdit(null);
     undo.stash('event', events.find(e => e.id === te.id));
-    await run(supabase.from('life_events').delete().eq('id', te.id));
+    await dropRow('life_events', setEvents, events, te.id);
   };
   const deleteTaskEdit = async () => {
     const te = timeEdit;
     if (!te || !te.id) return;
     setTimeEdit(null);
     undo.stash('task', tasks.find(t => t.id === te.id));
-    await run(supabase.from('life_tasks').delete().eq('id', te.id));
+    await dropRow('life_tasks', setTasks, tasks, te.id);
   };
-  const setEventStatus = (e, v) => run(supabase.from('life_events').update({ status: v, status_at: new Date().toISOString() }).eq('id', e.id));
+  const setEventStatus = (e, v) => patchEvent(e.id, { status: v, status_at: new Date().toISOString() });
 
   const renderTimeHeader = () => {
     const te = timeEdit;
@@ -1489,6 +1568,7 @@ function AppMain() {
           openTaskTime={openTaskTime} openNewEvent={openNewEvent} openEditEvent={openEditEvent}
           openAiSheet={() => setSheet('ai')}
           onSetStatus={setEventStatus}
+          onSetSlot={(t, d, start) => patchTask(t.id, { due_date: d, start_time: start, duration_min: t.duration_min || 60 })}
           onDeleteTask={t => remove(t.id)}
           onDeleteEvent={e => removeEvent(e.id)}
           planRef={planRef} scrolledRef={scrolledRef}

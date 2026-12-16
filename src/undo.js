@@ -7,7 +7,7 @@ import { Btn } from './ui';
 const MAX = 10;
 const TABLES = { task: 'life_tasks', event: 'life_events' };
 
-export function useUndo({ supabase, load, setErr, setDropMsg, recLive }) {
+export function useUndo({ supabase, load, settle, setErr, setDropMsg, recLive }) {
   const trash = useRef([]);
   const timer = useRef(null);
   const alertOpen = useRef(false);
@@ -32,6 +32,7 @@ export function useUndo({ supabase, load, setErr, setDropMsg, recLive }) {
     if (!item) return;
     trash.current = trash.current.slice(1);
     dismiss();
+    if (settle) await settle();
     const r = await supabase.from(TABLES[item.kind]).insert(item.row);
     if (r.error) {
       trash.current = [item].concat(trash.current);
