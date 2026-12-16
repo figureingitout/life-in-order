@@ -3,6 +3,9 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.102', d: 'Dec 16, 2026', items: [
+    'The word Record now lines up with the other tab names.',
+  ] },
   { v: 'v0.0.101', d: 'Dec 16, 2026', items: [
     'The bottom tabs are now in this order: Settings, Calendar, Record, Today, Report.',
     'The record button is in the middle of the tabs on every screen. While recording it turns red and shows the time under it.',
