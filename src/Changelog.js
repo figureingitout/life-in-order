@@ -3,6 +3,9 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.72', d: 'Dec 16, 2026', items: [
+    'Dragging and recording are smoother. Only the part that moves is redrawn, not the whole app.',
+  ] },
   { v: 'v0.0.71', d: 'Dec 16, 2026', items: [
     'Lists now move smoothly when you add, finish, move or delete something.',
   ] },

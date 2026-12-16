@@ -23,6 +23,7 @@ import { useUndo, UndoBar } from './src/undo';
 import ErrorBoundary from './src/ErrorBoundary';
 import { syncAlerts, endedNoOutcome } from './src/Alerts';
 import DatePick from './src/DatePick';
+import RecClock from './src/RecClock';
 import { easeLists } from './src/motion';
 import { buzzPick, buzzTap, buzzLift, buzzDone } from './src/haptics';
 import { isOffline, keepForLater, waitingCount, sendWaiting, saveDraft, clearDraft, readDraft } from './src/outbox';
@@ -202,9 +203,16 @@ function AppMain() {
   const [noteEditing, setNoteEditing] = useState(false);
   const [recTick, setRecTick] = useState(0);
   const [stopTick, setStopTick] = useState(0);
-  const [recState, setRecState] = useState({ rec: false, secs: 0 });
+  const [recState, setRecState] = useState({ rec: false });
+  const recClock = useRef({ secs: 0, show: null });
+  const onRecState = useCallback(({ rec, secs }) => {
+    recClock.current.secs = secs;
+    if (recClock.current.show) recClock.current.show(secs);
+    setRecState(c => (c.rec === rec ? c : { rec }));
+  }, []);
   recLive.current = recState.rec;
   const [drag, setDrag] = useState(null);
+  const dragPos = useRef(new Animated.ValueXY({ x: 0, y: 0 })).current;
   dragRef.current = !!drag;
   editRef.current = noteEditing;
   const [dropMsg, setDropMsg] = useState('');
@@ -874,7 +882,7 @@ function AppMain() {
     buzzLift();
     overRef.current = null;
     dragTask.current = task || null;
-    setDrag({ text: t, x: -1, y: -1, over: null });
+    setDrag({ text: t, moved: false, over: null });
     const sc = recRef.current ? recScrollRef : scrollRef;
     if (sc.current) sc.current.scrollTo({ y: 0, animated: false });
     setTimeout(measureTiles, 150);
@@ -885,7 +893,8 @@ function AppMain() {
       overRef.current = over;
       if (over) buzzPick();
     }
-    setDrag(d => (d ? { ...d, x, y, over } : d));
+    dragPos.setValue({ x: Math.max(8, Math.min(winW - 188, x - 90)), y: Math.max(8, y - 70) });
+    setDrag(d => (!d || (d.moved && d.over === over) ? d : { ...d, moved: true, over }));
     const nowMs = Date.now();
     if (nowMs - measureAt.current > 200) {
       measureAt.current = nowMs;
@@ -1121,11 +1130,6 @@ function AppMain() {
       if (recLive.current) setStopTick(n => n + 1);
       else setRecTick(n => n + 1);
     }, 330);
-  };
-  const recClock = sec => {
-    const m = Math.floor(sec / 60);
-    const x = sec % 60;
-    return m + ':' + (x < 10 ? '0' + x : '' + x);
   };
   const micInk = recState.rec ? '#ffffff' : '#10241f';
 
@@ -1760,7 +1764,7 @@ function AppMain() {
           <View style={recVisible ? { flex: 1 } : { display: 'none' }}>
             <ScrollView ref={recScrollRef} style={{ flex: 1 }} contentContainerStyle={[s.inner, { paddingBottom: 96 }]} keyboardShouldPersistTaps='handled' scrollEnabled={!drag}>
               {recVisible && <View style={{ marginBottom: 12 }}>{quad ? renderQuadrant() : renderMatrix()}</View>}
-              <Recorder visible={recVisible} supabase={supabase} userId={session.user.id} geminiKey={geminiKey} onChanged={load} startTick={recTick} stopTick={stopTick} onState={setRecState} onDragStart={onDragStart} onDragMove={onDragMove} onDragEnd={onDragEnd} onMakeTask={makeTask} />
+              <Recorder visible={recVisible} supabase={supabase} userId={session.user.id} geminiKey={geminiKey} onChanged={load} startTick={recTick} stopTick={stopTick} onState={onRecState} onDragStart={onDragStart} onDragMove={onDragMove} onDragEnd={onDragEnd} onMakeTask={makeTask} />
             </ScrollView>
           </View>
         </Animated.View>
@@ -1806,7 +1810,7 @@ function AppMain() {
         <>
           {recState.rec && (
             <View pointerEvents='none' style={{ position: 'absolute', bottom: 150, right: 74, width: 64, alignItems: 'center' }}>
-              <Text style={{ color: '#ff9797', fontSize: 14, fontWeight: '800' }}>{recClock(recState.secs)}</Text>
+              <RecClock clock={recClock} style={{ color: '#ff9797', fontSize: 14, fontWeight: '800' }} />
             </View>
           )}
           <Pressable onPress={micTap} style={[roundBtn, { right: 84, backgroundColor: recState.rec ? '#ff4d4d' : '#78e2c3' }]}>
@@ -1847,10 +1851,10 @@ function AppMain() {
         </View>
       )}
 
-      {!!drag && drag.x >= 0 && (
-        <View pointerEvents='none' style={{ position: 'absolute', left: Math.max(8, Math.min(winW - 188, drag.x - 90)), top: Math.max(8, drag.y - 70), width: 180, padding: 10, borderRadius: 12, backgroundColor: '#78e2c3' }}>
+      {!!drag && drag.moved && (
+        <Animated.View pointerEvents='none' style={{ position: 'absolute', left: 0, top: 0, transform: dragPos.getTranslateTransform(), width: 180, padding: 10, borderRadius: 12, backgroundColor: '#78e2c3' }}>
           <Text numberOfLines={3} style={{ color: '#10241f', fontWeight: '700', fontSize: 14 }}>{drag.text}</Text>
-        </View>
+        </Animated.View>
       )}
 
       {!!dropMsg && (
