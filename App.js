@@ -44,7 +44,7 @@ const supabase = createClient(
   { auth: { storage: AsyncStorage, autoRefreshToken: true, persistSession: true, detectSessionInUrl: false } }
 );
 
-const IMPS = [['normal', 'Normal', '#b8c5d8'], ['important', 'Important', '#ffd180'], ['critical', 'Critical', '#ff6b6b']];
+const IMPS = [['normal', 'Normal'], ['important', 'Important'], ['critical', 'Critical']];
 const PREP_SHORT = [[0, 'None'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [480, '8h']];
 const statusTag = v => (v === 'completed' ? ' - Completed' : v === 'missed' ? ' - Missed' : '');
 
@@ -1406,7 +1406,7 @@ function AppMain() {
     return (
       <View style={{ flexDirection: 'row', alignItems: 'center', alignSelf: 'stretch', paddingHorizontal: 16, marginTop: 4 }}>
         <Pressable onPress={() => setTimeEdit(null)} accessibilityRole='button' style={side}>
-          <Text style={{ color: '#7ab8ff', fontSize: 17 }}>Cancel</Text>
+          <Text style={{ color: '#b8c5d8', fontSize: 17 }}>Cancel</Text>
         </Pressable>
         <Text numberOfLines={1} style={{ flex: 1, textAlign: 'center', color: '#f5f7fb', fontSize: 17, fontWeight: '700' }}>
           {te.kind === 'event' ? (te.isNew ? 'New appointment' : 'Edit appointment') : 'Edit task'}
@@ -1435,7 +1435,7 @@ function AppMain() {
     const pickRow = (k, name, value, top) => (
       <Pressable onPress={() => flip(k)} accessibilityRole='button' accessibilityState={{ expanded: te.open === k }} style={[line, top && rule]}>
         <Text style={label}>{name}</Text>
-        <Text style={{ color: te.open === k ? '#78e2c3' : '#7ab8ff', fontSize: 17, fontWeight: '600' }}>{value}</Text>
+        <Text style={{ color: te.open === k ? '#78e2c3' : '#b8c5d8', fontSize: 17, fontWeight: '600' }}>{value}</Text>
       </Pressable>
     );
     const pickStatus = v => upd(te.status === v ? { status: null, statusAt: null } : { status: v, statusAt: new Date().toISOString() });
@@ -1489,11 +1489,11 @@ function AppMain() {
 
         <Text style={head}>Importance</Text>
         <View style={{ marginBottom: 14 }}>
-          <Segmented items={IMPS.map(x => ({ id: x[0], label: x[1], color: x[2] }))} value={te.imp || 'normal'} onChange={v => upd({ imp: v === 'normal' ? null : v })} />
+          <Segmented items={IMPS.map(x => ({ id: x[0], label: x[1] }))} value={te.imp || 'normal'} onChange={v => upd({ imp: v === 'normal' ? null : v })} />
         </View>
         <Text style={head}>Time to get ready</Text>
         <View style={{ marginBottom: 14 }}>
-          <Segmented items={PREP_SHORT.map(x => ({ id: x[0], label: x[1], color: '#7ab8ff' }))} value={te.prep || 0} onChange={v => upd({ prep: v })} />
+          <Segmented items={PREP_SHORT.map(x => ({ id: x[0], label: x[1] }))} value={te.prep || 0} onChange={v => upd({ prep: v })} />
         </View>
 
         {extra.client && (
@@ -1501,7 +1501,7 @@ function AppMain() {
             <Input style={[s.input, { marginBottom: 8 }]} placeholder='Client or job (optional)' placeholderTextColor='#8693a8' value={te.client} onChangeText={v => upd({ client: v })} maxLength={60} returnKeyType='done' />
             {clients.length > 0 && (
               <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps='handled'>
-                {clients.map(c => <Btn key={c} label={c} color='#b6afff' solid={te.client.trim() === c} onPress={() => upd({ client: te.client.trim() === c ? '' : c })} />)}
+                {clients.map(c => <Btn key={c} label={c} color='#b8c5d8' solid={te.client.trim() === c} onPress={() => upd({ client: te.client.trim() === c ? '' : c })} />)}
               </ScrollView>
             )}
           </View>
@@ -1523,7 +1523,7 @@ function AppMain() {
           <View style={group}>
             {te.kind === 'task' && te.hadTime && (
               <Pressable onPress={clearTaskTime} accessibilityRole='button' style={[line, { justifyContent: 'center' }]}>
-                <Text style={{ color: '#7ab8ff', fontSize: 17 }}>Clear time</Text>
+                <Text style={{ color: '#edf1f8', fontSize: 17 }}>Clear time</Text>
               </Pressable>
             )}
             <Pressable onPress={te.kind === 'task' ? deleteTaskEdit : deleteEvent} accessibilityRole='button' style={[line, { justifyContent: 'center' }, te.kind === 'task' && te.hadTime && rule]}>
@@ -1673,6 +1673,9 @@ function AppMain() {
     const doneL = list.filter(t => t.done);
     return (
       <View>
+        <Pressable onPress={() => setSel(null)} accessibilityRole='button' style={[s.backBtn, { paddingVertical: 10 }]}>
+          <Text style={s.backText}>{'< Back'}</Text>
+        </Pressable>
         <Text style={[s.qTitle, { color: quad.color }]}>{quad.action}</Text>
         <Text style={s.muted}>{quad.label}</Text>
         {openL.length === 0 && <Text style={[s.muted, { marginTop: 12 }]}>{doneL.length > 0 ? 'All done here.' : 'Nothing here yet.'}</Text>}
@@ -1688,9 +1691,6 @@ function AppMain() {
             <Btn label='Add' solid color={quad.color} onPress={() => add(quad.id)} />
           </View>
         </View>
-        <Pressable onPress={() => setSel(null)} style={s.backBtn}>
-          <Text style={s.backText}>{'< Back to matrix'}</Text>
-        </Pressable>
       </View>
     );
   };
@@ -1737,8 +1737,8 @@ function AppMain() {
               const isToday = ds === today;
               return (
                 <Pressable key={ds} onPress={() => setCalSel(ds)} accessibilityRole='button' accessibilityState={{ selected: isSel }} accessibilityLabel={niceDate(ds) + (isToday ? ', today' : '') + (n > 0 ? ', ' + n + (n === 1 ? ' item' : ' items') : '')} style={s.dayCell}>
-                  <View style={[s.dayInner, isSel && { backgroundColor: '#243b39', borderColor: '#78e2c3' }, isToday && !isSel && { borderColor: '#ffd180' }]}>
-                    <Text style={[s.dayNum, isToday && { color: '#ffd180' }]}>{fromStr(ds).getDate()}</Text>
+                  <View style={[s.dayInner, isSel && { backgroundColor: '#243b39', borderColor: '#78e2c3' }, isToday && !isSel && { borderColor: '#78e2c3' }]}>
+                    <Text style={[s.dayNum, isToday && { color: '#78e2c3' }]}>{fromStr(ds).getDate()}</Text>
                     <Text style={[s.dayDots, ds < today && n > 0 && { color: '#ff9797' }]}>{n > 0 ? (n > 3 ? '...' : '\u2022'.repeat(n)) : ' '}</Text>
                   </View>
                 </Pressable>
@@ -1801,7 +1801,7 @@ function AppMain() {
     <>
       {!!err && !timeEdit && <Text style={[s.small, { color: '#ff9797', marginBottom: 6 }]}>{err}</Text>}
 
-      {waiting > 0 && <Text style={[s.small, { color: '#ffd180', marginBottom: 6 }]}>{waiting + (waiting === 1 ? ' task is' : ' tasks are') + ' saved on this phone and will be sent when you are back online.'}</Text>}
+      {waiting > 0 && <Text style={[s.small, { color: '#b8c5d8', marginBottom: 6 }]}>{waiting + (waiting === 1 ? ' task is' : ' tasks are') + ' saved on this phone and will be sent when you are back online.'}</Text>}
 
       {tab === 'Today' && (
         <TodayScreen
@@ -1837,8 +1837,8 @@ function AppMain() {
           <View style={s.card}>
             <Text style={s.cardTitle}>Help</Text>
             <View style={s.row}>
-              <Btn label='Send feedback' color='#ffd180' onPress={() => openSheet('feedback')} />
-              <Btn label='Set up Siri' color='#7ab8ff' onPress={() => openSheet('siri')} />
+              <Btn label='Send feedback' color='#78e2c3' onPress={() => openSheet('feedback')} />
+              <Btn label='Set up Siri' color='#b8c5d8' onPress={() => openSheet('siri')} />
             </View>
           </View>
           <View style={s.card}>
@@ -1941,7 +1941,7 @@ function AppMain() {
             </ScrollView>
           </View>
           {pageLocked && viewOff !== 0 && (
-            <Pressable onPress={() => setViewOff(0)} accessibilityRole='button' style={{ position: 'absolute', right: 16, bottom: 6, height: 44, borderRadius: 22, paddingHorizontal: 16, justifyContent: 'center', backgroundColor: '#ffd180' }}>
+            <Pressable onPress={() => setViewOff(0)} accessibilityRole='button' style={{ position: 'absolute', right: 16, bottom: 6, height: 44, borderRadius: 22, paddingHorizontal: 16, justifyContent: 'center', backgroundColor: '#78e2c3' }}>
               <Text style={{ color: '#10241f', fontWeight: '800', fontSize: 15 }}>Back to today</Text>
             </Pressable>
           )}
@@ -1955,10 +1955,10 @@ function AppMain() {
         {!!pending && (
           <View style={s.banner}>
             <Text style={s.body}>{pending}</Text>
-            {!!capMsg && <Text style={[s.small, { color: '#ffd180', marginTop: 4 }]}>{capMsg}</Text>}
+            {!!capMsg && <Text style={[s.small, { color: '#ff9797', marginTop: 4 }]}>{capMsg}</Text>}
             <View style={s.row}>
               {Q.map(x => (
-                <Btn key={x.id} label={x.action} color={x.color} onPress={() => placePending(x.id)} />
+                <Btn key={x.id} keep label={x.action} color={x.color} onPress={() => placePending(x.id)} />
               ))}
               <Btn label='Cancel' color='#b8c5d8' onPress={() => { setPending(null); setCapMsg(''); clearDraft(); }} />
             </View>

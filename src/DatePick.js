@@ -24,9 +24,9 @@ export default function DatePick({ onPick, today, current, calendarOnly }) {
   return (
     <View>
       {!calendarOnly && <View style={s.row}>
-        <Btn label='Today' color='#ffd180' onPress={() => onPick(today)} />
-        <Btn label='Tomorrow' color='#ffd180' onPress={() => onPick(addDays(today, 1))} />
-        <Btn label='Next week' color='#ffd180' onPress={() => onPick(addDays(today, 7))} />
+        <Btn label='Today' color='#78e2c3' onPress={() => onPick(today)} />
+        <Btn label='Tomorrow' color='#78e2c3' onPress={() => onPick(addDays(today, 1))} />
+        <Btn label='Next week' color='#78e2c3' onPress={() => onPick(addDays(today, 7))} />
         <Btn label='Pick a date' color='#7ab8ff' solid={open} onPress={() => setOpen(v => !v)} />
         <Btn label='No date' color='#b8c5d8' onPress={() => onPick(null)} />
       </View>}
@@ -49,8 +49,8 @@ export default function DatePick({ onPick, today, current, calendarOnly }) {
               const isCur = !!current && ds === current;
               return (
                 <Pressable key={ds} onPress={() => onPick(ds)} accessibilityRole='button' accessibilityState={{ selected: isCur }} accessibilityLabel={MONTHS[mo.m] + ' ' + fromStr(ds).getDate() + (isToday ? ', today' : '')} style={{ width: '14.2857%', height: 44, alignItems: 'center', justifyContent: 'center' }}>
-                  <View style={{ width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', backgroundColor: isCur ? '#243b39' : 'transparent', borderWidth: 1, borderColor: isCur ? '#78e2c3' : isToday ? '#ffd180' : 'transparent' }}>
-                    <Text style={{ color: isToday ? '#ffd180' : '#f2f6ff', fontSize: 16, fontWeight: '700' }}>{fromStr(ds).getDate()}</Text>
+                  <View style={{ width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', backgroundColor: isCur ? '#243b39' : 'transparent', borderWidth: 1, borderColor: isCur ? '#78e2c3' : isToday ? '#78e2c3' : 'transparent' }}>
+                    <Text style={{ color: isToday ? '#78e2c3' : '#f2f6ff', fontSize: 16, fontWeight: '700' }}>{fromStr(ds).getDate()}</Text>
                   </View>
                 </Pressable>
               );

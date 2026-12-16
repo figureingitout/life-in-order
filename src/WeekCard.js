@@ -53,7 +53,7 @@ export default function WeekCard({ tasks, events, today, winH, open: openProp, o
   const shape = compact
     ? { height: 62, paddingVertical: 8, paddingHorizontal: 10, justifyContent: 'center' }
     : { padding: 12 };
-  const box = { backgroundColor: '#7ab8ff22', borderColor: amber ? '#ffd180' : '#7ab8ff', borderWidth: 1, borderRadius: 12, marginTop: 0, marginBottom: compact ? 6 : 8, ...shape };
+  const box = { backgroundColor: '#172133', borderColor: '#2a3a52', borderWidth: 1, borderRadius: 12, marginTop: 0, marginBottom: compact ? 6 : 8, ...shape };
   const summary = compact
     ? items.length + ' in 7 days' + (amber ? ', ' + startNow.length + ' to prep' : '')
     : items.length + (items.length === 1 ? ' thing' : ' things') + ' in the next 7 days' + (amber ? ' - ' + startNow.length + ' to start prepping' : '');
@@ -63,20 +63,20 @@ export default function WeekCard({ tasks, events, today, winH, open: openProp, o
       return (
         <View style={[s.row, { justifyContent: 'flex-end' }]}>
           {x.task.due_date !== today && <Btn label='Schedule today' color='#78e2c3' onPress={() => { setSel(null); onSchedTask && onSchedTask(x.task, 'today'); }} />}
-          <Btn solid label={x.task.due_date === today ? 'Set time' : 'Set time on its day'} color='#7ab8ff' onPress={() => { setSel(null); onSchedTask && onSchedTask(x.task, 'own'); }} />
+          <Btn solid label={x.task.due_date === today ? 'Set time' : 'Set time on its day'} color='#78e2c3' onPress={() => { setSel(null); onSchedTask && onSchedTask(x.task, 'own'); }} />
         </View>
       );
     }
     return (
       <View style={[s.row, { justifyContent: 'flex-end' }]}>
-        <Btn solid label='Edit' color='#7ab8ff' onPress={() => { setSel(null); onOpenEvent && onOpenEvent(x.event); }} />
+        <Btn solid label='Edit' color='#78e2c3' onPress={() => { setSel(null); onOpenEvent && onOpenEvent(x.event); }} />
       </View>
     );
   };
 
   const card = (x, children) => (
     <Pressable key={x.key} onPress={() => setSel(c => (c === x.key ? null : x.key))}>
-      <View style={[s.task, { marginTop: 6 }, sel === x.key && { borderWidth: 1, borderColor: '#7ab8ff' }]}>
+      <View style={[s.task, { marginTop: 6 }, sel === x.key && { borderWidth: 1, borderColor: '#78e2c3' }]}>
         {children}
         {sel === x.key && actions(x)}
       </View>
@@ -87,10 +87,10 @@ export default function WeekCard({ tasks, events, today, winH, open: openProp, o
     <View style={box}>
       <Pressable onPress={onToggle}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
-          <Text style={[s.cardTitle, { color: '#7ab8ff', flexShrink: 1, marginRight: 6 }, compact && { fontSize: 14, marginBottom: 2 }]} numberOfLines={1}>This week</Text>
-          <Text style={[s.small, { color: '#7ab8ff', fontSize: 12 }]}>{open ? 'Hide' : 'Show'}</Text>
+          <Text style={[s.cardTitle, { flexShrink: 1, marginRight: 6 }, compact && { fontSize: 14, marginBottom: 2 }]} numberOfLines={1}>This week</Text>
+          <Text style={[s.small, { color: '#78e2c3', fontSize: 12 }]}>{open ? 'Hide' : 'Show'}</Text>
         </View>
-        <Text style={[s.small, compact && { fontSize: 12 }, amber && { color: '#ffd180' }]} numberOfLines={compact ? 1 : undefined}>{summary}</Text>
+        <Text style={[s.small, compact && { fontSize: 12 }, amber && { color: '#edf1f8' }]} numberOfLines={compact ? 1 : undefined}>{summary}</Text>
       </Pressable>
 
       {open && (
@@ -101,7 +101,7 @@ export default function WeekCard({ tasks, events, today, winH, open: openProp, o
                 {prepList.map(p => card(p, (
                   <View>
                     <Text style={s.body}>{p.title}</Text>
-                    <Text style={[s.small, p.now && { color: '#ffd180' }]}>
+                    <Text style={[s.small, p.now && { color: '#edf1f8' }]}>
                       {(p.now ? 'Start now' : 'Start by ' + dayName(p.by)) + ' - due ' + dayName(p.date) + (impName(p.imp) ? ' - ' + impName(p.imp) : '') + (p.prep ? ' - prep ' + prepName(p.prep) : '')}
                     </Text>
                   </View>

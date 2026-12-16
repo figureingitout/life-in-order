@@ -206,7 +206,7 @@ export default function Photos({ visible, supabase, userId, geminiKey, onChanged
         <Text style={s.cardTitle}>Add a photo</Text>
         <Input style={[s.input, { marginTop: 6 }]} value={note} onChangeText={setNote} placeholder='Note (optional), for example: Perplexity connector key' placeholderTextColor='#8693a8' maxLength={300} returnKeyType='done' />
         <View style={s.row}>
-          <Btn label={secret ? 'Secret: ON' : 'Mark as secret'} color='#ff9797' solid={secret} onPress={() => setSecret(v => !v)} />
+          <Btn label={secret ? 'Secret: ON' : 'Mark as secret'} color='#b8c5d8' solid={secret} onPress={() => setSecret(v => !v)} />
         </View>
         {secret && <Text style={s.small}>Secret photos stay hidden until you tap Show. The AI reads the text so it is saved, but it makes no summary or suggestions.</Text>}
         {busy ? (
@@ -230,13 +230,13 @@ export default function Photos({ visible, supabase, userId, geminiKey, onChanged
             <Pressable onPress={() => open(p)}>
               <Text style={s.cardTitle}>{(p.secret ? 'Secret: ' : '') + p.title}</Text>
               <Text style={s.small}>{new Date(p.created_at).toLocaleString()}</Text>
-              <Text style={[s.small, p.status === 'error' ? { color: '#ff9797' } : p.status === 'done' ? { color: '#78e2c3' } : { color: '#ffd180' }]}>{statusText(p)}</Text>
+              <Text style={[s.small, p.status === 'error' ? { color: '#ff9797' } : p.status === 'done' ? { color: '#78e2c3' } : { color: '#b8c5d8' }]}>{statusText(p)}</Text>
             </Pressable>
             {isOpen && (
               <View style={{ marginTop: 8 }}>
                 {p.secret && (
                   <View style={s.row}>
-                    <Btn solid={!hidden} label={hidden ? 'Show secret' : 'Hide'} color='#ff9797' onPress={() => reveal(p)} />
+                    <Btn solid={!hidden} label={hidden ? 'Show secret' : 'Hide'} color='#b8c5d8' onPress={() => reveal(p)} />
                   </View>
                 )}
                 {hidden ? (
@@ -262,13 +262,13 @@ export default function Photos({ visible, supabase, userId, geminiKey, onChanged
                     <Text style={s.small}>{(sg.kind === 'event' && sg.due_date ? 'Appointment' : 'Task - ' + sg.quadrant + ' - ' + sg.area) + (sg.due_date ? ' - ' + niceDate(sg.due_date) : '') + (sg.start_time ? ' - ' + rangeStr(sg.start_time, sg.duration_min || 60) : '')}</Text>
                     {!!sg.reason && <Text style={s.small}>{sg.reason}</Text>}
                     <View style={[s.row, { justifyContent: 'flex-end' }]}>
-                      <Btn label='Reject' color='#ff6b6b' onPress={() => dropSuggestion(p, sg.key)} />
-                      <Btn solid label='Approve' onPress={() => approve(p, sg)} />
+                      <Btn label='Skip' color='#b8c5d8' onPress={() => dropSuggestion(p, sg.key)} />
+                      <Btn solid label='Add' onPress={() => approve(p, sg)} />
                     </View>
                   </View>
                 ))}
                 <View style={[s.row, { justifyContent: 'flex-end' }]}>
-                  <Btn label={p.secret ? 'Not secret' : 'Make secret'} color='#ff9797' onPress={() => toggleSecret(p)} />
+                  <Btn label={p.secret ? 'Not secret' : 'Make secret'} color='#b8c5d8' onPress={() => toggleSecret(p)} />
                   {(p.status === 'error' || p.status === 'done') && !!p.image_path && <Btn label='Read again' color='#ffd180' onPress={() => retry(p)} />}
                   <Btn label='Delete' color='#ff6b6b' onPress={() => remove(p)} />
                 </View>

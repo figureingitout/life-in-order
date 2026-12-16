@@ -67,7 +67,7 @@ export function AIPanel({ aiAnswer, askAnswer, pickAnswer, aiErr, aiBusy, aiText
           <Text style={s.cardTitle}>Suggested schedule for today</Text>
           {aiPlan.map(p => (
             <View key={p.key} style={{ marginBottom: 12 }}>
-              <Text style={[s.small, { color: '#ffd180' }]}>{rangeStr(p.start_time, p.duration_min)}</Text>
+              <Text style={[s.small, { color: '#78e2c3' }]}>{rangeStr(p.start_time, p.duration_min)}</Text>
               <Text style={s.body}>{p.title}</Text>
               <Text style={s.small}>{p.reason}</Text>
               <View style={s.row}>
@@ -77,7 +77,7 @@ export function AIPanel({ aiAnswer, askAnswer, pickAnswer, aiErr, aiBusy, aiText
             </View>
           ))}
           <View style={s.row}>
-            <Btn solid color='#ffd180' label='Add all' onPress={approveAllPlan} />
+            <Btn solid color='#78e2c3' label='Add all' onPress={approveAllPlan} />
             <Btn label='Clear' color='#b8c5d8' onPress={() => setAiPlan([])} />
           </View>
         </View>
@@ -169,14 +169,14 @@ export function SiriPanel({ siriToken, siriUrl, createSiri, resetSiri }) {
           <Text style={s.small}>Web address (for the Shortcut)</Text>
           <Text selectable style={[s.small, { color: '#78e2c3', marginTop: 4, marginBottom: 8 }]}>{siriUrl}</Text>
           <Text style={s.small}>Your Siri key</Text>
-          <Text selectable style={[s.small, { color: '#ffd180', marginTop: 4 }]}>{siriToken}</Text>
+          <Text selectable style={[s.small, { color: '#78e2c3', marginTop: 4 }]}>{siriToken}</Text>
           <View style={s.row}>
             <Btn label='Copy address' color='#78e2c3' onPress={() => Share.share({ message: siriUrl })} />
-            <Btn label='Copy key' color='#ffd180' onPress={() => Share.share({ message: siriToken })} />
+            <Btn label='Copy key' color='#78e2c3' onPress={() => Share.share({ message: siriToken })} />
             <Btn label='Open Shortcuts' color='#7ab8ff' onPress={() => Linking.openURL('shortcuts://')} />
             <Btn label='Reset key' color='#ff6b6b' onPress={resetSiri} />
           </View>
-          <Text style={[s.small, { marginTop: 6, color: '#ffd180' }]}>The key can only add items. It cannot read, edit or delete anything. Keep it private, and reset it if it leaks.</Text>
+          <Text style={[s.small, { marginTop: 6 }]}>The key can only add items. It cannot read, edit or delete anything. Keep it private, and reset it if it leaks.</Text>
         </View>
       )}
 

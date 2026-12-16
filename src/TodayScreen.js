@@ -49,7 +49,7 @@ export default function TodayScreen({
   const dayLoad = loadOf(tasks, events, shown);
   const availH = availHours(hrs, shown, cap);
   const pct = availH > 0 ? dayLoad.hours / availH : (dayLoad.hours > 0 ? 2 : 0);
-  const loadColor = pct > 1 ? '#ff9797' : pct >= 0.8 ? '#ffd180' : '#78e2c3';
+  const loadColor = pct > 1 ? '#ff9797' : '#78e2c3';
   const dayOff = hrs.on && availH === 0;
 
   const slotAt = (px, py) => {
@@ -163,9 +163,9 @@ export default function TodayScreen({
   const many = (n, one) => n + ' ' + one + (n === 1 ? '' : 's');
   const chips = [
     onPlan && overdueAll.length > 0 && { id: 'late', title: 'Not finished', sub: many(overdueAll.length, 'task'), color: '#ff9797', open: overdueOpen },
-    onPlan && needOutcome.length > 0 && { id: 'outcome', title: 'Appointments', sub: needOutcome.length + ' to confirm', color: '#ffd180', open: outcomeOpen },
-    onPlan && viewOff === 0 && { id: 'day', title: hour >= 17 ? 'Evening recap' : hour < 12 ? 'Good morning' : 'Good afternoon', sub: hour >= 17 ? doneToday + ' done, ' + dueLeft + ' left' : apptsToday + ' appt, ' + many(dueLeft, 'task'), color: '#78e2c3', open: openCard === 'day' },
-    onPlan && viewOff === 0 && { id: 'week', title: 'This week', sub: week.items.length + (week.startNow.length > 0 ? ' items, ' + week.startNow.length + ' to prep' : ' in 7 days'), color: week.startNow.length > 0 ? '#ffd180' : '#7ab8ff', open: openCard === 'week' },
+    onPlan && needOutcome.length > 0 && { id: 'outcome', title: 'Appointments', sub: needOutcome.length + ' to confirm', color: '#edf1f8', open: outcomeOpen },
+    onPlan && viewOff === 0 && { id: 'day', title: hour >= 17 ? 'Evening recap' : hour < 12 ? 'Good morning' : 'Good afternoon', sub: hour >= 17 ? doneToday + ' done, ' + dueLeft + ' left' : apptsToday + ' appt, ' + many(dueLeft, 'task'), color: '#edf1f8', open: openCard === 'day' },
+    onPlan && viewOff === 0 && { id: 'week', title: 'This week', sub: week.items.length + (week.startNow.length > 0 ? ' items, ' + week.startNow.length + ' to prep' : ' in 7 days'), color: '#edf1f8', open: openCard === 'week' },
   ].filter(Boolean);
 
   return (
@@ -174,7 +174,7 @@ export default function TodayScreen({
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -3, marginBottom: 4 }}>
           {chips.map(c => (
             <Pressable key={c.id} onPress={() => openChip(c.id)} accessibilityRole='button' accessibilityState={{ expanded: c.open }} style={{ width: chips.length === 4 ? '50%' : 100 / chips.length + '%', paddingHorizontal: 3, paddingBottom: 4 }}>
-              <View style={{ height: 48, borderRadius: 12, borderWidth: 1, borderColor: c.color, backgroundColor: c.open ? c.color + '44' : c.color + '14', justifyContent: 'center', paddingHorizontal: 6 }}>
+              <View style={{ height: 48, borderRadius: 12, borderWidth: 1, borderColor: c.open ? '#78e2c3' : '#2a3a52', backgroundColor: '#172133', justifyContent: 'center', paddingHorizontal: 6 }}>
                 <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ color: c.color, fontSize: 13, fontWeight: '700' }}>{c.title}</Text>
                 <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ color: '#b8c5d8', fontSize: 12, marginTop: 1 }}>{c.sub}</Text>
               </View>
@@ -203,8 +203,8 @@ export default function TodayScreen({
       )}
 
       {onPlan && needOutcome.length > 0 && outcomeOpen && (
-        <View style={{ backgroundColor: '#ffd18022', borderColor: '#ffd180', borderWidth: 1, borderRadius: 12, padding: 10, marginBottom: 8 }}>
-          <Text style={[s.small, { color: '#ffd180' }]}>{needOutcome.length === 1 ? 'This appointment needs an outcome' : 'These appointments need an outcome'}</Text>
+        <View style={{ backgroundColor: '#172133', borderColor: '#2a3a52', borderWidth: 1, borderRadius: 12, padding: 10, marginBottom: 8 }}>
+          <Text style={s.small}>{needOutcome.length === 1 ? 'This appointment needs an outcome' : 'These appointments need an outcome'}</Text>
           {outcomeOpen && (
             <ScrollView style={{ marginTop: 8, maxHeight: Math.round(winH * 0.35) }} nestedScrollEnabled>
               {needOutcome.map(e => (

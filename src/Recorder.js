@@ -610,7 +610,7 @@ export default function Recorder({ reloadTick, visible, supabase, userId, gemini
     return (
       <View style={{ marginTop: 8 }}>
         <Pressable onPress={() => setSpkOpen(c => ({ ...c, [r.id]: !c[r.id] }))} style={{ paddingVertical: 8 }}>
-          <Text style={{ color: '#7ab8ff', fontSize: 14, fontWeight: '700' }}>{open ? 'Hide speaker details' : 'Speakers (' + list.length + ') - tap to rename, play or see why'}</Text>
+          <Text style={{ color: '#78e2c3', fontSize: 14, fontWeight: '700' }}>{open ? 'Hide speaker details' : 'Speakers (' + list.length + ')'}</Text>
         </Pressable>
         {open && list.map((p, i) => {
           const renaming = !!renSp && renSp.id === r.id && renSp.old === p.label;
@@ -630,7 +630,7 @@ export default function Recorder({ reloadTick, visible, supabase, userId, gemini
               ) : (
                 <View style={s.row}>
                   <Btn label='Rename' color='#7ab8ff' onPress={() => setRenSp({ id: r.id, old: p.label, text: p.label })} />
-                  {!!r.audio_path && <Btn solid={playingAll} label={playingAll ? 'Stop' : 'Play all of ' + p.label} color={colors[p.label] || '#78e2c3'} onPress={() => playSpeaker(r, text, p.label)} />}
+                  {!!r.audio_path && <Btn keep solid={playingAll} label={playingAll ? 'Stop' : 'Play all of ' + p.label} color={colors[p.label] || '#78e2c3'} onPress={() => playSpeaker(r, text, p.label)} />}
                 </View>
               )}
             </View>
@@ -696,7 +696,7 @@ export default function Recorder({ reloadTick, visible, supabase, userId, gemini
       {!!selText && (
         <View style={s.row}>
           {Q.map(q => (
-            <Btn key={q.id} label={q.action} color={q.color} onPress={() => makeFromSel(selText, q.id)} />
+            <Btn key={q.id} keep label={q.action} color={q.color} onPress={() => makeFromSel(selText, q.id)} />
           ))}
         </View>
       )}

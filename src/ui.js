@@ -8,8 +8,10 @@ export function Input(props) {
   return <TextInput keyboardAppearance='dark' {...props} />;
 }
 
-export function Btn({ label, onPress, color, solid, disabled, a11y }) {
-  const c = color || '#78e2c3';
+const RED = ['#ff6b6b', '#ff9797', '#b03a3a'];
+// Three button colors everywhere: green for the main one, red for deleting, gray for the rest. keep uses the color given.
+export function Btn({ label, onPress, color, solid, disabled, a11y, keep }) {
+  const c = keep ? color : RED.includes(color) ? '#ff6b6b' : solid ? '#78e2c3' : '#b8c5d8';
   return (
     <Pressable
       disabled={disabled}

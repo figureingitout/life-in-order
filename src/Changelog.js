@@ -3,6 +3,11 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.112', d: 'Dec 16, 2026', items: [
+    'Far fewer colors. Buttons are green for the main one, red for deleting, and gray for the rest.',
+    'The four boxes and the speakers in a recording keep their own colors, so you can still tell them apart.',
+    'Inside a box, Back is at the top.',
+  ] },
   { v: 'v0.0.111', d: 'Dec 16, 2026', items: [
     'Notes and Audio open on your notes and recordings, with the four boxes shrunk to one slim row.',
     'When you drag something, the boxes grow big at the top so they are easy to hit. The page no longer jumps while you drag.',

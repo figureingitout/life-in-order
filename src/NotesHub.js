@@ -403,7 +403,7 @@ export default function NotesHub({ onDeleted, supabase, notes, reload, winW, onE
             </Pressable>
           )}
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', marginTop: 8 }}>
-            {action(open.drawing ? 'Edit sketch' : 'Draw', '#ffd180', () => setDrawOpen(true))}
+            {action(open.drawing ? 'Edit sketch' : 'Draw', '#b8c5d8', () => setDrawOpen(true))}
             {!!open.drawing && action('Remove sketch', '#ff9797', removeSketch)}
             {!!open.id && action('Delete note', '#ff6b6b', removeNote)}
             {action('Done', MINT, close, true)}
@@ -463,7 +463,7 @@ export default function NotesHub({ onDeleted, supabase, notes, reload, winW, onE
         </View>
       ) : (
         <View style={{ flexDirection: 'row', justifyContent: 'flex-end', marginBottom: 6 }}>
-          {action('Rename folder', '#ffd180', () => setEditF({ id: fol.id, name: fol.name }))}
+          {action('Rename folder', '#b8c5d8', () => setEditF({ id: fol.id, name: fol.name }))}
           {action('Delete folder', '#ff6b6b', () => deleteFolder(fol))}
         </View>
       ))}
