@@ -3,6 +3,10 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.103', d: 'Dec 16, 2026', items: [
+    'The recording warning now shows only once. After you agree, recording starts right away from then on.',
+    'To be asked before every recording, turn on Ask every time in Settings, under Recording.',
+  ] },
   { v: 'v0.0.102', d: 'Dec 16, 2026', items: [
     'The word Record now lines up with the other tab names.',
   ] },

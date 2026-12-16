@@ -1,10 +1,9 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { View, Text, Pressable, Alert, Linking, PanResponder, Keyboard } from 'react-native';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useAudioRecorder, useAudioRecorderState, requestRecordingPermissionsAsync, setAudioModeAsync, createAudioPlayer, IOSOutputFormat, AudioQuality } from 'expo-audio';
 import { s } from './styles';
 import { Btn, Input } from './ui';
-import { REC_ASK_KEY } from './Settings';
+import { needRecWarning, ackRecWarning } from './Settings';
 import { toStr, niceDate, WEEKDAYS, rangeStr, Q } from './util';
 import StorageLine from './StorageLine';
 import UploadAudio from './UploadAudio';
@@ -108,7 +107,6 @@ export default function Recorder({ reloadTick, visible, supabase, userId, gemini
   const recorder = useAudioRecorder(SPEECH);
   const rs = useAudioRecorderState(recorder, 500);
   const [recs, setRecs] = useState([]);
-  const [ask, setAsk] = useState(true);
   const [busy, setBusy] = useState('');
   const [err, setErr] = useState('');
   const [openId, setOpenId] = useState(null);
@@ -211,7 +209,6 @@ export default function Recorder({ reloadTick, visible, supabase, userId, gemini
   useEffect(() => {
     if (!visible) return;
     loadRecs();
-    AsyncStorage.getItem(REC_ASK_KEY).then(v => setAsk(v !== 'off'));
   }, [visible, loadRecs, reloadTick]);
 
   const working = recs.some(r => r.status === 'queued' || r.status === 'processing');
@@ -456,14 +453,14 @@ export default function Recorder({ reloadTick, visible, supabase, userId, gemini
   const confirmThenStart = async () => {
     if (rs.isRecording || busy) return;
     setErr('');
-    const v = await AsyncStorage.getItem(REC_ASK_KEY);
-    if (v === 'off') return beginRec();
+    const warn = await needRecWarning().catch(() => true);
+    if (!warn) return beginRec();
     Alert.alert(
-      'Start recording?',
-      'Recording laws differ by state. Many require everyone in the conversation to agree. Does everyone here know and agree to be recorded?',
+      'Before you record',
+      'Recording laws differ by state, and many require everyone in the conversation to agree. Each time you record, make sure everyone knows and agrees.',
       [
         { text: 'Cancel', style: 'cancel' },
-        { text: 'Yes, start', onPress: () => beginRec() },
+        { text: 'I understand, start', onPress: () => { ackRecWarning(); beginRec(); } },
       ]
     );
   };
@@ -784,7 +781,7 @@ export default function Recorder({ reloadTick, visible, supabase, userId, gemini
           <View>
             <StorageLine supabase={supabase} tick={recs.length} />
             <Text style={s.cardTitle}>New recording</Text>
-            <Text style={s.small}>{ask ? 'You will be asked to confirm that everyone agreed before recording starts. Recording laws differ by state.' : 'The reminder to confirm everyone agreed is off. You can turn it back on in Settings.'}</Text>
+            <Text style={s.small}>Make sure everyone knows and agrees to be recorded.</Text>
             {!!busy ? <Text style={s.small}>{busy}</Text> : <View style={s.row}><Btn solid color='#78e2c3' label='Start recording' onPress={confirmThenStart} /></View>}
             {!busy && <UploadAudio supabase={supabase} userId={userId} geminiKey={geminiKey} onDone={loadRecs} />}
           </View>

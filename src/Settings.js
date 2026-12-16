@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, Alert } from 'react-native';
+import { View, Text } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { s } from './styles';
 import { Btn, Input } from './ui';
@@ -7,6 +7,15 @@ import { TimeWheels } from './Wheel';
 import { WEEKDAYS, CAPS } from './util';
 
 export const REC_ASK_KEY = 'life_in_order_rec_confirm';
+const REC_ACK_KEY = 'life_in_order_rec_ack';
+// The recording warning shows until it has been agreed to once, or every time if that is turned on in Settings.
+// 'off' was saved by older versions when the warning was turned off.
+export const needRecWarning = async () => {
+  const ask = await AsyncStorage.getItem(REC_ASK_KEY);
+  if (ask === 'always') return true;
+  return ask !== 'off' && (await AsyncStorage.getItem(REC_ACK_KEY)) !== 'yes';
+};
+export const ackRecWarning = () => AsyncStorage.setItem(REC_ACK_KEY, 'yes').catch(() => {});
 
 const mkDays = () => {
   const d = {};
@@ -71,7 +80,7 @@ export function availHours(hrs, ds, cap) {
 
 export default function Settings({ hrs, setHrs, themeMode, setThemeMode, cap, saveCap }) {
   const [edit, setEdit] = useState(null);
-  const [recAsk, setRecAsk] = useState(true);
+  const [recAsk, setRecAsk] = useState(false);
   const isPreset = CAPS.indexOf(cap) >= 0;
   const [capDraft, setCapDraft] = useState(isPreset ? '' : String(cap));
   const [capErr, setCapErr] = useState('');
@@ -89,24 +98,13 @@ export default function Settings({ hrs, setHrs, themeMode, setThemeMode, cap, sa
     saveCap(Math.round(n * 2) / 2);
   };
   useEffect(() => {
-    AsyncStorage.getItem(REC_ASK_KEY).then(v => {
-      if (v === 'off') setRecAsk(false);
-    });
+    AsyncStorage.getItem(REC_ASK_KEY).then(v => setRecAsk(v === 'always'));
   }, []);
-  const saveRecAsk = on => {
-    setRecAsk(on);
-    AsyncStorage.setItem(REC_ASK_KEY, on ? 'on' : 'off');
-  };
   const toggleRecAsk = () => {
-    if (!recAsk) return saveRecAsk(true);
-    Alert.alert(
-      'Turn off the recording reminder?',
-      'Recording will start without asking you to confirm that everyone agreed. You are still responsible for making sure everyone in the conversation knows and agrees, since the law in many places requires it.',
-      [
-        { text: 'Keep it on', style: 'cancel' },
-        { text: 'Turn off', style: 'destructive', onPress: () => saveRecAsk(false) },
-      ]
-    );
+    const on = !recAsk;
+    setRecAsk(on);
+    if (on) AsyncStorage.setItem(REC_ASK_KEY, 'always');
+    else AsyncStorage.removeItem(REC_ASK_KEY);
   };
   const upd = p => setHrs({ ...hrs, ...p });
   const updDay = (d, p) => setHrs({ ...hrs, days: { ...hrs.days, [d]: { ...hrs.days[d], ...p } } });
@@ -227,9 +225,9 @@ export default function Settings({ hrs, setHrs, themeMode, setThemeMode, cap, sa
 
       <View style={s.card}>
         <Text style={s.cardTitle}>Recording</Text>
-        <Text style={s.small}>Before each recording, ask me to confirm that everyone in the conversation knows and has agreed to be recorded. Turn this off if you already handle that yourself.</Text>
+        <Text style={s.small}>The reminder to get everyone's OK shows once. Turn this on to see it before every recording.</Text>
         <View style={[s.row, { justifyContent: 'flex-end' }]}>
-          <Btn label={recAsk ? 'Ask before recording: on' : 'Ask before recording: off'} color='#ff9797' solid={recAsk} onPress={toggleRecAsk} />
+          <Btn label={recAsk ? 'Ask every time: on' : 'Ask every time: off'} color='#ff9797' solid={recAsk} onPress={toggleRecAsk} />
         </View>
       </View>
 
