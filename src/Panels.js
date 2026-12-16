@@ -115,6 +115,26 @@ export function KeyCard({ geminiKey, keyDraft, setKeyDraft, saveKey, clearKey })
   );
 }
 
+export function PhoneCalendarCard({ feedToken, feedUrl, createFeed, resetFeed }) {
+  return (
+    <View style={s.card}>
+      <Text style={s.cardTitle}>Phone calendar</Text>
+      <Text style={s.small}>Shows your dated tasks and appointments in your phone's Calendar app. Changes there do not come back here.</Text>
+      {!feedToken && <View style={s.row}><Btn solid label='Create my link' onPress={createFeed} /></View>}
+      {!!feedToken && (
+        <View>
+          <View style={s.row}>
+            <Btn solid label='Add to this iPhone' onPress={() => Linking.openURL(feedUrl.replace('https://', 'webcal://'))} />
+            <Btn label='Reset link' color='#ff6b6b' onPress={resetFeed} />
+          </View>
+          <Text style={[s.small, { marginTop: 4 }]}>For Google Calendar, use Other calendars, From URL. Press and hold to copy. Anyone with this link can see your titles, so keep it private.</Text>
+          <Text selectable style={[s.small, { color: '#78e2c3', marginTop: 6 }]}>{feedUrl}</Text>
+        </View>
+      )}
+    </View>
+  );
+}
+
 export function FeedbackPanel({ fbKind, setFbKind, fbText, setFbText, fbMsg, fbBusy, sendFeedback }) {
   return (
     <View>

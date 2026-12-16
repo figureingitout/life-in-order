@@ -3,6 +3,10 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.109', d: 'Dec 16, 2026', items: [
+    'Calendar is down to the month and the day you picked. Task and Appointment buttons sit next to the date.',
+    'Setting up your phone calendar moved to Settings.',
+  ] },
   { v: 'v0.0.108', d: 'Dec 16, 2026', items: [
     'Ask AI is simpler: the answer, one box to type in, and one Ask button. Plan my day, Review and Sort list are small choices under it.',
     'The Gemini key moved to Settings.',

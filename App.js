@@ -18,7 +18,7 @@ import Toast from './src/Toast';
 import DrawEditor from './src/Draw';
 import TodayScreen from './src/TodayScreen';
 import { TimeWheels, LengthWheel } from './src/Wheel';
-import { AIPanel, KeyCard, FeedbackPanel, SiriPanel } from './src/Panels';
+import { AIPanel, KeyCard, PhoneCalendarCard, FeedbackPanel, SiriPanel } from './src/Panels';
 import VersionHistory, { VersionList, VERSION } from './src/Changelog';
 import PageTabs from './src/PageTabs';
 import { useUndo, UndoBar } from './src/undo';
@@ -264,6 +264,7 @@ function AppMain() {
   const [drafts, setDrafts] = useState({});
   const [timeEdit, setTimeEdit] = useState(null);
   const [calText, setCalText] = useState('');
+  const [calAdd, setCalAdd] = useState(false);
   const [calM, setCalM] = useState(() => {
     const n = new Date();
     return { y: n.getFullYear(), m: n.getMonth() };
@@ -824,6 +825,7 @@ function AppMain() {
     const v = calText;
     if (!v.trim() || capBusy) return;
     setCalText('');
+    setCalAdd(false);
     captureNote(v, false, calSel);
   };
 
@@ -1692,12 +1694,6 @@ function AppMain() {
       setCalM({ y: n.getFullYear(), m: n.getMonth() });
       setCalSel(toStr(n));
     };
-    const shiftDay = n => {
-      const nd = addDays(calSel, n);
-      const d = fromStr(nd);
-      setCalSel(nd);
-      setCalM({ y: d.getFullYear(), m: d.getMonth() });
-    };
     return (
       <View>
         <View style={s.card}>
@@ -1727,19 +1723,24 @@ function AppMain() {
               );
             })}
           </View>
-          <View style={[s.row, { justifyContent: 'flex-end' }]}>
-            <Btn label='Today' color='#ffd180' onPress={goToday} />
-          </View>
+          {(calSel !== today || calM.m !== new Date().getMonth() || calM.y !== new Date().getFullYear()) && (
+            <View style={[s.row, { justifyContent: 'flex-end' }]}>
+              <Btn label='Today' color='#b8c5d8' onPress={goToday} />
+            </View>
+          )}
         </View>
 
-        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-          <Btn label='<' a11y='Previous day' onPress={() => shiftDay(-1)} />
-          <Text style={s.cardTitle}>{(calSel === today ? 'Today, ' : WEEKDAYS[fromStr(calSel).getDay()] + ', ') + niceDate(calSel)}</Text>
-          <Btn label='>' a11y='Next day' onPress={() => shiftDay(1)} />
+        <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 4, marginBottom: 4 }}>
+          <Text style={[s.cardTitle, { flex: 1, marginBottom: 8 }]} numberOfLines={1}>{calSel === today ? 'Today' : WEEKDAYS[fromStr(calSel).getDay()].slice(0, 3) + ', ' + niceDate(calSel)}</Text>
+          <Btn label='+ Task' a11y={'Add a task for ' + niceDate(calSel)} color='#b8c5d8' solid={calAdd} onPress={() => setCalAdd(v => !v)} />
+          <Btn label='+ Appointment' a11y={'Add an appointment for ' + niceDate(calSel)} color='#b8c5d8' onPress={() => openNewEvent(null)} />
         </View>
-        <View style={[s.row, { justifyContent: 'flex-end' }]}>
-          <Btn solid color='#7ab8ff' label='Add appointment' onPress={() => openNewEvent(null)} />
-        </View>
+        {calAdd && (
+          <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8 }}>
+            <Input autoFocus style={[s.input, { flex: 1, minWidth: 0, marginBottom: 0, marginRight: 8 }]} placeholder={'Task for ' + niceDate(calSel)} placeholderTextColor='#8693a8' value={calText} onChangeText={setCalText} onSubmitEditing={submitCalendarAdd} returnKeyType='done' editable={!capBusy} />
+            <Btn solid disabled={!calText.trim() || capBusy} label='Add' onPress={submitCalendarAdd} />
+          </View>
+        )}
 
         {allDayEv.map(e => eventCard(e))}
         {renderRows(calSel)}
@@ -1757,31 +1758,6 @@ function AppMain() {
           </View>
         )}
 
-        <View style={s.card}>
-          <Input style={s.input} placeholder={'Add a task for ' + niceDate(calSel) + ' (AI sorts it)'} placeholderTextColor='#8693a8' value={calText} onChangeText={setCalText} onSubmitEditing={submitCalendarAdd} returnKeyType='done' editable={!capBusy} />
-          {capBusy ? <ActivityIndicator color='#78e2c3' /> : <Btn solid label='Add task to this day' onPress={submitCalendarAdd} />}
-        </View>
-
-        <View style={s.card}>
-          <Text style={s.cardTitle}>See it in your phone calendar</Text>
-          <Text style={s.small}>Tasks with a due date and your appointments show up in the Calendar app, at their times when they have one. It is one-way: changes in Calendar do not come back here.</Text>
-          {!feedToken && (
-            <View style={s.row}>
-              <Btn solid label='Create my calendar link' onPress={createFeed} />
-            </View>
-          )}
-          {!!feedToken && (
-            <View>
-              <View style={s.row}>
-                <Btn solid label='Subscribe on this iPhone' onPress={() => Linking.openURL(feedUrl.replace('https://', 'webcal://'))} />
-                <Btn label='Reset link' color='#ff6b6b' onPress={resetFeed} />
-              </View>
-              <Text style={[s.small, { marginTop: 4 }]}>For Google Calendar, add this web address under Other calendars, From URL. Press and hold to copy.</Text>
-              <Text selectable style={[s.small, { color: '#78e2c3', marginTop: 6 }]}>{feedUrl}</Text>
-              <Text style={[s.small, { marginTop: 6, color: '#ffd180' }]}>Anyone with this link can see your dated task and appointment titles. Reset it if it leaks.</Text>
-            </View>
-          )}
-        </View>
       </View>
     );
   };
@@ -1841,6 +1817,7 @@ function AppMain() {
       {tab === 'Settings' && (
         <View>
           <Settings hrs={hrs} setHrs={setHrs} themeMode={themeMode} setThemeMode={saveTheme} cap={cap} saveCap={saveCap} />
+          <PhoneCalendarCard feedToken={feedToken} feedUrl={feedUrl} createFeed={createFeed} resetFeed={resetFeed} />
           <KeyCard {...keyProps} />
           <View style={s.card}>
             <Text style={s.cardTitle}>Help</Text>
