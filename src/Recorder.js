@@ -823,7 +823,7 @@ export default function Recorder({ reloadTick, visible, supabase, userId, gemini
 
   return (
     <View style={visible ? null : { display: 'none' }}>
-      <Text style={s.muted}>Record a conversation, then the AI writes a summary and suggests tasks and appointments. Nothing is added until you approve it.</Text>
+      <Text style={s.muted}>The AI sums up each recording and suggests tasks.</Text>
 
       {!!err && <Text style={[s.small, { color: '#ff9797', marginTop: 8 }]}>{err}</Text>}
       {!!failed && !busy && <View style={s.row}><Btn solid label='Retry upload' onPress={() => retry({ id: failed.id })} /></View>}
@@ -832,7 +832,7 @@ export default function Recorder({ reloadTick, visible, supabase, userId, gemini
         {recording ? (
           <View>
             <Text style={[s.cardTitle, { color: '#ff9797' }]}>{'Recording  ' + fmt(secs)}</Text>
-            <Text style={s.small}>{'Stops by itself at ' + fmt(MAX_SEC) + '. Keep the app open and the screen on.'}</Text>
+            <Text style={s.small}>{'Stops by itself at ' + fmt(MAX_SEC) + '.'}</Text>
             <Input style={[s.input, { marginTop: 8 }]} value={recName} onChangeText={v => { recNameRef.current = v; setRecName(v); }} placeholder='Name this recording (optional)' placeholderTextColor='#8693a8' maxLength={80} returnKeyType='done' />
             <View style={s.row}>
               <Btn solid color='#ff6b6b' label='Stop and process' onPress={stopRec} />
@@ -840,11 +840,13 @@ export default function Recorder({ reloadTick, visible, supabase, userId, gemini
           </View>
         ) : (
           <View>
-            <StorageLine supabase={supabase} tick={recs.length} />
-            <Text style={s.cardTitle}>New recording</Text>
-            <Text style={s.small}>Make sure everyone knows and agrees to be recorded.</Text>
-            {!!busy ? <Text style={s.small}>{busy}</Text> : <View style={s.row}><Btn solid color='#78e2c3' label='Start recording' onPress={confirmThenStart} /></View>}
-            {!busy && <UploadAudio supabase={supabase} userId={userId} geminiKey={geminiKey} onDone={loadRecs} />}
+            {!!busy ? <Text style={s.small}>{busy}</Text> : (
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center' }}>
+                <Btn solid label='Start recording' onPress={confirmThenStart} />
+                <UploadAudio supabase={supabase} userId={userId} geminiKey={geminiKey} onDone={loadRecs} />
+              </View>
+            )}
+            <Text style={s.small}>Make sure everyone agrees to be recorded.</Text>
           </View>
         )}
       </View>
@@ -910,6 +912,7 @@ export default function Recorder({ reloadTick, visible, supabase, userId, gemini
           </View>
         );
       })}
+      {recs.length > 0 && <StorageLine supabase={supabase} tick={recs.length} />}
     </View>
   );
 }

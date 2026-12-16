@@ -53,8 +53,8 @@ export default function UploadAudio({ supabase, userId, geminiKey, onDone }) {
   };
 
   return (
-    <View style={{ marginTop: 6 }}>
-      <Btn label={busy || 'Upload an audio file'} color='#7ab8ff' onPress={run} />
+    <View>
+      <Btn label={busy || 'Upload audio'} color='#7ab8ff' onPress={run} />
       {!!err && <Text style={{ color: '#ff9797', fontSize: 13, marginTop: 4 }}>{err}</Text>}
     </View>
   );

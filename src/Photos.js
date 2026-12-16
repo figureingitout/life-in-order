@@ -4,6 +4,8 @@ import * as ImagePicker from 'expo-image-picker';
 import { s } from './styles';
 import { Btn, Input } from './ui';
 import { toStr, niceDate, WEEKDAYS, rangeStr } from './util';
+import { SwitchRow } from './Group';
+import MenuList, { DotsBtn } from './MenuList';
 
 const COLS = 'id,created_at,title,note,image_path,image_bytes,secret,status,error,extracted_text,summary,suggestions';
 const EXTS = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', heic: 'image/heic', heif: 'image/heif' };
@@ -15,6 +17,8 @@ export default function Photos({ visible, supabase, userId, geminiKey, onChanged
   const [secret, setSecret] = useState(false);
   const [note, setNote] = useState('');
   const [openId, setOpenId] = useState(null);
+  const [form, setForm] = useState(false);
+  const [menuFor, setMenuFor] = useState(null);
   const [urls, setUrls] = useState({});
   const [shown, setShown] = useState({});
 
@@ -89,6 +93,7 @@ export default function Photos({ visible, supabase, userId, geminiKey, onChanged
       if (u.error) throw new Error(u.error.message);
       setNote('');
       setSecret(false);
+      setForm(false);
       setBusy('Reading the photo...');
       await ask(id);
     } catch (e) {
@@ -199,25 +204,24 @@ export default function Photos({ visible, supabase, userId, geminiKey, onChanged
 
   return (
     <View style={visible ? null : { display: 'none' }}>
-      <Text style={s.muted}>Take or pick a photo. The AI reads the text in it and suggests tasks and appointments. Nothing is added until you approve it.</Text>
+      <Text style={s.muted}>The AI reads the text in each photo and suggests tasks.</Text>
       {!!err && <Text style={[s.small, { color: '#ff9797', marginTop: 8 }]}>{err}</Text>}
 
-      <View style={s.card}>
-        <Text style={s.cardTitle}>Add a photo</Text>
-        <Input style={[s.input, { marginTop: 6 }]} value={note} onChangeText={setNote} placeholder='Note (optional), for example: Perplexity connector key' placeholderTextColor='#8693a8' maxLength={300} returnKeyType='done' />
-        <View style={s.row}>
-          <Btn label={secret ? 'Secret: ON' : 'Mark as secret'} color='#b8c5d8' solid={secret} onPress={() => setSecret(v => !v)} />
-        </View>
-        {secret && <Text style={s.small}>Secret photos stay hidden until you tap Show. The AI reads the text so it is saved, but it makes no summary or suggestions.</Text>}
+      {!form && !busy && <View style={s.row}><Btn solid label='Add photo' onPress={() => setForm(true)} /></View>}
+      {(form || !!busy) && <View style={s.card}>
+        <Input style={[s.input, { marginTop: 6 }]} value={note} onChangeText={setNote} placeholder='Note (optional)' placeholderTextColor='#8693a8' maxLength={300} returnKeyType='done' />
+        <SwitchRow label='Secret' value={secret} onChange={setSecret} />
+        {secret && <Text style={[s.small, { marginBottom: 6 }]}>Hidden until you tap Show. The AI reads the text but makes no suggestions.</Text>}
         {busy ? (
           <Text style={s.small}>{busy}</Text>
         ) : (
           <View style={s.row}>
             <Btn solid color='#78e2c3' label='Take photo' onPress={() => add(true)} />
-            <Btn label='Choose photo' color='#7ab8ff' onPress={() => add(false)} />
+            <Btn label='Choose photo' onPress={() => add(false)} />
+            <Btn label='Cancel' onPress={() => setForm(false)} />
           </View>
         )}
-      </View>
+      </View>}
 
       {photos.length === 0 && <Text style={[s.muted, { marginTop: 12 }]}>No photos yet.</Text>}
       {photos.map(p => {
@@ -227,11 +231,21 @@ export default function Photos({ visible, supabase, userId, geminiKey, onChanged
         const url = urls[p.id];
         return (
           <View key={p.id} style={s.card}>
-            <Pressable onPress={() => open(p)}>
+            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+            <Pressable onPress={() => { setMenuFor(null); open(p); }} style={{ flex: 1 }} accessibilityRole='button' accessibilityState={{ expanded: isOpen }}>
               <Text style={s.cardTitle}>{(p.secret ? 'Secret: ' : '') + p.title}</Text>
-              <Text style={s.small}>{new Date(p.created_at).toLocaleString()}</Text>
-              <Text style={[s.small, p.status === 'error' ? { color: '#ff9797' } : p.status === 'done' ? { color: '#78e2c3' } : { color: '#b8c5d8' }]}>{statusText(p)}</Text>
+              <Text style={s.small}>{new Date(p.created_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</Text>
+              {p.status !== 'done' && <Text style={[s.small, p.status === 'error' && { color: '#ff9797' }]}>{statusText(p)}</Text>}
             </Pressable>
+            {isOpen && <DotsBtn open={menuFor === p.id} label={'More for ' + p.title} onPress={() => setMenuFor(menuFor === p.id ? null : p.id)} />}
+            </View>
+            {isOpen && menuFor === p.id && (
+              <MenuList items={[
+                { label: p.secret ? 'Not secret' : 'Make secret', onPress: () => { setMenuFor(null); toggleSecret(p); } },
+                p.status === 'done' && !!p.image_path && { label: 'Read again', onPress: () => { setMenuFor(null); retry(p); } },
+                { label: 'Delete', danger: true, onPress: () => { setMenuFor(null); remove(p); } },
+              ]} />
+            )}
             {isOpen && (
               <View style={{ marginTop: 8 }}>
                 {p.secret && (
@@ -267,11 +281,7 @@ export default function Photos({ visible, supabase, userId, geminiKey, onChanged
                     </View>
                   </View>
                 ))}
-                <View style={[s.row, { justifyContent: 'flex-end' }]}>
-                  <Btn label={p.secret ? 'Not secret' : 'Make secret'} color='#b8c5d8' onPress={() => toggleSecret(p)} />
-                  {(p.status === 'error' || p.status === 'done') && !!p.image_path && <Btn label='Read again' color='#ffd180' onPress={() => retry(p)} />}
-                  <Btn label='Delete' color='#ff6b6b' onPress={() => remove(p)} />
-                </View>
+                {p.status === 'error' && !!p.image_path && <View style={s.row}><Btn solid label='Retry' onPress={() => retry(p)} /></View>}
               </View>
             )}
           </View>

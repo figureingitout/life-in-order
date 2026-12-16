@@ -3,6 +3,11 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.116', d: 'Dec 16, 2026', items: [
+    'Audio and Photos open with one short line.',
+    'The photo form opens when you tap Add photo.',
+    'Make secret, Read again and Delete for a photo are under the "..." button.',
+  ] },
   { v: 'v0.0.115', d: 'Dec 16, 2026', items: [
     'Report is shorter: three numbers, one chart and what you finished recently.',
     'Show more has your streak and the counts by box, work and personal.',
