@@ -232,6 +232,7 @@ function AppMain() {
   const [noteEditing, setNoteEditing] = useState(false);
   const [recTick, setRecTick] = useState(0);
   const [stopTick, setStopTick] = useState(0);
+  const micWait = useRef(null);
   const [recState, setRecState] = useState({ rec: false });
   const recClock = useRef({ secs: 0, show: null });
   const onRecState = useCallback(({ rec, secs }) => {
@@ -1266,10 +1267,21 @@ function AppMain() {
     if (openCount === 0) return setAiErr('You have no open tasks to plan or review yet.');
     return askAI(kind, text);
   };
+  // One tap starts or stops. A second tap right after opens Audio and leaves recording alone.
   const micTap = () => {
     buzzLift();
-    if (recState.rec) setStopTick(n => n + 1);
-    else setRecTick(n => n + 1);
+    if (micWait.current) {
+      clearTimeout(micWait.current);
+      micWait.current = null;
+      return goTodayView('record');
+    }
+    const wasOn = recState.rec;
+    micWait.current = setTimeout(() => {
+      micWait.current = null;
+      if (wasOn) setStopTick(n => n + 1);
+      else setRecTick(n => n + 1);
+    }, 300);
+    return undefined;
   };
   const micInk = recState.rec ? '#ffffff' : '#10241f';
 
@@ -1877,7 +1889,7 @@ function AppMain() {
   );
 
   const micEl = (
-    <Pressable onPress={micTap} accessibilityRole='button' accessibilityLabel={recState.rec ? 'Stop recording' : 'Start recording'} hitSlop={8} style={{ alignSelf: 'stretch', alignItems: 'center', marginTop: -12 }}>
+    <Pressable onPress={micTap} accessibilityRole='button' accessibilityLabel={recState.rec ? 'Stop recording' : 'Start recording'} accessibilityHint='Tap twice quickly to open Audio' hitSlop={8} style={{ alignSelf: 'stretch', alignItems: 'center', marginTop: -12 }}>
       <View style={{ width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center', backgroundColor: recState.rec ? '#ff4d4d' : '#78e2c3' }}>
         <View style={{ width: 20, height: 24 }}>
           <View style={{ position: 'absolute', top: 0, left: 5, width: 10, height: 15, borderRadius: 5, backgroundColor: micInk }} />

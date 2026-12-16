@@ -3,6 +3,10 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.119', d: 'Dec 16, 2026', items: [
+    'Double tap the Record button on any screen to open Audio. It does not start or stop a recording.',
+    'One tap still starts or stops recording, after a very short wait to see if you tap again.',
+  ] },
   { v: 'v0.0.118', d: 'Dec 16, 2026', items: [
     'Your matrix is back on Notes and Audio: Do now, Schedule, Delegate and Reconsider together, at the small size it was before.',
     'When you open a task, you pick its box on a small version of the same matrix.',
