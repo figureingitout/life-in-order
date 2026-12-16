@@ -1,3 +1,5 @@
+// This is a copy of the code running on Supabase as "ai-ask". It ends in .txt because a .ts file here makes Expo set up TypeScript.
+// On Supabase it is index.ts, next to owner.ts, which holds the account id (OWNER_ID).
 import 'jsr:@supabase/functions-js/edge-runtime.d.ts';
 import { OWNER_ID } from './owner.ts';
 

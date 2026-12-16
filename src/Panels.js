@@ -10,7 +10,7 @@ export function AIPanel({ aiAnswer, askAnswer, aiErr, aiBusy, aiText, setAiText,
   return (
     <View>
       <Text style={s.cardTitle}>Ask AI</Text>
-      <Text style={s.muted}>{(SHOW_ROUTINES ? 'Sort a longer brain dump, review the matrix, plan your day hour by hour, or get routine ideas.' : 'Ask about anything in the app, sort a list, review your boxes, or plan your day.') + ' The assistant only suggests, and nothing changes until you approve it. Text you send goes to Google Gemini, so keep sensitive details out.'}</Text>
+      <Text style={s.muted}>{(SHOW_ROUTINES ? 'Sort a longer brain dump, review the matrix, plan your day hour by hour, or get routine ideas.' : 'Ask about anything in the app, sort a list, review your boxes, or plan your day.') + ' The assistant only suggests, and nothing changes until you approve it. Ask sends your question to Google Gemini with your tasks, appointments, notes, recording transcripts and photo text. Photos marked secret are never sent.'}</Text>
 
       <View style={s.card}>
         <Text style={s.cardTitle}>Ask the assistant</Text>
