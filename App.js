@@ -67,7 +67,7 @@ const BAR_MODES = [
   { id: 'ask', label: 'Ask AI', go: 'Ask' },
 ];
 // The one bar for adding, searching and asking. It guesses which one, and the choices above it change that.
-function CaptureBar({ busy, draft, onSubmit, mic, recording }) {
+function CaptureBar({ busy, draft, onSubmit, nav, mic, recording }) {
   const [text, setText] = useState(draft.current);
   const [picked, setPicked] = useState(null);
   const [focus, setFocus] = useState(false);
@@ -123,6 +123,7 @@ function CaptureBar({ busy, draft, onSubmit, mic, recording }) {
           editable={!busy}
         />
         {busy ? <ActivityIndicator color='#78e2c3' style={{ marginRight: 8 }} /> : has ? <Btn solid label={BAR_MODES.find(m => m.id === mode).go} onPress={submit} /> : null}
+        {!busy && !has && nav}
         {(recording || (!busy && !has)) && mic}
       </View>
     </View>
@@ -1901,6 +1902,18 @@ function AppMain() {
     </>
   );
 
+  const navEl = (
+    <View style={{ flexDirection: 'row', marginRight: 8 }}>
+      {[[-1, '\u2039', 'Previous day'], [1, '\u203a', 'Next day']].map(x => (
+        <Pressable key={x[0]} onPress={() => setViewOff(v => v + x[0])} accessibilityRole='button' accessibilityLabel={x[2]} style={({ pressed }) => ({ marginLeft: x[0] === 1 ? 4 : 0, opacity: pressed ? 0.6 : 1 })}>
+          <View style={{ width: 44, height: 48, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: '#172133' }}>
+            <Text style={{ color: '#78e2c3', fontSize: 32, lineHeight: 36, fontWeight: '500' }}>{x[1]}</Text>
+          </View>
+        </Pressable>
+      ))}
+    </View>
+  );
+
   const micEl = (
     <View style={{ flexDirection: 'row', alignItems: 'center' }}>
       {recState.rec && <RecClock clock={recClock} style={{ color: '#ff9797', fontSize: 15, fontWeight: '800', marginRight: 8 }} />}
@@ -1943,6 +1956,11 @@ function AppMain() {
               <Recorder reloadTick={reloadTick} visible={recVisible} supabase={supabase} userId={session.user.id} geminiKey={geminiKey} onChanged={load} startTick={recTick} stopTick={stopTick} onState={onRecState} onDragStart={onDragStart} onDragMove={onDragMove} onDragEnd={onDragEnd} onMakeTask={makeTask} />
             </ScrollView>
           </View>
+          {pageLocked && viewOff !== 0 && (
+            <Pressable onPress={() => setViewOff(0)} accessibilityRole='button' style={{ position: 'absolute', right: 16, bottom: 6, height: 44, borderRadius: 22, paddingHorizontal: 16, justifyContent: 'center', backgroundColor: '#ffd180' }}>
+              <Text style={{ color: '#10241f', fontWeight: '800', fontSize: 15 }}>Back to today</Text>
+            </Pressable>
+          )}
           {tab === 'Today' && page === 'notes' && notesView === 'notes' && !noteEditing && (
             <Pressable onPress={() => setNoteTick(n => n + 1)} accessibilityRole='button' style={{ position: 'absolute', right: 16, bottom: 10, height: 48, borderRadius: 24, paddingHorizontal: 18, justifyContent: 'center', backgroundColor: '#78e2c3' }}>
               <Text style={{ color: '#10241f', fontWeight: '800', fontSize: 16 }}>+ New note</Text>
@@ -1984,19 +2002,7 @@ function AppMain() {
 
         <UndoBar undo={undo} hidden={!!pending || !!placed} />
 
-        {pageLocked && !pending && !placed && (
-          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 4 }}>
-            {[[-1, '\u2039', 'Previous day'], [0, 'Back to today', 'Back to today'], [1, '\u203a', 'Next day']].map(x => (x[0] === 0 && viewOff === 0 ? <View key={0} /> : (
-              <Pressable key={x[0]} onPress={() => setViewOff(v => (x[0] === 0 ? 0 : v + x[0]))} accessibilityRole='button' accessibilityLabel={x[2]} style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}>
-                <View style={{ minWidth: 72, height: 44, paddingHorizontal: 14, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: '#172133' }}>
-                  <Text style={x[0] === 0 ? { color: '#ffd180', fontSize: 16, fontWeight: '700' } : { color: '#78e2c3', fontSize: 32, lineHeight: 36, fontWeight: '500' }}>{x[1]}</Text>
-                </View>
-              </Pressable>
-            )))}
-          </View>
-        )}
-
-        <CaptureBar busy={capBusy} draft={capDraft} onSubmit={barSubmit} mic={micEl} recording={recState.rec} />
+        <CaptureBar busy={capBusy} draft={capDraft} onSubmit={barSubmit} nav={pageLocked ? navEl : null} mic={micEl} recording={recState.rec} />
       </KeyboardAvoidingView>
       <TabBar active={tab === 'Matrix' || tab === 'Recordings' ? 'Today' : tab} onSelect={tabSelect} />
 
