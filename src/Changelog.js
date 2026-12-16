@@ -3,6 +3,25 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.63', d: 'Dec 16, 2026, 3:50 PM', items: [
+    'Version history now looks like Newborn Rhythm: the version shows at the bottom of Settings, and a small Version history link opens the list.',
+    'The version number now comes from this list, so every new version shows up here automatically.',
+  ] },
+  { v: 'v0.0.62', d: 'Dec 16, 2026, 1:37 PM', items: [
+    'The app loads faster: all your lists now load at the same time instead of one after another.',
+    'If one list fails to load, the others still update.',
+    'Typing in Quick capture is smoother, and dragging is lighter.',
+  ] },
+  { v: 'v0.0.61', d: 'Dec 15, 2026, 4:26 PM', items: [
+    'Tap an item in This week to schedule it.',
+    'Drag tasks onto time slots on the Day page. The page scrolls by itself near the top or bottom.',
+  ] },
+  { v: 'v0.0.60', d: 'Dec 15, 2026, 12:36 AM', items: [
+    'New Photos page next to Notes and Audio. Take or pick a photo and the AI reads the text.',
+    'Upload an audio file to transcribe it, and see how much audio storage you use.',
+    'New date picker with Today, Tomorrow, Next week, No date and a month calendar.',
+    'Quick capture can add an appointment.',
+  ] },
   { v: 'v0.0.59', d: 'Dec 14, 2026, 10:55 PM', items: [
     'Swiping between Day, Notes and Audio now slides. The page follows your finger, and a short swipe snaps back.',
     'The page no longer scrolls while you drag something, so drag and drop is easier to land.',
@@ -250,19 +269,29 @@ export const CHANGELOG = [
   ] },
 ];
 
+// The newest entry at the top of CHANGELOG is the app version.
+// To release a new version, add one entry at the top. Nothing else to change.
+export const VERSION = CHANGELOG[0].v;
+
+function Entry({ e }) {
+  return (
+    <View style={{ marginTop: 14 }}>
+      <Text style={[s.small, { color: '#edf1f8', fontWeight: '700' }]}>
+        {e.v}
+        {!!e.d && <Text style={{ fontWeight: '400', color: '#95a5bc' }}>{'  ·  ' + e.d}</Text>}
+      </Text>
+      {e.items.map((t, i) => (
+        <Text key={i} style={[s.small, { marginTop: 3, lineHeight: 18 }]}>{'•  ' + t}</Text>
+      ))}
+    </View>
+  );
+}
+
 export function VersionList({ noTitle }) {
   return (
     <View>
       {!noTitle && <Text style={s.cardTitle}>Version history</Text>}
-      {CHANGELOG.map(e => (
-        <View key={e.v} style={{ marginTop: 14 }}>
-          <Text style={s.body}>{e.v}</Text>
-          {!!e.d && <Text style={[s.small, { marginTop: 2, color: '#7ab8ff' }]}>{'Finished ' + e.d}</Text>}
-          {e.items.map((t, i) => (
-            <Text key={i} style={[s.small, { marginTop: 2 }]}>{'- ' + t}</Text>
-          ))}
-        </View>
-      ))}
+      {CHANGELOG.map(e => <Entry key={e.v} e={e} />)}
     </View>
   );
 }
@@ -270,10 +299,12 @@ export function VersionList({ noTitle }) {
 export default function VersionHistory() {
   const [open, setOpen] = React.useState(false);
   return (
-    <View style={s.card}>
-      <Pressable onPress={() => setOpen(o => !o)} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-        <Text style={s.cardTitle}>Version history</Text>
-        <Text style={s.small}>{open ? 'Hide' : 'Show'}</Text>
+    <View style={{ marginTop: 18, marginBottom: 10, paddingHorizontal: 8 }}>
+      <Text style={[s.small, { textAlign: 'center' }]}>{'Life In Order ' + VERSION}</Text>
+      <Pressable onPress={() => setOpen(o => !o)} hitSlop={12}>
+        <Text style={[s.small, { textAlign: 'center', marginTop: 10, fontSize: 12, opacity: 0.75 }]}>
+          {open ? 'Hide version history' : 'Version history'}
+        </Text>
       </Pressable>
       {open && <VersionList noTitle />}
     </View>

@@ -17,13 +17,12 @@ import DrawEditor from './src/Draw';
 import TodayScreen from './src/TodayScreen';
 import { TimeRow } from './src/Wheel';
 import { AIPanel, FeedbackPanel, SiriPanel } from './src/Panels';
-import { VersionList } from './src/Changelog';
+import { VersionList, VERSION } from './src/Changelog';
 import { useUndo, UndoBar } from './src/undo';
 import ErrorBoundary from './src/ErrorBoundary';
 import { syncAlerts, endedNoOutcome } from './src/Alerts';
 import DatePick from './src/DatePick';
 
-const VERSION = 'v0.0.62';
 const KEY_STORE = 'life_in_order_gemini_key';
 const CAP_STORE = 'life_in_order_capacity';
 const HRS_STORE = 'life_in_order_hours';
