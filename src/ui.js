@@ -2,6 +2,7 @@ import React from 'react';
 import { View, Text, TextInput, Pressable } from 'react-native';
 import { s } from './styles';
 import { buzzPick } from './haptics';
+import { space, radius, font, TAP } from './tokens';
 
 export function Input(props) {
   return <TextInput keyboardAppearance='dark' {...props} />;
@@ -10,8 +11,16 @@ export function Input(props) {
 export function Btn({ label, onPress, color, solid, disabled }) {
   const c = color || '#78e2c3';
   return (
-    <Pressable disabled={disabled} onPress={onPress} style={[s.btn, { borderColor: c }, solid && { backgroundColor: c }, disabled && { opacity: 0.5 }]}>
-      <Text style={[s.btnText, { color: solid ? '#10241f' : c }]}>{label}</Text>
+    <Pressable
+      disabled={disabled}
+      onPress={onPress}
+      accessibilityRole='button'
+      accessibilityState={{ disabled: !!disabled }}
+      style={({ pressed }) => ({ marginRight: space.sm, marginBottom: space.sm, opacity: disabled ? 0.4 : pressed ? 0.6 : 1 })}
+    >
+      <View style={{ minHeight: TAP, borderRadius: radius.md, paddingHorizontal: 16, paddingVertical: 10, justifyContent: 'center', backgroundColor: solid ? c : c + '22' }}>
+        <Text style={{ color: solid ? '#10241f' : c, fontSize: font.button, fontWeight: '700' }}>{label}</Text>
+      </View>
     </Pressable>
   );
 }
@@ -19,7 +28,7 @@ export function Btn({ label, onPress, color, solid, disabled }) {
 // One row of choices where exactly one is picked. items: [{ id, label, color }]
 export function Segmented({ items, value, onChange }) {
   return (
-    <View style={{ flexDirection: 'row', backgroundColor: '#0c1423', borderRadius: 12, padding: 3 }}>
+    <View style={{ flexDirection: 'row', backgroundColor: '#0c1423', borderRadius: radius.md, padding: 3 }}>
       {items.map(it => {
         const on = it.id === value;
         return (
@@ -33,8 +42,8 @@ export function Segmented({ items, value, onChange }) {
             accessibilityState={{ selected: on }}
             style={({ pressed }) => ({ flex: 1, opacity: pressed ? 0.6 : 1 })}
           >
-            <View style={[{ minHeight: 44, borderRadius: 10, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 2 }, on && { backgroundColor: it.color || '#78e2c3' }]}>
-              <Text numberOfLines={1} style={{ color: on ? '#10241f' : '#b8c5d8', fontSize: 15, fontWeight: on ? '700' : '600' }}>{it.label}</Text>
+            <View style={[{ minHeight: TAP, borderRadius: radius.sm, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 2 }, on && { backgroundColor: it.color || '#78e2c3' }]}>
+              <Text numberOfLines={1} style={{ color: on ? '#10241f' : '#b8c5d8', fontSize: font.button, fontWeight: on ? '700' : '600' }}>{it.label}</Text>
             </View>
           </Pressable>
         );

@@ -3,6 +3,9 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.75', d: 'Dec 16, 2026', items: [
+    'Buttons have one softer look across the app and dim when you press them, matching the new appointment sheet.',
+  ] },
   { v: 'v0.0.74', d: 'Dec 16, 2026', items: [
     'Notes and Photos are now easy to read in light mode.',
     'The System choice under Appearance can follow your phone. This part needs the next full app build.',
