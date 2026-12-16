@@ -10,7 +10,7 @@ import SwipeRow from './SwipeRow';
 import DragGrip from './DragGrip';
 import PhotosHost from './PhotosHost';
 import { availHours } from './Settings';
-import { addDays, niceDate, loadOf, rangeStr, hhmm, Q } from './util';
+import { addDays, niceDate, loadOf, rangeStr, hhmm } from './util';
 
 export default function TodayScreen({
   tasks, events, hrs, cap, today, winH, winW,

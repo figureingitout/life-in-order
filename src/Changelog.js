@@ -3,6 +3,9 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.83', d: 'Dec 16, 2026', items: [
+    'Behind the scenes: removed old backup and patch files.',
+  ] },
   { v: 'v0.0.82', d: 'Dec 16, 2026', items: [
     'Tasks and appointments can have a client or job label, which search can find. This shows up after the one-time database step is done.',
   ] },
