@@ -32,6 +32,15 @@ const MAP = {
   '#f2a6e8': '#b5379f',
   '#10241f': '#ffffff',
   '#0b1220': '#ffffff',
+  '#252e40': '#ffffff',
+  '#1b2230': '#eef2f8',
+  '#9fb0c8': '#5a6a82',
+  '#6b7a93': '#66758c',
+  '#c3a6ff': '#7c4fd0',
+  '#ffb870': '#b8651b',
+  '#1f3a36': '#d6f0e8',
+  '#10151f': '#dfe6f0',
+  '#6b7f9e': '#a9b6c9',
 };
 
 const STYLE_KEYS = {

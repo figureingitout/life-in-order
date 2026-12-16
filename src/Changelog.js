@@ -3,6 +3,10 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.74', d: 'Dec 16, 2026', items: [
+    'Notes and Photos are now easy to read in light mode.',
+    'The System choice under Appearance can follow your phone. This part needs the next full app build.',
+  ] },
   { v: 'v0.0.73', d: 'Dec 16, 2026', items: [
     'Deleted a note by mistake? You can now tap Undo, or shake the phone, to bring it back.',
   ] },
