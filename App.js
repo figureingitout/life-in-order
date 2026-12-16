@@ -23,6 +23,7 @@ import { useUndo, UndoBar } from './src/undo';
 import ErrorBoundary from './src/ErrorBoundary';
 import { syncAlerts, endedNoOutcome } from './src/Alerts';
 import DatePick from './src/DatePick';
+import Search from './src/Search';
 import { REPEATS, kindOf, ruleFor, nextDate, nextAfter, copyTo, lastOf, missing } from './src/repeat';
 import RecClock from './src/RecClock';
 import { easeLists } from './src/motion';
@@ -300,6 +301,7 @@ function AppMain() {
   const loadRef = useRef(null);
   const savingRef = useRef(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
   const [reloadTick, setReloadTick] = useState(0);
   const overRef = useRef(null);
   const pendDate = useRef(null);
@@ -1185,6 +1187,13 @@ function AppMain() {
       setNotesView(v);
     }
   };
+  const pickFound = (kind, x) => {
+    setSearchOpen(false);
+    if (kind !== 'task' && kind !== 'event') return goTodayView(kind);
+    // Let search close first, so the next sheet can open.
+    setTimeout(() => (kind === 'task' ? openTaskTime(x, true) : openEditEvent(x)), 450);
+    return undefined;
+  };
   const micTap = () => {
     buzzLift();
     if (recState.rec) setStopTick(n => n + 1);
@@ -1729,9 +1738,13 @@ function AppMain() {
         <Pressable onPress={() => setVerOpen(true)} hitSlop={8} accessibilityRole='button' accessibilityLabel={'Version history. This is ' + VERSION}>
           <Text style={[s.brand, { marginBottom: 0 }]}>{'LIFE / IN ORDER  ' + VERSION}</Text>
         </Pressable>
-        <Pressable onPress={() => openSheet('ai')} accessibilityRole='button' style={({ pressed }) => ({ minHeight: 44, justifyContent: 'center', paddingLeft: 16, opacity: pressed ? 0.6 : 1 })}>
-          <Text style={{ color: '#7ab8ff', fontSize: 16, fontWeight: '700' }}>Ask AI</Text>
-        </Pressable>
+        <View style={{ flexDirection: 'row' }}>
+          {[['Search', () => setSearchOpen(true)], ['Ask AI', () => openSheet('ai')]].map(x => (
+            <Pressable key={x[0]} onPress={x[1]} accessibilityRole='button' style={({ pressed }) => ({ minHeight: 44, justifyContent: 'center', paddingLeft: 16, opacity: pressed ? 0.6 : 1 })}>
+              <Text style={{ color: '#7ab8ff', fontSize: 16, fontWeight: '700' }}>{x[0]}</Text>
+            </Pressable>
+          ))}
+        </View>
       </View>
       <View style={{ flexDirection: 'row', alignItems: 'center' }}>
         <View style={{ flex: 1 }}>
@@ -1986,6 +1999,17 @@ function AppMain() {
                   <Text style={s.navText}>Close</Text>
                 </Pressable>
               </View>
+            </SwipeSheet>
+          </KeyboardAvoidingView>
+        </View>
+      </Modal>
+
+      <Modal visible={searchOpen} animationType='slide' transparent onRequestClose={() => setSearchOpen(false)}>
+        <View style={s.backdrop}>
+          <KeyboardAvoidingView style={{ flex: 1, justifyContent: 'flex-end' }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+            <Pressable style={{ flex: 1, minHeight: 60 }} onPress={() => setSearchOpen(false)} accessibilityLabel='Close search' />
+            <SwipeSheet onClose={() => setSearchOpen(false)} header={<View style={{ height: 8 }} />}>
+              <Search supabase={supabase} tasks={tasks} events={events} notes={pins} onPick={pickFound} />
             </SwipeSheet>
           </KeyboardAvoidingView>
         </View>
