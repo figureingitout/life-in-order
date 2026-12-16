@@ -4,6 +4,7 @@ import { useAudioRecorder, useAudioRecorderState, requestRecordingPermissionsAsy
 import { s } from './styles';
 import { Btn, Input } from './ui';
 import { needRecWarning, ackRecWarning } from './Settings';
+import MenuList, { DotsBtn } from './MenuList';
 import { toStr, niceDate, WEEKDAYS, rangeStr, Q } from './util';
 import StorageLine from './StorageLine';
 import UploadAudio from './UploadAudio';
@@ -103,13 +104,15 @@ const renameInTranscript = (text, oldName, newName) => {
     .join('');
 };
 
-export default function Recorder({ reloadTick, visible, supabase, userId, geminiKey, onChanged, startTick, stopTick, onState, onDragStart, onDragMove, onDragEnd, onMakeTask }) {
+export default function Recorder({ reloadTick, visible, supabase, userId, geminiKey, onChanged, startTick, stopTick, onState, onDragStart, onDragMove, onDragEnd, onMakeTask, onPage }) {
   const recorder = useAudioRecorder(SPEECH);
   const rs = useAudioRecorderState(recorder, 500);
   const [recs, setRecs] = useState([]);
   const [busy, setBusy] = useState('');
   const [err, setErr] = useState('');
   const [openId, setOpenId] = useState(null);
+  const [menuFor, setMenuFor] = useState(null);
+  const [trPage, setTrPage] = useState(null);
   const [trs, setTrs] = useState({});
   const [failed, setFailed] = useState(null);
   const [editT, setEditT] = useState(null);
@@ -523,6 +526,7 @@ export default function Recorder({ reloadTick, visible, supabase, userId, gemini
         text: 'Redo',
         onPress: async () => {
           dropPlayer();
+          setTrPage(null);
           setTrs(c => ({ ...c, [r.id]: null }));
           setEditTr(null);
           setRenSp(null);
@@ -549,6 +553,19 @@ export default function Recorder({ reloadTick, visible, supabase, userId, gemini
     const r = await supabase.from('life_recordings').select('transcript').eq('id', id).single();
     if (r.error) return setErr(r.error.message);
     setTrs(c => ({ ...c, [id]: r.data.transcript || '(no speech found)' }));
+  };
+
+  const openTranscript = id => {
+    setMenuFor(null);
+    setTrPage(id);
+    if (onPage) onPage();
+    if (trs[id] == null) showTranscript(id);
+  };
+  const closeTranscript = id => {
+    setMenuFor(null);
+    setTrPage(null);
+    if (onPage) onPage();
+    if (trs[id] != null) showTranscript(id);
   };
 
   const toggleSelMode = id => {
@@ -759,6 +776,50 @@ export default function Recorder({ reloadTick, visible, supabase, userId, gemini
   };
 
   const recording = rs.isRecording;
+  const page = recs.find(x => x.id === trPage);
+
+  if (page) {
+    const text = trs[page.id];
+    const editingTr = !!editTr && editTr.id === page.id;
+    const selecting = selMode === page.id;
+    const menu = menuFor === 'tr';
+    return (
+      <View style={visible ? null : { display: 'none' }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+          {!editingTr && (
+            <Pressable onPress={() => closeTranscript(page.id)} accessibilityRole='button' accessibilityLabel='Back to recordings' style={{ minHeight: 44, justifyContent: 'center', paddingRight: 12 }}>
+              <Text style={{ color: '#78e2c3', fontSize: 16, fontWeight: '800' }}>{'< Back'}</Text>
+            </Pressable>
+          )}
+          <Text style={[s.cardTitle, { flex: 1, marginBottom: 0 }]} numberOfLines={1}>{page.title}</Text>
+          {text != null && !editingTr && !selecting && <DotsBtn open={menu} label='More for this transcript' onPress={() => setMenuFor(menu ? null : 'tr')} />}
+          {selecting && <Btn solid label='Done' onPress={() => toggleSelMode(page.id)} />}
+        </View>
+        {!!err && <Text style={[s.small, { color: '#ff9797', marginTop: 8 }]}>{err}</Text>}
+        {menu && !selecting && !editingTr && (
+          <MenuList items={[
+            { label: 'Pick lines to make tasks', onPress: () => { setMenuFor(null); toggleSelMode(page.id); } },
+            { label: 'Edit the text', onPress: () => { setMenuFor(null); startEditTr(page.id); } },
+            !!page.audio_path && { label: 'Redo the transcript', onPress: () => { setMenuFor(null); redo(page); } },
+          ]} />
+        )}
+        {text == null && !err && <Text style={[s.muted, { marginTop: 12 }]}>Loading...</Text>}
+        {selecting && !editingTr && renderSelectBar(page.id)}
+        {text != null && !editingTr && renderSpeakers(page, text)}
+        {text != null && !editingTr && renderTranscript(text, page.id, selecting)}
+        {editingTr && (
+          <View style={{ marginTop: 8 }}>
+            <Text style={s.small}>Keep each speaker line as 0:00 Name: words, with a blank line between turns.</Text>
+            <Input style={[s.input, { minHeight: 220, textAlignVertical: 'top', marginTop: 6 }]} multiline value={editTr.text} onChangeText={v => setEditTr({ id: page.id, text: v })} />
+            <View style={[s.row, { justifyContent: 'flex-end' }]}>
+              <Btn label='Cancel' color='#b8c5d8' onPress={() => setEditTr(null)} />
+              <Btn solid label='Save' onPress={saveTr} />
+            </View>
+          </View>
+        )}
+      </View>
+    );
+  }
 
   return (
     <View style={visible ? null : { display: 'none' }}>
@@ -794,16 +855,17 @@ export default function Recorder({ reloadTick, visible, supabase, userId, gemini
         const sugg = r.suggestions || [];
         const stale = isStale(r);
         const editing = !!editT && editT.id === r.id;
-        const editingTr = !!editTr && editTr.id === r.id;
-        const selecting = selMode === r.id;
         const sz = sizeStr(r.audio_bytes);
         return (
           <View key={r.id} style={s.card}>
-            <Pressable onPress={() => setOpenId(open ? null : r.id)}>
-              <Text style={s.cardTitle}>{r.title}</Text>
-              <Text style={s.small}>{fmt(r.duration_sec) + (sz ? ' - ' + sz : '') + ' - ' + new Date(r.created_at).toLocaleString()}</Text>
-              <Text style={[s.small, r.status === 'error' || stale ? { color: '#ff9797' } : r.status === 'done' ? { color: '#78e2c3' } : { color: '#ffd180' }]}>{statusText(r)}</Text>
-            </Pressable>
+            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+              <Pressable onPress={() => { setMenuFor(null); setOpenId(open ? null : r.id); }} accessibilityRole='button' accessibilityState={{ expanded: open }} style={{ flex: 1 }}>
+                <Text style={[s.cardTitle, { marginBottom: 2 }]} numberOfLines={open ? undefined : 1}>{r.title}</Text>
+                <Text style={s.small}>{new Date(r.created_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) + (r.duration_sec ? ', ' + fmt(r.duration_sec) : '')}</Text>
+                {(r.status !== 'done' || stale) && <Text style={[s.small, { color: r.status === 'error' || stale ? '#ff9797' : '#b8c5d8' }]}>{statusText(r)}</Text>}
+              </Pressable>
+              {open && <DotsBtn open={menuFor === r.id} label={'More for ' + r.title} onPress={() => setMenuFor(menuFor === r.id ? null : r.id)} />}
+            </View>
             {open && (
               <View style={{ marginTop: 8 }}>
                 {editing ? (
@@ -814,45 +876,35 @@ export default function Recorder({ reloadTick, visible, supabase, userId, gemini
                       <Btn label='Cancel' color='#b8c5d8' onPress={() => setEditT(null)} />
                     </View>
                   </View>
-                ) : (
-                  <View style={s.row}>
-                    <Btn label='Rename' color='#7ab8ff' onPress={() => setEditT({ id: r.id, text: r.title })} />
-                  </View>
+                ) : menuFor === r.id && (
+                  <MenuList items={[
+                    { label: 'Rename', onPress: () => { setMenuFor(null); setEditT({ id: r.id, text: r.title }); } },
+                    !!r.audio_path && { label: 'Save audio' + (sz ? ' (' + sz + ')' : ''), onPress: () => { setMenuFor(null); saveAudio(r); } },
+                    !!r.audio_path && r.status === 'done' && { label: 'Redo the transcript', onPress: () => { setMenuFor(null); redo(r); } },
+                    { label: 'Delete', danger: true, onPress: () => { setMenuFor(null); remove(r); } },
+                  ]} />
                 )}
                 {!!r.summary && <Text style={s.body}>{r.summary}</Text>}
-                {r.status === 'done' && sugg.length === 0 && <Text style={[s.small, { marginTop: 8 }]}>No suggestions left to review.</Text>}
                 {sugg.length > 0 && <Text style={[s.small, { marginTop: 10 }]}>{'Suggestions (' + sugg.length + ')'}</Text>}
                 {sugg.map(sg => (
                   <View key={sg.key} style={[s.task, { marginTop: 8 }]}>
                     <Text style={s.body}>{sg.title}</Text>
-                    <Text style={s.small}>{(sg.kind === 'event' && sg.due_date ? 'Appointment' : 'Task - ' + sg.quadrant + ' - ' + sg.area) + (sg.due_date ? ' - ' + niceDate(sg.due_date) : '') + (sg.start_time ? ' - ' + rangeStr(sg.start_time, sg.duration_min || 60) : '') + ' - for ' + sg.who}</Text>
+                    <Text style={s.small}>{(sg.kind === 'event' && sg.due_date ? 'Appointment' : (Q.find(q => q.id === sg.quadrant) || Q[1]).action) + (sg.due_date ? ' - ' + niceDate(sg.due_date) : '') + (sg.start_time ? ' - ' + rangeStr(sg.start_time, sg.duration_min || 60) : '')}</Text>
                     {!!sg.reason && <Text style={s.small}>{sg.reason}</Text>}
                     <View style={[s.row, { justifyContent: 'flex-end' }]}>
-                      <Btn label='Reject' color='#ff6b6b' onPress={() => dropSuggestion(r, sg.key)} />
-                      <Btn solid label='Approve' onPress={() => approve(r, sg)} />
+                      <Btn label='Skip' color='#b8c5d8' onPress={() => dropSuggestion(r, sg.key)} />
+                      <Btn solid label='Add' onPress={() => approve(r, sg)} />
                     </View>
                   </View>
                 ))}
-                {sugg.length > 1 && <View style={[s.row, { justifyContent: 'flex-end' }]}><Btn solid label='Approve all' onPress={() => approveAll(r)} /></View>}
-                {r.status === 'done' && <View style={s.row}><Btn label={trs[r.id] != null ? 'Hide transcript' : 'Show transcript'} color='#7ab8ff' onPress={() => showTranscript(r.id)} />{trs[r.id] != null && !editingTr && <Btn label='Edit transcript' color='#78e2c3' onPress={() => startEditTr(r.id)} />}{trs[r.id] != null && !editingTr && <Btn label={selecting ? 'Stop selecting' : 'Select for tasks'} color='#78e2c3' solid={selecting} onPress={() => toggleSelMode(r.id)} />}{!!r.audio_path && <Btn label='Redo transcript' color='#ffd180' onPress={() => redo(r)} />}</View>}
-                {selecting && !editingTr && renderSelectBar(r.id)}
-                {trs[r.id] != null && !editingTr && renderSpeakers(r, trs[r.id])}
-                {trs[r.id] != null && !editingTr && renderTranscript(trs[r.id], r.id, selecting)}
-                {editingTr && (
-                  <View style={{ marginTop: 8 }}>
-                    <Text style={s.small}>Edit the text. Keep each speaker line as 0:00 Name: words, with a blank line between turns, so the colors still work.</Text>
-                    <Input style={[s.input, { minHeight: 220, textAlignVertical: 'top', marginTop: 6 }]} multiline value={editTr.text} onChangeText={v => setEditTr({ id: r.id, text: v })} />
-                    <View style={[s.row, { justifyContent: 'flex-end' }]}>
-                      <Btn label='Cancel' color='#b8c5d8' onPress={() => setEditTr(null)} />
-                      <Btn solid label='Save transcript' onPress={saveTr} />
-                    </View>
-                  </View>
+                {sugg.length > 1 && <View style={[s.row, { justifyContent: 'flex-end' }]}><Btn solid label='Add all' onPress={() => approveAll(r)} /></View>}
+                {r.status === 'done' && (
+                  <Pressable onPress={() => openTranscript(r.id)} accessibilityRole='button' style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 48, marginTop: 8, borderTopWidth: 1, borderTopColor: '#2a3a52' }}>
+                    <Text style={{ color: '#edf1f8', fontSize: 17 }}>Transcript</Text>
+                    <Text style={{ color: '#95a5bc', fontSize: 22 }}>{'\u203a'}</Text>
+                  </Pressable>
                 )}
-                <View style={[s.row, { justifyContent: 'flex-end' }]}>
-                  {!!r.audio_path && <Btn label='Save audio' color='#b8c5d8' onPress={() => saveAudio(r)} />}
-                  {(r.status === 'error' || stale) && <Btn label='Retry' color='#ffd180' onPress={() => retry(r)} />}
-                  <Btn label='Delete' color='#ff6b6b' onPress={() => remove(r)} />
-                </View>
+                {(r.status === 'error' || stale) && <View style={s.row}><Btn solid label='Retry' onPress={() => retry(r)} /></View>}
               </View>
             )}
           </View>

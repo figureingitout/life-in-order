@@ -3,6 +3,11 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.107', d: 'Dec 16, 2026', items: [
+    'Opening a recording now shows just the summary and the suggestions.',
+    'The transcript has its own page, with the speakers, playing and picking lines for tasks.',
+    'Rename, save audio, redo and delete are under the "..." button.',
+  ] },
   { v: 'v0.0.106', d: 'Dec 16, 2026', items: [
     '"+ New note" shows only on your list of notes. It no longer covers the buttons on your tasks.',
   ] },
