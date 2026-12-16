@@ -3,6 +3,11 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.101', d: 'Dec 16, 2026', items: [
+    'The bottom tabs are now in this order: Settings, Calendar, Record, Today, Report.',
+    'The record button is in the middle of the tabs on every screen. While recording it turns red and shows the time under it.',
+    'The day arrows are at the right end of the bar, above the tabs.',
+  ] },
   { v: 'v0.0.100', d: 'Dec 16, 2026', items: [
     'Under each Ask AI answer you get the tasks, appointments, notes, recordings or photos it is about. Tap one to go to it.',
   ] },

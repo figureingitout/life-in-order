@@ -10,12 +10,14 @@ const ICONS = {
   Report: <Path d='M5 20v-7M12 20V5M19 20v-10' {...line} />,
   Settings: <><Path d='M4 7h9M19 7h1M4 17h1M11 17h9' {...line} /><Circle cx='16' cy='7' r='2.6' {...line} /><Circle cx='8' cy='17' r='2.6' {...line} /></>,
 };
-const TABS = ['Today', 'Calendar', 'Report', 'Settings'];
+// Record sits in the middle. It is a button, not a page.
+const TABS = ['Settings', 'Calendar', 'Record', 'Today', 'Report'];
 
-export default function TabBar({ active, onSelect }) {
+export default function TabBar({ active, onSelect, record }) {
   return (
     <View accessibilityRole='tablist' style={{ flexDirection: 'row', borderTopWidth: 1, borderTopColor: '#1d2a40', backgroundColor: '#0c1220' }}>
       {TABS.map(k => {
+        if (k === 'Record') return <View key={k} style={{ flex: 1, alignItems: 'center' }}>{record}</View>;
         const color = active === k ? '#78e2c3' : '#92a2b9';
         return (
           <Pressable

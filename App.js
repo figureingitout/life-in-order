@@ -68,7 +68,7 @@ const BAR_MODES = [
   { id: 'feedback', label: 'Feedback', go: 'Send' },
 ];
 // The one bar for adding, searching, asking and sending feedback. It guesses which one, and the choices above it change that.
-function CaptureBar({ busy, draft, onSubmit, nav, mic, recording }) {
+function CaptureBar({ busy, draft, onSubmit, nav }) {
   const [text, setText] = useState(draft.current);
   const [picked, setPicked] = useState(null);
   const [focus, setFocus] = useState(false);
@@ -112,7 +112,7 @@ function CaptureBar({ busy, draft, onSubmit, nav, mic, recording }) {
       )}
       <View style={s.capture}>
         <Input
-          style={[s.input, { flex: 1, minWidth: 0, marginBottom: 0, marginRight: 8 }]}
+          style={[s.input, { flex: 1, minWidth: 0, marginBottom: 0, marginRight: busy || has || nav ? 8 : 0 }]}
           placeholder={busy ? 'Sorting...' : 'Add, search or ask'}
           placeholderTextColor='#8693a8'
           value={text}
@@ -125,7 +125,6 @@ function CaptureBar({ busy, draft, onSubmit, nav, mic, recording }) {
         />
         {busy ? <ActivityIndicator color='#78e2c3' style={{ marginRight: 8 }} /> : has ? <Btn solid label={BAR_MODES.find(m => m.id === mode).go} onPress={submit} /> : null}
         {!busy && !has && nav}
-        {(recording || (!busy && !has)) && mic}
       </View>
     </View>
   );
@@ -1948,7 +1947,7 @@ function AppMain() {
   );
 
   const navEl = (
-    <View style={{ flexDirection: 'row', marginRight: 8 }}>
+    <View style={{ flexDirection: 'row' }}>
       {[[-1, '\u2039', 'Previous day'], [1, '\u203a', 'Next day']].map(x => (
         <Pressable key={x[0]} onPress={() => setViewOff(v => v + x[0])} accessibilityRole='button' accessibilityLabel={x[2]} style={({ pressed }) => ({ marginLeft: x[0] === 1 ? 4 : 0, opacity: pressed ? 0.6 : 1 })}>
           <View style={{ width: 44, height: 48, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: '#172133' }}>
@@ -1960,16 +1959,16 @@ function AppMain() {
   );
 
   const micEl = (
-    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-      {recState.rec && <RecClock clock={recClock} style={{ color: '#ff9797', fontSize: 15, fontWeight: '800', marginRight: 8 }} />}
-      <Pressable onPress={micTap} accessibilityRole='button' accessibilityLabel={recState.rec ? 'Stop recording' : 'Start recording'} style={{ width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: recState.rec ? '#ff4d4d' : '#78e2c3' }}>
+    <Pressable onPress={micTap} accessibilityRole='button' accessibilityLabel={recState.rec ? 'Stop recording' : 'Start recording'} hitSlop={8} style={{ alignSelf: 'stretch', alignItems: 'center', marginTop: -12 }}>
+      <View style={{ width: 50, height: 50, borderRadius: 25, alignItems: 'center', justifyContent: 'center', backgroundColor: recState.rec ? '#ff4d4d' : '#78e2c3' }}>
         <View style={{ width: 20, height: 24 }}>
           <View style={{ position: 'absolute', top: 0, left: 5, width: 10, height: 15, borderRadius: 5, backgroundColor: micInk }} />
           <View style={{ position: 'absolute', top: 7, left: 1, width: 18, height: 10, borderBottomLeftRadius: 9, borderBottomRightRadius: 9, borderWidth: 2, borderTopWidth: 0, borderColor: micInk }} />
           <View style={{ position: 'absolute', top: 17, left: 9, width: 2, height: 5, backgroundColor: micInk }} />
         </View>
-      </Pressable>
-    </View>
+      </View>
+      {recState.rec ? <RecClock clock={recClock} style={{ color: '#ff9797', fontSize: 12, fontWeight: '800' }} /> : <Text style={{ color: '#92a2b9', fontSize: 11, fontWeight: '600' }}>Record</Text>}
+    </Pressable>
   );
 
   return (
@@ -2047,9 +2046,9 @@ function AppMain() {
 
         <UndoBar undo={undo} hidden={!!pending || !!placed} />
 
-        <CaptureBar busy={capBusy} draft={capDraft} onSubmit={barSubmit} nav={pageLocked ? navEl : null} mic={micEl} recording={recState.rec} />
+        <CaptureBar busy={capBusy} draft={capDraft} onSubmit={barSubmit} nav={pageLocked ? navEl : null} />
       </KeyboardAvoidingView>
-      <TabBar active={tab === 'Matrix' || tab === 'Recordings' ? 'Today' : tab} onSelect={tabSelect} />
+      <TabBar active={tab === 'Matrix' || tab === 'Recordings' ? 'Today' : tab} onSelect={tabSelect} record={micEl} />
 
       {!!drag && tab === 'Today' && page === 'plan' && (
         <View pointerEvents='none' style={{ position: 'absolute', top: 70, left: 12, right: 12, padding: 8, borderRadius: 16, backgroundColor: '#0b1220f2', borderWidth: 1, borderColor: '#2a3a52' }}>

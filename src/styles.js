@@ -67,7 +67,7 @@ export const s = StyleSheet.create({
   dayInner: { flex: 1, borderRadius: 10, borderWidth: 1, borderColor: 'transparent', alignItems: 'center', justifyContent: 'center' },
   dayNum: { color: '#edf1f8', fontSize: 16, fontWeight: '600' },
   dayDots: { color: '#78e2c3', fontSize: 12, lineHeight: 14 },
-  capture: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingTop: 8, paddingBottom: 4, backgroundColor: '#0c1220' },
+  capture: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingTop: 8, paddingBottom: 14, backgroundColor: '#0c1220' },
   nav: { flexDirection: 'row', padding: 8, backgroundColor: '#111a2b' },
   navItem: { flex: 1, paddingVertical: 18, borderRadius: 14 },
   navActive: { backgroundColor: '#243b39' },
