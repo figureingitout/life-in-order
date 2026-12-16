@@ -1,7 +1,7 @@
 import 'react-native-url-polyfill/auto';
 import { setThemeMode as applyMode } from './src/theme';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { SafeAreaView, View, Text, Pressable, ScrollView, StatusBar, ActivityIndicator, KeyboardAvoidingView, RefreshControl, Platform, Linking, Modal, AppState, PanResponder, Animated, Alert, Keyboard, Switch, useWindowDimensions, useColorScheme } from 'react-native';
+import { SafeAreaView, View, Text, Pressable, ScrollView, StatusBar, ActivityIndicator, KeyboardAvoidingView, RefreshControl, Platform, Modal, AppState, PanResponder, Animated, Alert, Keyboard, Switch, useWindowDimensions, useColorScheme } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient } from '@supabase/supabase-js';
 import { Q, qOf, WEEKDAYS, MONTHS, toStr, fromStr, addDays, niceDate, shortDate, clamp, hhmm, rangeStr, fmtTime, endOf, durLabel, SLOTS, slotMin, slotText } from './src/util';
@@ -248,6 +248,7 @@ function AppMain() {
   const tileRects = useRef({});
   const dragTask = useRef(null);
   const measureAt = useRef(0);
+  const dragFrom = useRef(null);
   const alertedRef = useRef(false);
   const [cap, setCap] = useState(8);
   const [hrs, setHrsState] = useState(() => mergeHours(null));
@@ -964,11 +965,11 @@ function AppMain() {
     overRef.current = null;
     dragTask.current = task || null;
     setDrag({ text: t, moved: false, over: null });
-    const sc = recRef.current ? recScrollRef : scrollRef;
-    if (sc.current) sc.current.scrollTo({ y: 0, animated: false });
+    dragFrom.current = null;
     setTimeout(measureTiles, 150);
   };
   const onDragMove = (x, y) => {
+    if (!dragFrom.current) dragFrom.current = { x, y };
     const over = hitTile(x, y);
     if (over !== overRef.current) {
       overRef.current = over;
@@ -1000,7 +1001,12 @@ function AppMain() {
     makeTask(t, over);
   };
 
-  const onDragEnd = (x, y, t) => {
+  const onDragEnd = (px, py, t) => {
+    // A tap or a tiny nudge is not a drop.
+    const f = dragFrom.current;
+    const far = !!f && Math.hypot(px - f.x, py - f.y) > 24;
+    const x = far ? px : -1;
+    const y = far ? py : -1;
     const hitNow = x >= 0 ? hitTile(x, y) : null;
     onDragEndCore(x, y, t);
     return !!hitNow;
@@ -1622,6 +1628,23 @@ function AppMain() {
     );
   };
 
+  // One slim row: the box color, its name and how many are open. Tap one to open it.
+  const renderBoxRow = () => (
+    <View style={{ flexDirection: 'row', marginTop: 4, marginBottom: 10, marginHorizontal: -3 }}>
+      {Q.map(q => {
+        const n = inQuad(q.id).filter(t => !t.done).length;
+        return (
+          <Pressable key={q.id} onPress={() => setSel(q.id)} accessibilityRole='button' accessibilityLabel={q.action + ', ' + q.label + ', ' + n + ' open'} style={({ pressed }) => ({ flex: 1, paddingHorizontal: 3, opacity: pressed ? 0.6 : 1 })}>
+            <View style={{ height: 48, borderRadius: 12, backgroundColor: '#172133', borderTopWidth: 3, borderTopColor: q.color, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 }}>
+              <Text style={{ color: '#edf1f8', fontSize: 15, fontWeight: '700' }}>{n}</Text>
+              <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ color: '#95a5bc', fontSize: 11 }}>{q.action.split(' / ')[0]}</Text>
+            </View>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+
   const renderMatrix = () => (
     <View style={s.grid}>
       {Q.map(q => {
@@ -1793,7 +1816,7 @@ function AppMain() {
           onDeleteTask={t => remove(t.id)}
           onDeleteEvent={e => removeEvent(e.id)}
           planRef={planRef} scrolledRef={scrolledRef} refreshEl={refreshEl}
-          notesView={notesView} matrixEl={quad ? renderQuadrant() : renderMatrix()}
+          notesView={notesView} matrixEl={quad ? renderQuadrant() : renderBoxRow()}
           quadOpen={!!quad}
           dragging={!!drag} onDragStart={onDragStart} onDragMove={onDragMove} onDragEnd={onDragEnd}
           notesProps={{ pins, pinOpen, setPinOpen, pinText, setPinText, addPin, editPin, setEditPin, savePin, removePin, setDrawFor, topPick, setTopPick, saveCap, supabase, reload: load, userId: session.user.id, geminiKey, onChanged: load, reloadTick, onNoteDeleted: row => undo.stash('note', row), newTick: noteTick, onEditing: setNoteEditing, onDragStart, onDragMove, onDragEnd }}
@@ -1913,7 +1936,7 @@ function AppMain() {
           ))}
           <View style={recVisible ? { flex: 1 } : { display: 'none' }}>
             <ScrollView ref={recScrollRef} refreshControl={refreshEl} style={{ flex: 1 }} contentContainerStyle={[s.inner, { paddingBottom: 96 }]} keyboardShouldPersistTaps='handled' scrollEnabled={!drag}>
-              {recVisible && <View style={{ marginBottom: 12 }}>{quad ? renderQuadrant() : renderMatrix()}</View>}
+              {recVisible && <View style={{ marginBottom: 4 }}>{quad ? renderQuadrant() : renderBoxRow()}</View>}
               <Recorder reloadTick={reloadTick} visible={recVisible} supabase={supabase} userId={session.user.id} geminiKey={geminiKey} onChanged={load} startTick={recTick} stopTick={stopTick} onState={onRecState} onDragStart={onDragStart} onDragMove={onDragMove} onDragEnd={onDragEnd} onMakeTask={makeTask} onPage={() => { if (recScrollRef.current) recScrollRef.current.scrollTo({ y: 0, animated: false }); }} />
             </ScrollView>
           </View>
@@ -1952,7 +1975,7 @@ function AppMain() {
       </KeyboardAvoidingView>
       <TabBar active={tab === 'Matrix' || tab === 'Recordings' ? 'Today' : tab} onSelect={tabSelect} record={micEl} />
 
-      {!!drag && tab === 'Today' && page === 'plan' && (
+      {!!drag && (tab === 'Today' || recVisible) && (
         <View pointerEvents='none' style={{ position: 'absolute', top: 70, left: 12, right: 12, padding: 8, borderRadius: 16, backgroundColor: '#0b1220f2', borderWidth: 1, borderColor: '#2a3a52' }}>
           {renderMatrix()}
         </View>

@@ -3,6 +3,11 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.111', d: 'Dec 16, 2026', items: [
+    'Notes and Audio open on your notes and recordings, with the four boxes shrunk to one slim row.',
+    'When you drag something, the boxes grow big at the top so they are easy to hit. The page no longer jumps while you drag.',
+    'A tiny nudge on a drag handle no longer drops the item in a box.',
+  ] },
   { v: 'v0.0.110', d: 'Dec 16, 2026', items: [
     'Late tasks now have one list: Not finished, at the top of Today. They no longer repeat in Calendar, This week and Notes. They still count in their boxes.',
     'In that list, tap Today to move a task to today, or tap the task for any other day.',
