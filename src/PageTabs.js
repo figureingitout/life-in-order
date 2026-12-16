@@ -12,7 +12,7 @@ const TABS = [
 // The Day / Notes / Audio / Photos row. App.js shows it under the title, so every one of those screens has it.
 export default function PageTabs({ value, onChange }) {
   return (
-    <View style={{ marginBottom: 6 }}>
+    <View style={{ marginBottom: 8 }}>
       <Segmented slim items={TABS} value={value} onChange={onChange} />
     </View>
   );

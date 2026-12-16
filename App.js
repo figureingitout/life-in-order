@@ -1795,10 +1795,11 @@ function AppMain() {
 
   const titleEl = (
     <View style={s.titleRow}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', height: 40 }}>
-        <Text style={[s.title, { marginBottom: 0, fontSize: 24 }]} numberOfLines={1}>{tab === 'Today' ? dayTitle : tab}</Text>
+      <View style={{ flexDirection: 'row', alignItems: 'center', height: 46 }}>
+        <Text style={[s.title, { marginBottom: 0 }]} numberOfLines={1}>{tab === 'Today' ? dayTitle : tab}</Text>
         <Text style={[s.small, { fontSize: 14, flex: 1, marginLeft: 8 }]} numberOfLines={1}>{tab === 'Today' ? dayHeading : ''}</Text>
-        <Pressable onPress={() => setVerOpen(true)} hitSlop={10} accessibilityRole='button' accessibilityLabel={'Version history. This is ' + VERSION}>
+        <Pressable onPress={() => setVerOpen(true)} hitSlop={10} accessibilityRole='button' accessibilityLabel={'Life In Order. Version history. This is ' + VERSION} style={{ alignItems: 'flex-end' }}>
+          <Text style={{ color: '#78e2c3', fontSize: 10, fontWeight: '800', letterSpacing: 1 }}>LIFE / IN ORDER</Text>
           <Text style={{ color: '#78e2c3', fontSize: 12, fontWeight: '700' }}>{VERSION}</Text>
         </Pressable>
         <Pressable onPress={() => openSheet('feedback')} hitSlop={{ top: 4, bottom: 4, right: 10 }} accessibilityRole='button' accessibilityLabel='Send feedback' style={({ pressed }) => ({ minHeight: 40, justifyContent: 'center', paddingLeft: 14, opacity: pressed ? 0.6 : 1 })}>

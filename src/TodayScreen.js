@@ -10,7 +10,7 @@ import SwipeRow from './SwipeRow';
 import DragGrip from './DragGrip';
 import PhotosHost from './PhotosHost';
 import { availHours } from './Settings';
-import { addDays, niceDate, loadOf, rangeStr, hhmm } from './util';
+import { addDays, niceDate, toStr, loadOf, rangeStr, hhmm } from './util';
 
 export default function TodayScreen({
   tasks, events, hrs, cap, today, winH, winW,
@@ -159,21 +159,27 @@ export default function TodayScreen({
     setOpenCard(c => (c === id || (id !== 'day' && id !== 'week') ? null : id));
   };
   const week = weekInfo(tasks, events, today);
+  const hour = new Date().getHours();
+  const dueLeft = tasks.filter(t => t.due_date === today && !t.done).length;
+  const apptsToday = events.filter(e => e.event_date === today).length;
+  const doneToday = tasks.filter(t => t.done && t.completed_at && toStr(new Date(t.completed_at)) === today).length;
+  const many = (n, one) => n + ' ' + one + (n === 1 ? '' : 's');
   const chips = [
-    overdueAll.length > 0 && { id: 'late', label: overdueAll.length + ' not finished', color: '#ff9797', open: overdueOpen },
-    needOutcome.length > 0 && { id: 'outcome', label: needOutcome.length + ' to confirm', color: '#ffd180', open: outcomeOpen },
-    onPlan && viewOff === 0 && { id: 'day', label: new Date().getHours() >= 17 ? 'Recap' : 'My day', color: '#78e2c3', open: openCard === 'day' },
-    onPlan && viewOff === 0 && { id: 'week', label: 'This week: ' + week.items.length, color: week.startNow.length > 0 ? '#ffd180' : '#7ab8ff', open: openCard === 'week' },
+    overdueAll.length > 0 && { id: 'late', title: 'Not finished', sub: many(overdueAll.length, 'task'), color: '#ff9797', open: overdueOpen },
+    needOutcome.length > 0 && { id: 'outcome', title: 'Appointments', sub: needOutcome.length + ' to confirm', color: '#ffd180', open: outcomeOpen },
+    onPlan && viewOff === 0 && { id: 'day', title: hour >= 17 ? 'Evening recap' : hour < 12 ? 'Good morning' : 'Good afternoon', sub: hour >= 17 ? doneToday + ' done, ' + dueLeft + ' left' : apptsToday + ' appt, ' + many(dueLeft, 'task'), color: '#78e2c3', open: openCard === 'day' },
+    onPlan && viewOff === 0 && { id: 'week', title: 'This week', sub: week.items.length + (week.startNow.length > 0 ? ' items, ' + week.startNow.length + ' to prep' : ' in 7 days'), color: week.startNow.length > 0 ? '#ffd180' : '#7ab8ff', open: openCard === 'week' },
   ].filter(Boolean);
 
   return (
     <View style={onPlan ? { flex: 1 } : { flexGrow: 1 }}>
       {chips.length > 0 && (
-        <View style={{ flexDirection: 'row', marginBottom: 6 }}>
-          {chips.map((c, i) => (
-            <Pressable key={c.id} onPress={() => openChip(c.id)} hitSlop={{ top: 4, bottom: 6 }} accessibilityRole='button' accessibilityState={{ expanded: c.open }} style={{ flexGrow: 1, flexShrink: 1, marginLeft: i ? 6 : 0 }}>
-              <View style={{ height: 34, borderRadius: 10, borderWidth: 1, borderColor: c.color, backgroundColor: c.open ? c.color + '44' : c.color + '14', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 }}>
-                <Text numberOfLines={1} style={{ color: c.color, fontSize: 13, fontWeight: '700' }}>{c.label}</Text>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -3, marginBottom: 4 }}>
+          {chips.map(c => (
+            <Pressable key={c.id} onPress={() => openChip(c.id)} accessibilityRole='button' accessibilityState={{ expanded: c.open }} style={{ width: chips.length === 4 ? '50%' : 100 / chips.length + '%', paddingHorizontal: 3, paddingBottom: 4 }}>
+              <View style={{ height: 48, borderRadius: 12, borderWidth: 1, borderColor: c.color, backgroundColor: c.open ? c.color + '44' : c.color + '14', justifyContent: 'center', paddingHorizontal: 9 }}>
+                <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ color: c.color, fontSize: 14, fontWeight: '700' }}>{c.title}</Text>
+                <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ color: '#b8c5d8', fontSize: 12, marginTop: 1 }}>{c.sub}</Text>
               </View>
             </Pressable>
           ))}

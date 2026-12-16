@@ -39,12 +39,12 @@ export function Segmented({ items, value, onChange, slim }) {
               buzzPick();
               onChange(it.id);
             }}
-            hitSlop={slim ? { top: 4, bottom: 4 } : undefined}
+            hitSlop={slim ? { top: 2, bottom: 2 } : undefined}
             accessibilityRole='button'
             accessibilityState={{ selected: on }}
             style={({ pressed }) => ({ flex: 1, opacity: pressed ? 0.6 : 1 })}
           >
-            <View style={[{ minHeight: slim ? 34 : TAP, borderRadius: radius.sm, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 2 }, on && { backgroundColor: it.color || '#78e2c3' }]}>
+            <View style={[{ minHeight: slim ? 40 : TAP, borderRadius: radius.sm, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 2 }, on && { backgroundColor: it.color || '#78e2c3' }]}>
               <Text numberOfLines={1} style={{ color: on ? '#10241f' : '#b8c5d8', fontSize: font.button, fontWeight: on ? '700' : '600' }}>{it.label}</Text>
             </View>
           </Pressable>

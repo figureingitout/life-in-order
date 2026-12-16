@@ -3,6 +3,10 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.95', d: 'Dec 16, 2026', items: [
+    'The top of Today is a middle size now. Good afternoon, This week and Not finished have their titles and a short summary back.',
+    'The app name is back at the top, and the title and page buttons are bigger.',
+  ] },
   { v: 'v0.0.94', d: 'Dec 16, 2026', items: [
     'The top of Today is about half as tall, so you see more hours at once.',
     'The title and date share one line. Not finished, My day and This week are now small buttons. Tap one to open it, and tap again to close it.',
