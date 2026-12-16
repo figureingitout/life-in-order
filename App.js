@@ -18,7 +18,7 @@ import Toast from './src/Toast';
 import DrawEditor from './src/Draw';
 import TodayScreen from './src/TodayScreen';
 import { TimeWheels, LengthWheel } from './src/Wheel';
-import { AIPanel, FeedbackPanel, SiriPanel } from './src/Panels';
+import { AIPanel, KeyCard, FeedbackPanel, SiriPanel } from './src/Panels';
 import VersionHistory, { VersionList, VERSION } from './src/Changelog';
 import PageTabs from './src/PageTabs';
 import { useUndo, UndoBar } from './src/undo';
@@ -1786,7 +1786,8 @@ function AppMain() {
     );
   };
 
-  const aiProps = { aiAnswer, askAnswer, pickAnswer, aiErr, aiBusy, aiText, setAiText, askAI, openCount, aiSummary, aiOut, approve, reject, aiPlan, setAiPlan, approvePlan, approveAllPlan, aiRoutines, approveRoutine, rejectRoutine, geminiKey, keyDraft, setKeyDraft, saveKey, clearKey };
+  const aiProps = { aiAnswer, askAnswer, pickAnswer, aiErr, aiBusy, aiText, setAiText, askAI, openCount, aiSummary, aiOut, approve, reject, aiPlan, setAiPlan, approvePlan, approveAllPlan, aiRoutines, approveRoutine, rejectRoutine };
+  const keyProps = { geminiKey, keyDraft, setKeyDraft, saveKey, clearKey };
   const fbProps = { fbKind, setFbKind, fbText, setFbText, fbMsg, fbBusy, sendFeedback };
   const siriProps = { siriToken, siriUrl, createSiri, resetSiri };
   const pq = placed ? qOf(placed.q) : null;
@@ -1840,6 +1841,7 @@ function AppMain() {
       {tab === 'Settings' && (
         <View>
           <Settings hrs={hrs} setHrs={setHrs} themeMode={themeMode} setThemeMode={saveTheme} cap={cap} saveCap={saveCap} />
+          <KeyCard {...keyProps} />
           <View style={s.card}>
             <Text style={s.cardTitle}>Help</Text>
             <View style={s.row}>
@@ -2021,15 +2023,6 @@ function AppMain() {
                 {sheet === 'ai' ? <AIPanel {...aiProps} /> : sheet === 'siri' ? <SiriPanel {...siriProps} /> : <FeedbackPanel {...fbProps} />}
               </ScrollView>
               <View style={s.sheetSwitch}>
-                <Pressable onPress={() => setSheet('ai')} style={[s.switchBtn, sheet === 'ai' && s.navActive]}>
-                  <Text style={[s.navText, sheet === 'ai' && { color: '#78e2c3' }]}>Ask AI</Text>
-                </Pressable>
-                <Pressable onPress={() => setSheet('feedback')} style={[s.switchBtn, sheet === 'feedback' && s.navActive]}>
-                  <Text style={[s.navText, sheet === 'feedback' && { color: '#78e2c3' }]}>Feedback</Text>
-                </Pressable>
-                <Pressable onPress={() => setSheet('siri')} style={[s.switchBtn, sheet === 'siri' && s.navActive]}>
-                  <Text style={[s.navText, sheet === 'siri' && { color: '#78e2c3' }]}>Siri</Text>
-                </Pressable>
                 <Pressable onPress={() => setSheet(null)} style={s.switchBtn}>
                   <Text style={s.navText}>Close</Text>
                 </Pressable>

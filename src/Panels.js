@@ -8,14 +8,11 @@ const SHOW_ROUTINES = false;
 
 const ITEM_NAMES = { task: 'Task', event: 'Appointment', note: 'Note', recording: 'Recording', photo: 'Photo' };
 
-export function AIPanel({ aiAnswer, askAnswer, pickAnswer, aiErr, aiBusy, aiText, setAiText, askAI, openCount, aiSummary, aiOut, approve, reject, aiPlan, setAiPlan, approvePlan, approveAllPlan, aiRoutines, approveRoutine, rejectRoutine, geminiKey, keyDraft, setKeyDraft, saveKey, clearKey }) {
+export function AIPanel({ aiAnswer, askAnswer, pickAnswer, aiErr, aiBusy, aiText, setAiText, askAI, openCount, aiSummary, aiOut, approve, reject, aiPlan, setAiPlan, approvePlan, approveAllPlan, aiRoutines, approveRoutine, rejectRoutine }) {
   return (
     <View>
       <Text style={s.cardTitle}>Ask AI</Text>
-      <Text style={s.muted}>{(SHOW_ROUTINES ? 'Sort a longer brain dump, review the matrix, plan your day hour by hour, or get routine ideas.' : 'Ask about anything in the app, sort a list, review your boxes, or plan your day.') + ' The assistant only suggests, and nothing changes until you approve it. Ask sends your question to Google Gemini with your tasks, appointments, notes, recording transcripts and photo text. Photos marked secret are never sent.'}</Text>
-
-      <View style={s.card}>
-        <Text style={s.cardTitle}>Ask the assistant</Text>
+      <View>
         {!!aiErr && <Text style={[s.small, { color: '#ff9797', marginBottom: 8 }]}>{aiErr}</Text>}
         {!!aiAnswer && (
           <View accessibilityLiveRegion='polite' style={{ backgroundColor: '#243b39', borderRadius: 14, padding: 14, marginBottom: 12 }}>
@@ -32,14 +29,20 @@ export function AIPanel({ aiAnswer, askAnswer, pickAnswer, aiErr, aiBusy, aiText
           </View>
         )}
         {aiBusy && <ActivityIndicator color='#78e2c3' style={{ marginBottom: 8 }} />}
-        <Input style={[s.input, { minHeight: 100 }]} multiline placeholder={SHOW_ROUTINES ? 'A brain dump to sort, a routine goal, or notes about your day...' : 'Ask a question, or type a list to sort...'} placeholderTextColor='#8693a8' value={aiText} onChangeText={setAiText} />
-        <View style={s.row}>
-          <Btn solid disabled={aiBusy || !aiText.trim()} label='Ask' onPress={() => askAnswer(aiText)} />
-          <Btn disabled={aiBusy || !aiText.trim()} label='Sort it' onPress={() => askAI('sort')} />
-          <Btn disabled={aiBusy || openCount === 0} label='Review my matrix' color='#b8c5d8' onPress={() => askAI('review')} />
-          <Btn disabled={aiBusy || openCount === 0} label='Plan my day' color='#ffd180' onPress={() => askAI('plan')} />
-          {SHOW_ROUTINES && <Btn disabled={aiBusy || !aiText.trim()} label='Suggest a routine' color='#b6afff' onPress={() => askAI('routine')} />}
+        <Input style={[s.input, { minHeight: 72 }]} multiline placeholder={SHOW_ROUTINES ? 'A brain dump to sort, a routine goal, or notes about your day...' : 'Ask a question, or type a list'} placeholderTextColor='#8693a8' value={aiText} onChangeText={setAiText} />
+        <Pressable disabled={aiBusy || !aiText.trim()} onPress={() => askAnswer(aiText)} accessibilityRole='button' accessibilityState={{ disabled: aiBusy || !aiText.trim() }} style={{ opacity: aiBusy || !aiText.trim() ? 0.4 : 1 }}>
+          <View style={{ minHeight: 48, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: '#78e2c3' }}>
+            <Text style={{ color: '#10241f', fontSize: 17, fontWeight: '700' }}>Ask</Text>
+          </View>
+        </Pressable>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 4 }}>
+          {[['Plan my day', 'plan', openCount === 0], ['Review my tasks', 'review', openCount === 0], ['Sort list', 'sort', !aiText.trim()]].map(x => (
+            <Pressable key={x[1]} disabled={aiBusy || x[2]} onPress={() => askAI(x[1])} accessibilityRole='button' style={{ minHeight: 44, justifyContent: 'center', opacity: aiBusy || x[2] ? 0.4 : 1 }}>
+              <Text style={{ color: '#b8c5d8', fontSize: 15, fontWeight: '600' }}>{x[0]}</Text>
+            </Pressable>
+          ))}
         </View>
+        <Text style={[s.small, { marginTop: 4, marginBottom: 12 }]}>Answers come from Google Gemini, which is sent your app's text, including transcripts. Secret photos are never sent.</Text>
       </View>
 
       {!!aiSummary && <Text style={[s.muted, { marginBottom: 8 }]}>{aiSummary}</Text>}
@@ -94,16 +97,19 @@ export function AIPanel({ aiAnswer, askAnswer, pickAnswer, aiErr, aiBusy, aiText
         </View>
       ))}
 
-      <View style={s.card}>
-        <Text style={s.cardTitle}>Your own Gemini key</Text>
-        <Text style={s.small}>{geminiKey ? 'A personal key is saved on this phone and used for your AI requests.' : 'Optional for the owner. Required for everyone else. Get a free key at aistudio.google.com/apikey. It stays on this phone and is never saved on the server.'}</Text>
-        {!geminiKey && (
-          <Input style={[s.input, { marginTop: 10 }]} placeholder='Paste your Gemini API key' placeholderTextColor='#8693a8' autoCapitalize='none' autoCorrect={false} secureTextEntry value={keyDraft} onChangeText={setKeyDraft} />
-        )}
-        <View style={s.row}>
-          {!geminiKey && <Btn solid disabled={!keyDraft.trim()} label='Save key' onPress={saveKey} />}
-          {!!geminiKey && <Btn color='#ff6b6b' label='Remove key' onPress={clearKey} />}
-        </View>
+    </View>
+  );
+}
+
+export function KeyCard({ geminiKey, keyDraft, setKeyDraft, saveKey, clearKey }) {
+  return (
+    <View style={s.card}>
+      <Text style={s.cardTitle}>Gemini key</Text>
+      <Text style={s.small}>{geminiKey ? 'Your own key is saved on this phone.' : 'Optional for the owner, needed for everyone else. Free at aistudio.google.com/apikey. It stays on this phone.'}</Text>
+      {!geminiKey && <Input style={[s.input, { marginTop: 10 }]} placeholder='Paste your key' placeholderTextColor='#8693a8' autoCapitalize='none' autoCorrect={false} secureTextEntry value={keyDraft} onChangeText={setKeyDraft} />}
+      <View style={s.row}>
+        {!geminiKey && <Btn solid disabled={!keyDraft.trim()} label='Save' onPress={saveKey} />}
+        {!!geminiKey && <Btn color='#ff6b6b' label='Remove key' onPress={clearKey} />}
       </View>
     </View>
   );
@@ -113,7 +119,7 @@ export function FeedbackPanel({ fbKind, setFbKind, fbText, setFbText, fbMsg, fbB
   return (
     <View>
       <Text style={s.cardTitle}>Feedback</Text>
-      <Text style={s.small}>Sent with the screen you were on, the app version, and the last error shown, if any.</Text>
+      <Text style={s.small}>Your screen, app version and last error are sent with it.</Text>
       <View style={s.row}>
         {KINDS.map(k => (
           <Btn key={k.id} label={k.label} color='#b8c5d8' solid={fbKind === k.id} onPress={() => setFbKind(k.id)} />

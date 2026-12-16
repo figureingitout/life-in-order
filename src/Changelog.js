@@ -3,6 +3,10 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.108', d: 'Dec 16, 2026', items: [
+    'Ask AI is simpler: the answer, one box to type in, and one Ask button. Plan my day, Review and Sort list are small choices under it.',
+    'The Gemini key moved to Settings.',
+  ] },
   { v: 'v0.0.107', d: 'Dec 16, 2026', items: [
     'Opening a recording now shows just the summary and the suggestions.',
     'The transcript has its own page, with the speakers, playing and picking lines for tasks.',
