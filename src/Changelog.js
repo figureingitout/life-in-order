@@ -3,6 +3,9 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.96', d: 'Dec 16, 2026', items: [
+    'Feedback is now part of the bar at the bottom: type it, tap Feedback, then Send. It also guesses feedback on its own, for example when you start with "bug:" or "this app".',
+  ] },
   { v: 'v0.0.95', d: 'Dec 16, 2026', items: [
     'The top of Today is a middle size now. Good afternoon, This week and Not finished have their titles and a short summary back.',
     'The app name is back at the top, and the title and page buttons are bigger.',

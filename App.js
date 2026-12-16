@@ -24,7 +24,7 @@ import ErrorBoundary from './src/ErrorBoundary';
 import { syncAlerts, endedNoOutcome } from './src/Alerts';
 import DatePick from './src/DatePick';
 import Search from './src/Search';
-import { guessMode, askKind } from './src/ask';
+import { guessMode, askKind, readFeedback } from './src/ask';
 import { REPEATS, kindOf, ruleFor, nextDate, nextAfter, copyTo, lastOf, missing } from './src/repeat';
 import RecClock from './src/RecClock';
 import { easeLists } from './src/motion';
@@ -65,8 +65,9 @@ const BAR_MODES = [
   { id: 'add', label: 'Add', go: 'Add' },
   { id: 'find', label: 'Search', go: 'Search' },
   { id: 'ask', label: 'Ask AI', go: 'Ask' },
+  { id: 'feedback', label: 'Feedback', go: 'Send' },
 ];
-// The one bar for adding, searching and asking. It guesses which one, and the choices above it change that.
+// The one bar for adding, searching, asking and sending feedback. It guesses which one, and the choices above it change that.
 function CaptureBar({ busy, draft, onSubmit, nav, mic, recording }) {
   const [text, setText] = useState(draft.current);
   const [picked, setPicked] = useState(null);
@@ -101,9 +102,9 @@ function CaptureBar({ busy, draft, onSubmit, nav, mic, recording }) {
       {(focus || has) && !busy && (
         <View style={{ flexDirection: 'row', paddingHorizontal: 16, paddingTop: 8, backgroundColor: '#0c1220' }}>
           {BAR_MODES.map(m => (
-            <Pressable key={m.id} onPress={() => pick(m.id)} accessibilityRole='button' accessibilityState={{ selected: mode === m.id }} style={{ flex: 1, marginRight: m.id === 'ask' ? 0 : 8 }}>
+            <Pressable key={m.id} onPress={() => pick(m.id)} accessibilityRole='button' accessibilityState={{ selected: mode === m.id }} style={{ flex: 1, marginRight: m.id === 'feedback' ? 0 : 6 }}>
               <View style={{ minHeight: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: mode === m.id ? '#78e2c3' : '#172133' }}>
-                <Text style={{ color: mode === m.id ? '#10241f' : '#b8c5d8', fontSize: 15, fontWeight: '700' }}>{m.label}</Text>
+                <Text style={{ color: mode === m.id ? '#10241f' : '#b8c5d8', fontSize: 14, fontWeight: '700' }}>{m.label}</Text>
               </View>
             </Pressable>
           ))}
@@ -1229,9 +1230,26 @@ function AppMain() {
     return undefined;
   };
   // Everything typed in the bar at the bottom comes through here.
+  const barFeedback = async text => {
+    if (!text) return openSheet('feedback');
+    const fb = readFeedback(text);
+    setDropMsg('Sending feedback...');
+    const r = await supabase.from('life_feedback').insert({ kind: fb.kind, body: fb.body, screen: tab + (sel ? ' / ' + sel : ''), app_version: VERSION, last_error: err || null });
+    if (r.error) {
+      // Nothing typed is lost: it opens in the Feedback sheet, ready to send again.
+      setDropMsg('');
+      setFbKind(fb.kind);
+      setFbText(fb.body);
+      openSheet('feedback');
+      return setFbMsg('Could not send: ' + r.error.message);
+    }
+    setDropMsg('Feedback sent. Thanks!');
+    return setTimeout(() => setDropMsg(''), 3000);
+  };
   const barSubmit = (text, mode) => {
     if (mode === 'add') return captureNote(text, false);
     Keyboard.dismiss();
+    if (mode === 'feedback') return barFeedback(text);
     if (mode === 'find') {
       setSearchQ(text);
       return setSearchOpen(true);
@@ -1801,9 +1819,6 @@ function AppMain() {
         <Pressable onPress={() => setVerOpen(true)} hitSlop={10} accessibilityRole='button' accessibilityLabel={'Life In Order. Version history. This is ' + VERSION} style={{ alignItems: 'flex-end' }}>
           <Text style={{ color: '#78e2c3', fontSize: 10, fontWeight: '800', letterSpacing: 1 }}>LIFE / IN ORDER</Text>
           <Text style={{ color: '#78e2c3', fontSize: 12, fontWeight: '700' }}>{VERSION}</Text>
-        </Pressable>
-        <Pressable onPress={() => openSheet('feedback')} hitSlop={{ top: 4, bottom: 4, right: 10 }} accessibilityRole='button' accessibilityLabel='Send feedback' style={({ pressed }) => ({ minHeight: 40, justifyContent: 'center', paddingLeft: 14, opacity: pressed ? 0.6 : 1 })}>
-          <Text style={{ color: '#7ab8ff', fontSize: 14, fontWeight: '700' }}>Feedback</Text>
         </Pressable>
       </View>
       {tab === 'Matrix' && !quad && <Text style={s.muted}>{openCount + ' open tasks. Tap a box to open it.'}</Text>}

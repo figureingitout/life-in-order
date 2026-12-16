@@ -4,9 +4,18 @@ import { addDays, fromStr } from './util';
 const ASK = /^(please )?(plan (my|the|out my) (day|morning|afternoon|evening)|plan today|(review|prioriti[sz]e|organi[sz]e|sort out) my (day|tasks|list|matrix|to-?do)|help me (plan|prioriti[sz]e|decide|focus))|what should i|what (do|can) i (do|work on|start|tackle)|what('?s| is) (the )?(most important|my priority)|where (do|should) i start|how should i/i;
 const FIND = /^(find (?!an? )|search\b|look up\b|where\b|when('s)?\b|who('s)?\b|which\b|what('s)?\b|show (me|my)\b|did i\b|do i have\b|have i\b|am i\b|is there\b|are there\b)/i;
 
+const FEEDBACK = /^(app )?(feedback|bug|bug report|problem|idea|suggestion)\s*[:\-]|^feedback\b|^(the|this) (app|screen|button|page)\b|^this is(n'?t| not)? (broken|working)/i;
+// The message without a leading "feedback:", and which kind of feedback it is.
+export const readFeedback = text => {
+  const body = String(text || '').trim();
+  const kind = /^(app )?(bug|problem)|broken|crash|not working|(does|is|was|do)n'?t |wrong|stuck/i.test(body) ? 'problem' : /\blove\b/i.test(body) ? 'love' : 'idea';
+  return { kind, body: body.replace(/^(app )?(feedback|bug report|bug|problem|idea|suggestion)\s*[:\-]\s*|^feedback\s+/i, '') || body };
+};
+
 export const guessMode = text => {
   const t = String(text || '').trim();
   if (!t || t.includes('\n')) return 'add';
+  if (FEEDBACK.test(t)) return 'feedback';
   if (ASK.test(t)) return 'ask';
   if (FIND.test(t) || t.endsWith('?')) return 'find';
   return 'add';
