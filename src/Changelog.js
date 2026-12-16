@@ -3,6 +3,9 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.79', d: 'Dec 16, 2026', items: [
+    'Tasks with a set time now remind you 10 minutes before, or earlier if you gave them time to get ready.',
+  ] },
   { v: 'v0.0.78', d: 'Dec 16, 2026', items: [
     'Pull down on any page to refresh it.',
     'VoiceOver now reads useful names for arrows, calendar days, boxes and drag handles.',

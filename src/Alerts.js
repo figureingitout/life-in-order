@@ -43,7 +43,7 @@ const PREFIX = 'lio|';
 const WEEK = 7 * 24 * 3600 * 1000;
 
 // What should be scheduled right now. The id holds everything about the reminder, so any change gives a new id.
-const wanted = events => {
+const wanted = (events, tasks) => {
   const now = Date.now();
   const items = [];
   const add = (at, title, body) => {
@@ -58,16 +58,22 @@ const wanted = events => {
     add(new Date(start.getTime() - lead * 60000), e.title + ' is coming up', 'Starts at ' + clock(start) + (e.prep_min ? '. Time to start prepping.' : '.'));
     add(new Date(end.getTime() + 10 * 60000), 'Did you make it to ' + e.title + '?', 'Open Life In Order and mark it Completed or Missed.');
   });
+  (tasks || []).forEach(t => {
+    if (t.done || !t.due_date || !t.start_time) return;
+    const start = parse(t.due_date, t.start_time);
+    const lead = Math.max(10, t.prep_min || 0);
+    add(new Date(start.getTime() - lead * 60000), t.title + ' is coming up', 'Planned for ' + clock(start) + (t.prep_min ? '. Time to get ready.' : '.'));
+  });
   return items.sort((a, b) => a.at - b.at).slice(0, 60);
 };
 
-const sync = async events => {
+const sync = async (events, tasks) => {
   if (!setup()) return 'missing';
   try {
     let perm = await N.getPermissionsAsync();
     if (perm.status !== 'granted') perm = await N.requestPermissionsAsync();
     if (perm.status !== 'granted') return 'denied';
-    const want = new Map(wanted(events).map(x => [x.id, x]));
+    const want = new Map(wanted(events, tasks).map(x => [x.id, x]));
     const have = new Set((await N.getAllScheduledNotificationsAsync()).map(x => x.identifier));
     for (const id of have) if (!want.has(id)) await N.cancelScheduledNotificationAsync(id);
     const type = N.SchedulableTriggerInputTypes && N.SchedulableTriggerInputTypes.DATE ? N.SchedulableTriggerInputTypes.DATE : 'date';
@@ -83,7 +89,7 @@ const sync = async events => {
 
 // One at a time, so two updates can never add the same reminder twice.
 let last = Promise.resolve();
-export const syncAlerts = events => {
-  last = last.then(() => sync(events));
+export const syncAlerts = (events, tasks) => {
+  last = last.then(() => sync(events, tasks));
   return last;
 };

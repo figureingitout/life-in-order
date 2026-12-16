@@ -430,10 +430,10 @@ function AppMain() {
   useEffect(() => {
     if (!session) return undefined;
     const t = setTimeout(() => {
-      syncAlerts(events);
+      syncAlerts(events, tasks);
     }, 1500);
     return () => clearTimeout(t);
-  }, [session, events]);
+  }, [session, events, tasks]);
 
   useEffect(() => {
     if (!session || alertedRef.current || events.length === 0) return;
