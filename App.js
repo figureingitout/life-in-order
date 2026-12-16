@@ -1828,7 +1828,7 @@ function AppMain() {
 
       {tab === 'Calendar' && renderCalendar()}
 
-      {tab === 'Report' && <Report tasks={tasks} routineLog={routineLog} openCount={openCount} />}
+      {tab === 'Report' && <Report tasks={tasks} openCount={openCount} />}
 
       {tab === 'Settings' && (
         <View>

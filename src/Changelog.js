@@ -3,6 +3,11 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.115', d: 'Dec 16, 2026', items: [
+    'Report is shorter: three numbers, one chart and what you finished recently.',
+    'Show more has your streak and the counts by box, work and personal.',
+    'The old Routines section is gone.',
+  ] },
   { v: 'v0.0.114', d: 'Dec 16, 2026', items: [
     'Settings is now short rows with iPhone-style switches.',
     'Phone calendar, Siri and the Gemini key open when you tap them.',
