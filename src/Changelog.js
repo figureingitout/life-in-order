@@ -3,6 +3,9 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.70', d: 'Dec 16, 2026', items: [
+    'Small vibrations when you finish a task, pick an option, delete something or drag onto a box.',
+  ] },
   { v: 'v0.0.69', d: 'Dec 16, 2026', items: [
     'Appointment reminders are only updated when something about them changed, instead of being rebuilt after every tap.',
   ] },

@@ -23,6 +23,7 @@ import { useUndo, UndoBar } from './src/undo';
 import ErrorBoundary from './src/ErrorBoundary';
 import { syncAlerts, endedNoOutcome } from './src/Alerts';
 import DatePick from './src/DatePick';
+import { buzzPick, buzzTap, buzzLift, buzzDone } from './src/haptics';
 import { isOffline, keepForLater, waitingCount, sendWaiting, saveDraft, clearDraft, readDraft } from './src/outbox';
 
 const KEY_STORE = 'life_in_order_gemini_key';
@@ -298,6 +299,7 @@ function AppMain() {
   const queueRef = useRef(Promise.resolve());
   const loadRef = useRef(null);
   const savingRef = useRef(false);
+  const overRef = useRef(null);
   const pendDate = useRef(null);
   const [waiting, setWaiting] = useState(0);
 
@@ -381,6 +383,7 @@ function AppMain() {
   };
   const dropRow = (table, setList, list, id) => {
     const old = list.find(x => x.id === id);
+    buzzTap();
     return quick(
       () => setList(c => c.filter(x => x.id !== id)),
       () => supabase.from(table).delete().eq('id', id),
@@ -502,7 +505,11 @@ function AppMain() {
     setText('');
     safeAddTask({ title, quadrant: qid, area }).then(ok => { if (!ok) setText(c => c || title); });
   };
-  const toggle = t => patchTask(t.id, { done: !t.done }, { completed_at: t.done ? null : new Date().toISOString() });
+  const toggle = t => {
+    if (t.done) buzzTap();
+    else buzzDone();
+    return patchTask(t.id, { done: !t.done }, { completed_at: t.done ? null : new Date().toISOString() });
+  };
   const remove = id => {
     undo.stash('task', tasks.find(t => t.id === id));
     return dropRow('life_tasks', setTasks, tasks, id);
@@ -856,6 +863,8 @@ function AppMain() {
     safeAddTask({ title: t, quadrant: qid, area: 'Personal' });
   };
   const onDragStart = (t, task) => {
+    buzzLift();
+    overRef.current = null;
     dragTask.current = task || null;
     setDrag({ text: t, x: -1, y: -1, over: null });
     const sc = recRef.current ? recScrollRef : scrollRef;
@@ -864,6 +873,10 @@ function AppMain() {
   };
   const onDragMove = (x, y) => {
     const over = hitTile(x, y);
+    if (over !== overRef.current) {
+      overRef.current = over;
+      if (over) buzzPick();
+    }
     setDrag(d => (d ? { ...d, x, y, over } : d));
     const nowMs = Date.now();
     if (nowMs - measureAt.current > 200) {

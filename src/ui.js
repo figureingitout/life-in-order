@@ -1,6 +1,7 @@
 import React from 'react';
 import { View, Text, TextInput, Pressable } from 'react-native';
 import { s } from './styles';
+import { buzzPick } from './haptics';
 
 export function Input(props) {
   return <TextInput keyboardAppearance='dark' {...props} />;
@@ -24,7 +25,10 @@ export function Segmented({ items, value, onChange }) {
         return (
           <Pressable
             key={String(it.id)}
-            onPress={() => onChange(it.id)}
+            onPress={() => {
+              buzzPick();
+              onChange(it.id);
+            }}
             accessibilityRole='button'
             accessibilityState={{ selected: on }}
             style={({ pressed }) => ({ flex: 1, opacity: pressed ? 0.6 : 1 })}
