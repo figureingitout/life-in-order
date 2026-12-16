@@ -1473,16 +1473,16 @@ function AppMain() {
         {te.kind === 'task' && (
           <View style={{ marginBottom: 14 }}>
             <Text style={head}>Box</Text>
-            <View style={{ backgroundColor: '#172133', borderRadius: 14, paddingHorizontal: 14, marginBottom: 14 }}>
-              {Q.map((x, i) => (
-                <Pressable key={x.id} onPress={() => upd({ box: x.id })} accessibilityRole='button' accessibilityState={{ selected: te.box === x.id }} style={[line, { minHeight: 44 }, i > 0 && rule]}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                    <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: x.color, marginRight: 10 }} />
-                    <Text style={label}>{x.action}</Text>
-                  </View>
-                  {te.box === x.id && <Text style={{ color: '#78e2c3', fontSize: 18, fontWeight: '800' }}>{'\u2713'}</Text>}
-                </Pressable>
-              ))}
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', marginBottom: 6 }}>
+              {Q.map(x => {
+                const on = te.box === x.id;
+                return (
+                  <Pressable key={x.id} onPress={() => upd({ box: x.id })} accessibilityRole='button' accessibilityLabel={x.action + ', ' + x.label} accessibilityState={{ selected: on }} style={{ width: '48.5%', minHeight: 56, marginBottom: 8, borderRadius: 12, borderWidth: 2, borderColor: on ? x.color : '#172133', backgroundColor: on ? x.color + '33' : '#172133', paddingHorizontal: 12, justifyContent: 'center' }}>
+                    <Text style={{ color: x.color, fontSize: 16, fontWeight: '800' }}>{x.action + (on ? '  \u2713' : '')}</Text>
+                    <Text numberOfLines={1} style={{ color: '#95a5bc', fontSize: 11 }}>{x.label}</Text>
+                  </Pressable>
+                );
+              })}
             </View>
             <Segmented items={[{ id: 'Personal', label: 'Personal' }, { id: 'Work', label: 'Work' }]} value={te.area} onChange={v => upd({ area: v })} />
           </View>
@@ -1629,30 +1629,14 @@ function AppMain() {
     );
   };
 
-  // One slim row: the box color, its name and how many are open. Tap one to open it.
-  const renderBoxRow = () => (
-    <View style={{ flexDirection: 'row', marginTop: 4, marginBottom: 10, marginHorizontal: -3 }}>
-      {Q.map(q => {
-        const n = inQuad(q.id).filter(t => !t.done).length;
-        return (
-          <Pressable key={q.id} onPress={() => setSel(q.id)} accessibilityRole='button' accessibilityLabel={q.action + ', ' + q.label + ', ' + n + ' open'} style={({ pressed }) => ({ flex: 1, paddingHorizontal: 3, opacity: pressed ? 0.6 : 1 })}>
-            <View style={{ height: 48, borderRadius: 12, backgroundColor: '#172133', borderTopWidth: 3, borderTopColor: q.color, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 }}>
-              <Text style={{ color: '#edf1f8', fontSize: 15, fontWeight: '700' }}>{n}</Text>
-              <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ color: '#95a5bc', fontSize: 11 }}>{q.action.split(' / ')[0]}</Text>
-            </View>
-          </Pressable>
-        );
-      })}
-    </View>
-  );
-
-  const renderMatrix = () => (
+  // live is the copy shown while dragging. Only that one is measured for drops.
+  const renderMatrix = live => (
     <View style={s.grid}>
       {Q.map(q => {
         const open = inQuad(q.id).filter(t => !t.done);
         const hot = !!drag && drag.over === q.id;
         return (
-          <Pressable key={q.id} ref={r => { tileRefs.current[q.id] = r; }} onPress={() => setSel(q.id)} accessibilityRole='button' accessibilityLabel={q.action + ', ' + q.label + ', ' + open.length + ' open'} style={[s.tile, { borderTopColor: q.color, minHeight: 0, padding: 8, marginBottom: 8, borderRadius: 12 }, hot && { borderWidth: 2, borderColor: q.color, backgroundColor: q.color + '33' }]}>
+          <Pressable key={q.id} ref={live ? r => { tileRefs.current[q.id] = r; } : undefined} onPress={() => setSel(q.id)} accessibilityRole='button' accessibilityLabel={q.action + ', ' + q.label + ', ' + open.length + ' open'} style={[s.tile, { borderTopColor: q.color, minHeight: 0, padding: 8, marginBottom: 8, borderRadius: 12 }, hot && { borderWidth: 2, borderColor: q.color, backgroundColor: q.color + '33' }]}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
               <Text style={[s.tileAction, { color: q.color, fontSize: 16 }]}>{q.action}</Text>
               <Text style={[s.tileCount, { fontSize: 20, marginVertical: 0 }]}>{open.length}</Text>
@@ -1817,7 +1801,7 @@ function AppMain() {
           onDeleteTask={t => remove(t.id)}
           onDeleteEvent={e => removeEvent(e.id)}
           planRef={planRef} scrolledRef={scrolledRef} refreshEl={refreshEl}
-          notesView={notesView} matrixEl={quad ? renderQuadrant() : renderBoxRow()}
+          notesView={notesView} matrixEl={quad ? renderQuadrant() : renderMatrix()}
           quadOpen={!!quad}
           dragging={!!drag} onDragStart={onDragStart} onDragMove={onDragMove} onDragEnd={onDragEnd}
           notesProps={{ pins, pinOpen, setPinOpen, pinText, setPinText, addPin, editPin, setEditPin, savePin, removePin, setDrawFor, topPick, setTopPick, saveCap, supabase, reload: load, userId: session.user.id, geminiKey, onChanged: load, reloadTick, onNoteDeleted: row => undo.stash('note', row), newTick: noteTick, onEditing: setNoteEditing, onDragStart, onDragMove, onDragEnd }}
@@ -1930,7 +1914,7 @@ function AppMain() {
           ))}
           <View style={recVisible ? { flex: 1 } : { display: 'none' }}>
             <ScrollView ref={recScrollRef} refreshControl={refreshEl} style={{ flex: 1 }} contentContainerStyle={[s.inner, { paddingBottom: 96 }]} keyboardShouldPersistTaps='handled' scrollEnabled={!drag}>
-              {recVisible && <View style={{ marginBottom: 4 }}>{quad ? renderQuadrant() : renderBoxRow()}</View>}
+              {recVisible && <View style={{ marginBottom: 4 }}>{quad ? renderQuadrant() : renderMatrix()}</View>}
               <Recorder reloadTick={reloadTick} visible={recVisible} supabase={supabase} userId={session.user.id} geminiKey={geminiKey} onChanged={load} startTick={recTick} stopTick={stopTick} onState={onRecState} onDragStart={onDragStart} onDragMove={onDragMove} onDragEnd={onDragEnd} onMakeTask={makeTask} onPage={() => { if (recScrollRef.current) recScrollRef.current.scrollTo({ y: 0, animated: false }); }} />
             </ScrollView>
           </View>
@@ -1971,7 +1955,7 @@ function AppMain() {
 
       {!!drag && (tab === 'Today' || recVisible) && (
         <View pointerEvents='none' style={{ position: 'absolute', top: 70, left: 12, right: 12, padding: 8, borderRadius: 16, backgroundColor: '#0b1220f2', borderWidth: 1, borderColor: '#2a3a52' }}>
-          {renderMatrix()}
+          {renderMatrix(true)}
         </View>
       )}
 

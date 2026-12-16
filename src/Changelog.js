@@ -3,6 +3,10 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.118', d: 'Dec 16, 2026', items: [
+    'Your matrix is back on Notes and Audio: Do now, Schedule, Delegate and Reconsider together, at the small size it was before.',
+    'When you open a task, you pick its box on a small version of the same matrix.',
+  ] },
   { v: 'v0.0.117', d: 'Dec 16, 2026', items: [
     'The Add button inside Do now is green. Red is only for deleting.',
     'Suggestions under a recording sit closer together.',
