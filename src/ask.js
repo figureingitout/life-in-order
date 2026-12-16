@@ -2,7 +2,8 @@ import { addDays, fromStr } from './util';
 
 // Works out what the bar at the bottom should do with what was typed: 'add', 'find' or 'ask'.
 const ASK = /^(please )?(plan (my|the|out my) (day|morning|afternoon|evening)|plan today|(review|prioriti[sz]e|organi[sz]e|sort out) my (day|tasks|list|matrix|to-?do)|help me (plan|prioriti[sz]e|decide|focus))|what should i|what (do|can) i (do|work on|start|tackle)|what('?s| is) (the )?(most important|my priority)|where (do|should) i start|how should i/i;
-const FIND = /^(find (?!an? )|search\b|look up\b|where\b|when('s)?\b|who('s)?\b|which\b|what('s)?\b|show (me|my)\b|did i\b|do i have\b|have i\b|am i\b|is there\b|are there\b)/i;
+const FIND = /^(find (?!an? )|search\b|look up\b|show (me|my)\b)/i;
+const QUESTION = /^(where\b|when('?s)?\b|who('?s)?\b|which\b|what('?s)?\b|how (many|much|long|often|do|did|is|are|was|should|can)\b|did i\b|do i\b|have i\b|am i\b|is there\b|are there\b|should i\b|can i\b|tell me\b|summari[sz]e\b)/i;
 
 const FEEDBACK = /^(app )?(feedback|bug|bug report|problem|idea|suggestion)\s*[:\-]|^feedback\b|^(the|this) (app|screen|button|page)\b|^this is(n'?t| not)? (broken|working)/i;
 // The message without a leading "feedback:", and which kind of feedback it is.
@@ -17,11 +18,18 @@ export const guessMode = text => {
   if (!t || t.includes('\n')) return 'add';
   if (FEEDBACK.test(t)) return 'feedback';
   if (ASK.test(t)) return 'ask';
-  if (FIND.test(t) || t.endsWith('?')) return 'find';
+  if (FIND.test(t)) return 'find';
+  if (QUESTION.test(t) || t.endsWith('?')) return 'ask';
   return 'add';
 };
 
-export const askKind = text => (/review|matrix|prioriti|important/i.test(text) ? 'review' : 'plan');
+// What Ask should do: build a plan, review the boxes, or answer a question.
+export const askKind = text => {
+  const t = String(text || '').trim();
+  if (/^(please )?(review|prioriti[sz]e|organi[sz]e|sort out) my\b|^help me prioriti[sz]e/i.test(t)) return 'review';
+  if (/^(please )?plan\b|^help me plan\b/i.test(t)) return 'plan';
+  return 'answer';
+};
 
 const SKIP = new Set("find search look up for show me my the a an is are was were be when whens where wheres who whos which what whats did do does have has had i im am at on in of to about any all please and with there it that this time got going happening scheduled".split(' '));
 const KIND = new Set('appointment appointments task tasks note notes recording recordings photo photos picture pictures'.split(' '));

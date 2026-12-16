@@ -3,6 +3,10 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.98', d: 'Dec 16, 2026', items: [
+    'Ask AI can now answer questions about your own tasks, appointments, notes, recordings and photos. It writes the answer in plain words.',
+    'Questions typed in the bar go to Ask. Start with "find" or "search" to look something up instead.',
+  ] },
   { v: 'v0.0.97', d: 'Dec 16, 2026', items: [
     'The card titles on Today always fit, so "Good afternoon" is no longer cut off.',
   ] },

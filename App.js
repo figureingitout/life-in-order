@@ -290,6 +290,7 @@ function AppMain() {
   const [aiBusy, setAiBusy] = useState(false);
   const [aiErr, setAiErr] = useState('');
   const [aiSummary, setAiSummary] = useState('');
+  const [aiAnswer, setAiAnswer] = useState(null);
   const [aiOut, setAiOut] = useState([]);
   const [aiPlan, setAiPlan] = useState([]);
   const [aiRoutines, setAiRoutines] = useState([]);
@@ -1040,10 +1041,35 @@ function AppMain() {
     return !!hitNow;
   };
 
+  // Asks a question about everything in the app. The answer is only text, nothing is changed.
+  const askAnswer = async text => {
+    const q = text.trim();
+    if (!q) return undefined;
+    setAiBusy(true);
+    setAiErr('');
+    setAiAnswer(null);
+    setAiOut([]);
+    setAiPlan([]);
+    setAiRoutines([]);
+    setAiSummary('');
+    const now = new Date();
+    const opts = { body: { text: q, today: toStr(now), weekday: WEEKDAYS[now.getDay()], time: hhmm(now.getHours(), now.getMinutes()), tz: now.getTimezoneOffset() } };
+    if (geminiKey) opts.headers = { 'x-gemini-key': geminiKey };
+    const { data, error } = await supabase.functions.invoke('ai-ask', opts);
+    setAiBusy(false);
+    if (data && data.answer) return setAiAnswer({ q, text: data.answer });
+    let j = data;
+    if (error && error.context && error.context.json) {
+      try { j = await error.context.json(); } catch (e) {}
+    }
+    if (j && j.error) return setAiErr(j.error + (j.detail ? ': ' + j.detail : ''));
+    return setAiErr('Could not reach the AI. Check your connection and tap Ask to try again.');
+  };
   const askAI = async (mode, said) => {
     const askText = said == null ? aiText : said;
     setAiBusy(true);
     setAiErr('');
+    setAiAnswer(null);
     setAiOut([]);
     setAiPlan([]);
     setAiRoutines([]);
@@ -1257,8 +1283,10 @@ function AppMain() {
     setAiText(text);
     openSheet('ai');
     if (!text) return undefined;
-    if (openCount === 0) return setAiErr('You have no open tasks to ask about yet.');
-    return askAI(askKind(text), text);
+    const kind = askKind(text);
+    if (kind === 'answer') return askAnswer(text);
+    if (openCount === 0) return setAiErr('You have no open tasks to plan or review yet.');
+    return askAI(kind, text);
   };
   const micTap = () => {
     buzzLift();
@@ -1806,7 +1834,7 @@ function AppMain() {
     );
   };
 
-  const aiProps = { aiErr, aiBusy, aiText, setAiText, askAI, openCount, aiSummary, aiOut, approve, reject, aiPlan, setAiPlan, approvePlan, approveAllPlan, aiRoutines, approveRoutine, rejectRoutine, geminiKey, keyDraft, setKeyDraft, saveKey, clearKey };
+  const aiProps = { aiAnswer, askAnswer, aiErr, aiBusy, aiText, setAiText, askAI, openCount, aiSummary, aiOut, approve, reject, aiPlan, setAiPlan, approvePlan, approveAllPlan, aiRoutines, approveRoutine, rejectRoutine, geminiKey, keyDraft, setKeyDraft, saveKey, clearKey };
   const fbProps = { fbKind, setFbKind, fbText, setFbText, fbMsg, fbBusy, sendFeedback };
   const siriProps = { siriToken, siriUrl, createSiri, resetSiri };
   const pq = placed ? qOf(placed.q) : null;

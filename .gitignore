@@ -39,3 +39,6 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+
+# The account id the ask function uses. Not for the public copy.
+supabase/functions/ai-ask/owner.ts
