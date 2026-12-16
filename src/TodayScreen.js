@@ -92,6 +92,7 @@ export default function TodayScreen({
   const dragStartW = (text, task) => {
     const a = slotApi.current;
     a.task = task || null;
+    a.from = null;
     a.y = -1;
     if (a.task && onPlan) {
       measureBox();
@@ -102,6 +103,7 @@ export default function TodayScreen({
   };
   const dragMoveW = (x, y) => {
     const a = slotApi.current;
+    if (!a.from) a.from = { x, y };
     if (a.task && onPlan) {
       a.y = y;
       measureBox();
@@ -120,25 +122,10 @@ export default function TodayScreen({
     stopTimer();
     setHotSlot(null);
     const onTile = onDragEnd ? onDragEnd(x, y, t) : false;
-    if (onTile || !task || !onPlan || x < 0) return;
+    if (onTile || !task || !onPlan || x < 0 || !a.from || Math.hypot(x - a.from.x, y - a.from.y) <= 24) return;
     const m = slotAt(x, y);
     if (m != null) dropOnSlot(task, m);
   };
-
-  const miniRow = (t, tag, actions) => (
-    <SwipeRow key={t.id} onDelete={() => onDeleteTask && onDeleteTask(t)}>
-      <View style={s.task}>
-        <Text style={s.body}>{t.title}</Text>
-        {!!tag && <Text style={[s.small, { color: '#ff9797' }]}>{tag}</Text>}
-        <View style={[s.row, { justifyContent: 'flex-end', alignItems: 'center' }]}>
-          {!!onDragStart && <DragGrip text={t.title} task={t} onDragStart={dragStartW} onDragMove={dragMoveW} onDragEnd={dragEndW} />}
-          {actions.map((a, i) => (
-            <Btn key={i} solid={a.solid} label={a.label} color={a.color} onPress={a.onPress} />
-          ))}
-        </View>
-      </View>
-    </SwipeRow>
-  );
 
   const eventCard = e => (
     <SwipeRow key={e.id} onDelete={() => onDeleteEvent && onDeleteEvent(e)}>
@@ -275,10 +262,14 @@ export default function TodayScreen({
           foot={todoOpen.length > 0 ? (
             <View>
               <Text style={[s.small, { marginTop: 10 }]}>{'No time yet (' + todoOpen.length + ')'}</Text>
-              {todoOpen.map(t => miniRow(t, '', [
-                { label: 'Set time', color: '#7ab8ff', onPress: () => openTaskTime(t, false) },
-                { solid: true, label: 'Done', onPress: () => toggle(t) },
-              ]))}
+              {todoOpen.map(t => (
+                <SwipeRow key={t.id} onDelete={() => onDeleteTask && onDeleteTask(t)}>
+                  <TaskRow title={t.title} color={qOf(t.quadrant).color} onPress={() => openTaskTime(t, true)} onToggle={() => toggle(t)}>
+                    <View style={{ marginTop: 8 }}><Btn label='Set time' a11y={'Set a time for ' + t.title} onPress={() => openTaskTime(t, false)} /></View>
+                    {!!onDragStart && <DragGrip text={t.title} task={t} onDragStart={dragStartW} onDragMove={dragMoveW} onDragEnd={dragEndW} />}
+                  </TaskRow>
+                </SwipeRow>
+              ))}
             </View>
           ) : null}
           tasks={tasks}

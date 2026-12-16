@@ -3,6 +3,10 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.113', d: 'Dec 16, 2026', items: [
+    'Cleaner day view: a small drag handle and a round check-off button in place of the big DRAG and Done buttons.',
+    'Touching a drag handle without really dragging no longer changes the time.',
+  ] },
   { v: 'v0.0.112', d: 'Dec 16, 2026', items: [
     'Far fewer colors. Buttons are green for the main one, red for deleting, and gray for the rest.',
     'The four boxes and the speakers in a recording keep their own colors, so you can still tell them apart.',

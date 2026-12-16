@@ -1,7 +1,7 @@
 import React from 'react';
 import { View, Text, Pressable, ScrollView } from 'react-native';
 import { s } from './styles';
-import { Btn } from './ui';
+import TaskRow from './TaskRow';
 import SwipeRow from './SwipeRow';
 import DragGrip from './DragGrip';
 import { qOf, rangeStr, SLOTS, slotMin, slotText } from './util';
@@ -32,14 +32,9 @@ export default function DayRows({
       const q = qOf(t.quadrant);
       return (
         <SwipeRow key={'t' + t.id} onDelete={() => onDeleteTask && onDeleteTask(t)}>
-          <View style={[s.task, { flexDirection: 'row', alignItems: 'center', borderLeftWidth: 4, borderLeftColor: q.color, marginBottom: 6 }]}>
-            <Pressable style={{ flex: 1 }} onPress={() => onEditTask(t)}>
-              <Text style={[s.body, t.done && s.done]}>{t.title}</Text>
-              <Text style={s.small}>{rangeStr(t.start_time, t.duration_min)}</Text>
-            </Pressable>
+          <TaskRow title={t.title} line={rangeStr(t.start_time, t.duration_min)} color={q.color} done={t.done} onPress={() => onEditTask(t)} onToggle={() => onToggle(t)}>
             {!t.done && !!onDragStart && <DragGrip text={t.title} task={t} onDragStart={onDragStart} onDragMove={onDragMove} onDragEnd={onDragEnd} />}
-            <Btn solid={!t.done} label={t.done ? 'Undo' : 'Done'} onPress={() => onToggle(t)} />
-          </View>
+          </TaskRow>
         </SwipeRow>
       );
     }
@@ -49,7 +44,7 @@ export default function DayRows({
       <SwipeRow key={'e' + e.id} onDelete={() => onDeleteEvent && onDeleteEvent(e)}>
         <Pressable onPress={() => onEditEvent(e)} style={[s.event, { marginBottom: 6 }, st === 'completed' && { opacity: 0.7 }, st === 'missed' && { borderLeftWidth: 4, borderLeftColor: '#ff6b6b' }]}>
           <Text style={[s.body, st === 'completed' && s.done]}>{e.title}</Text>
-          <Text style={[s.small, st === 'missed' && { color: '#ff9797' }]}>{'Appointment - ' + rangeStr(e.start_time, e.duration_min) + (st === 'completed' ? ' - Completed' : st === 'missed' ? ' - Missed' : '')}</Text>
+          <Text style={[s.small, st === 'missed' && { color: '#ff9797' }]}>{rangeStr(e.start_time, e.duration_min) + (st === 'completed' ? ' - Completed' : st === 'missed' ? ' - Missed' : '')}</Text>
         </Pressable>
       </SwipeRow>
     );
