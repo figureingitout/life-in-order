@@ -5,7 +5,7 @@ import { Btn } from './ui';
 import DayCard from './DayCard';
 import DayRows from './DayRows';
 import NotesPage from './NotesPage';
-import WeekCard from './WeekCard';
+import WeekCard, { weekInfo } from './WeekCard';
 import SwipeRow from './SwipeRow';
 import DragGrip from './DragGrip';
 import PhotosHost from './PhotosHost';
@@ -24,7 +24,6 @@ export default function TodayScreen({
   const [outcomeOpen, setOutcomeOpen] = React.useState(false);
   const [hotSlot, setHotSlot] = React.useState(null);
   const slotApi = React.useRef({ rows: {}, scrollY: 0, rect: null, wrap: null, y: -1, timer: null, task: null });
-  const flipCard = k => setOpenCard(c => (c === k ? null : k));
   const day = addDays(today, viewOff);
   const onPlan = page === 'plan';
   const shown = onPlan ? day : today;
@@ -153,14 +152,36 @@ export default function TodayScreen({
     </SwipeRow>
   );
 
+  // Small buttons above the hours. Only one is open at a time.
+  const openChip = id => {
+    setOverdueOpen(o => id === 'late' && !o);
+    setOutcomeOpen(o => id === 'outcome' && !o);
+    setOpenCard(c => (c === id || (id !== 'day' && id !== 'week') ? null : id));
+  };
+  const week = weekInfo(tasks, events, today);
+  const chips = [
+    overdueAll.length > 0 && { id: 'late', label: overdueAll.length + ' not finished', color: '#ff9797', open: overdueOpen },
+    needOutcome.length > 0 && { id: 'outcome', label: needOutcome.length + ' to confirm', color: '#ffd180', open: outcomeOpen },
+    onPlan && viewOff === 0 && { id: 'day', label: new Date().getHours() >= 17 ? 'Recap' : 'My day', color: '#78e2c3', open: openCard === 'day' },
+    onPlan && viewOff === 0 && { id: 'week', label: 'This week: ' + week.items.length, color: week.startNow.length > 0 ? '#ffd180' : '#7ab8ff', open: openCard === 'week' },
+  ].filter(Boolean);
+
   return (
     <View style={onPlan ? { flex: 1 } : { flexGrow: 1 }}>
-      {overdueAll.length > 0 && (
+      {chips.length > 0 && (
+        <View style={{ flexDirection: 'row', marginBottom: 6 }}>
+          {chips.map((c, i) => (
+            <Pressable key={c.id} onPress={() => openChip(c.id)} hitSlop={{ top: 4, bottom: 6 }} accessibilityRole='button' accessibilityState={{ expanded: c.open }} style={{ flexGrow: 1, flexShrink: 1, marginLeft: i ? 6 : 0 }}>
+              <View style={{ height: 34, borderRadius: 10, borderWidth: 1, borderColor: c.color, backgroundColor: c.open ? c.color + '44' : c.color + '14', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 }}>
+                <Text numberOfLines={1} style={{ color: c.color, fontSize: 13, fontWeight: '700' }}>{c.label}</Text>
+              </View>
+            </Pressable>
+          ))}
+        </View>
+      )}
+
+      {overdueAll.length > 0 && overdueOpen && (
         <View style={{ backgroundColor: '#ff979722', borderColor: '#ff9797', borderWidth: 1, borderRadius: 12, padding: 10, marginBottom: 8 }}>
-          <Pressable onPress={() => setOverdueOpen(o => !o)} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-            <Text style={[s.body, { color: '#ff9797', flex: 1 }]}>{overdueAll.length + ' not finished'}</Text>
-            <Text style={[s.small, { color: '#ff9797' }]}>{overdueOpen ? 'Hide' : 'Review'}</Text>
-          </Pressable>
           {overdueOpen && (
             <View style={{ marginTop: 8 }}>
               <View style={[s.row, { justifyContent: 'flex-end' }]}>
@@ -178,12 +199,9 @@ export default function TodayScreen({
         </View>
       )}
 
-      {needOutcome.length > 0 && (
+      {needOutcome.length > 0 && outcomeOpen && (
         <View style={{ backgroundColor: '#ffd18022', borderColor: '#ffd180', borderWidth: 1, borderRadius: 12, padding: 10, marginBottom: 8 }}>
-          <Pressable onPress={() => setOutcomeOpen(o => !o)} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-            <Text style={[s.body, { color: '#ffd180', flex: 1 }]}>{needOutcome.length + (needOutcome.length === 1 ? ' appointment needs an outcome' : ' appointments need an outcome')}</Text>
-            <Text style={[s.small, { color: '#ffd180' }]}>{outcomeOpen ? 'Hide' : 'Review'}</Text>
-          </Pressable>
+          <Text style={[s.small, { color: '#ffd180' }]}>{needOutcome.length === 1 ? 'This appointment needs an outcome' : 'These appointments need an outcome'}</Text>
           {outcomeOpen && (
             <ScrollView style={{ marginTop: 8, maxHeight: Math.round(winH * 0.35) }} nestedScrollEnabled>
               {needOutcome.map(e => (
@@ -204,47 +222,41 @@ export default function TodayScreen({
         </View>
       )}
 
-      {onPlan && viewOff === 0 && (
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-          <View style={{ width: openCard === 'day' ? '100%' : '48.5%', display: openCard === 'week' ? 'none' : 'flex', overflow: 'hidden' }}>
-            <DayCard
-              tasks={tasks}
-              events={events}
-              today={today}
-              hour={new Date().getHours()}
-              onMoveTomorrow={list => moveTasks(list, addDays(today, 1))}
-              onPlan={openAiSheet}
-              open={openCard === 'day'}
-              onToggle={() => flipCard('day')}
-              compact={!openCard}
-            />
-          </View>
-          <View style={{ width: openCard === 'week' ? '100%' : '48.5%', display: openCard === 'day' ? 'none' : 'flex', overflow: 'hidden' }}>
-            <WeekCard
-              tasks={tasks}
-              events={events}
-              today={today}
-              winH={winH}
-              open={openCard === 'week'}
-              onToggle={() => flipCard('week')}
-              compact={!openCard}
-              onSchedTask={(t, when) => openTaskTime(when === 'today' ? { ...t, due_date: today } : t, false)}
-              onOpenEvent={openEditEvent}
-            />
-          </View>
-        </View>
+      {onPlan && viewOff === 0 && openCard === 'day' && (
+        <DayCard
+          tasks={tasks}
+          events={events}
+          today={today}
+          hour={new Date().getHours()}
+          onMoveTomorrow={list => moveTasks(list, addDays(today, 1))}
+          onPlan={openAiSheet}
+          open
+          onToggle={() => openChip('day')}
+        />
+      )}
+      {onPlan && viewOff === 0 && openCard === 'week' && (
+        <WeekCard
+          tasks={tasks}
+          events={events}
+          today={today}
+          winH={winH}
+          open
+          onToggle={() => openChip('week')}
+          onSchedTask={(t, when) => openTaskTime(when === 'today' ? { ...t, due_date: today } : t, false)}
+          onOpenEvent={openEditEvent}
+        />
       )}
 
       {onPlan && (
         <View style={{ marginBottom: 6 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-            <Text style={[s.small, { flex: 1 }]}>
+            <Text style={s.small}>
               {dayOff ? 'Day off in your available hours' : dayLoad.hours.toFixed(1) + ' of ' + (availH % 1 === 0 ? availH : availH.toFixed(1)) + ' h ' + (hrs.on ? 'available' : 'booked')}
             </Text>
-            {dayLoad.over > 0 && <Text style={[s.small, { color: '#ff9797' }]}>{dayLoad.over + (dayLoad.over > 1 ? ' overlaps' : ' overlap')}</Text>}
-          </View>
-          <View style={[s.barTrack, { height: 6, marginTop: 6 }]}>
-            <View style={{ width: Math.min(100, Math.round(pct * 100)) + '%', height: 6, borderRadius: 3, backgroundColor: loadColor }} />
+            <View style={[s.barTrack, { height: 6, marginTop: 0, flex: 1, marginLeft: 10 }]}>
+              <View style={{ width: Math.min(100, Math.round(pct * 100)) + '%', height: 6, borderRadius: 3, backgroundColor: loadColor }} />
+            </View>
+            {dayLoad.over > 0 && <Text style={[s.small, { color: '#ff9797', marginLeft: 10 }]}>{dayLoad.over + (dayLoad.over > 1 ? ' overlaps' : ' overlap')}</Text>}
           </View>
           {pct > 1 && !dayOff && (
             <Text style={[s.small, { color: '#ff9797', marginTop: 4 }]}>{'Overbooked by ' + (dayLoad.hours - availH).toFixed(1) + ' h. Move something to another day.'}</Text>

@@ -12,11 +12,8 @@ const dayName = ds => WEEKDAYS[fromStr(ds).getDay()].slice(0, 3) + ' ' + niceDat
 const leadDays = (imp, prep) => (BUFFER[imp] || 0) + (prep >= 240 ? Math.max(1, Math.ceil(prep / 480)) : 0);
 const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
-export default function WeekCard({ tasks, events, today, winH, open: openProp, onToggle, compact, onSchedTask, onOpenEvent }) {
-  const open = !!openProp;
-  const [tab, setTab] = useState('ahead');
-  const [sel, setSel] = useState(null);
-
+// What is coming up: things in the next 7 days, and things that need prep.
+export const weekInfo = (tasks, events, today) => {
   const end = addDays(today, 6);
   const items = [];
   tasks.forEach(t => {
@@ -44,7 +41,14 @@ export default function WeekCard({ tasks, events, today, winH, open: openProp, o
   });
   events.forEach(e => addPrep('e' + e.id, e.event_date, e.title, e.importance, e.prep_min, null, e));
   prepList.sort((a, b) => cmp(a.by, b.by));
-  const startNow = prepList.filter(p => p.now);
+  return { items, prepList, startNow: prepList.filter(p => p.now) };
+};
+
+export default function WeekCard({ tasks, events, today, winH, open: openProp, onToggle, compact, onSchedTask, onOpenEvent }) {
+  const open = !!openProp;
+  const [tab, setTab] = useState('ahead');
+  const [sel, setSel] = useState(null);
+  const { items, prepList, startNow } = weekInfo(tasks, events, today);
 
   const since = addDays(today, -6);
   const doneWeek = tasks.filter(t => t.done && t.completed_at && toStr(new Date(t.completed_at)) >= since);

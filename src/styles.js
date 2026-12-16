@@ -4,7 +4,7 @@ import { BUB } from './util';
 export const s = StyleSheet.create({
   app: { flex: 1, backgroundColor: '#0c1220' },
   header: { paddingHorizontal: 24, paddingTop: 12, paddingBottom: 8 },
-  titleRow: { marginTop: 4, marginBottom: 8 },
+  titleRow: { marginTop: 0, marginBottom: 4 },
   brand: { color: '#78e2c3', fontSize: 11, fontWeight: '800', letterSpacing: 3, marginBottom: 6 },
   title: { color: '#f5f7fb', fontSize: 28, fontWeight: '800', marginBottom: 4 },
   inner: { paddingHorizontal: 20, paddingBottom: 12, width: '100%', maxWidth: 700, alignSelf: 'center' },

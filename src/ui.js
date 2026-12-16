@@ -27,9 +27,9 @@ export function Btn({ label, onPress, color, solid, disabled, a11y }) {
 }
 
 // One row of choices where exactly one is picked. items: [{ id, label, color }]
-export function Segmented({ items, value, onChange }) {
+export function Segmented({ items, value, onChange, slim }) {
   return (
-    <View style={{ flexDirection: 'row', backgroundColor: '#0c1423', borderRadius: radius.md, padding: 3 }}>
+    <View style={{ flexDirection: 'row', backgroundColor: '#0c1423', borderRadius: radius.md, padding: slim ? 2 : 3 }}>
       {items.map(it => {
         const on = it.id === value;
         return (
@@ -39,11 +39,12 @@ export function Segmented({ items, value, onChange }) {
               buzzPick();
               onChange(it.id);
             }}
+            hitSlop={slim ? { top: 4, bottom: 4 } : undefined}
             accessibilityRole='button'
             accessibilityState={{ selected: on }}
             style={({ pressed }) => ({ flex: 1, opacity: pressed ? 0.6 : 1 })}
           >
-            <View style={[{ minHeight: TAP, borderRadius: radius.sm, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 2 }, on && { backgroundColor: it.color || '#78e2c3' }]}>
+            <View style={[{ minHeight: slim ? 34 : TAP, borderRadius: radius.sm, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 2 }, on && { backgroundColor: it.color || '#78e2c3' }]}>
               <Text numberOfLines={1} style={{ color: on ? '#10241f' : '#b8c5d8', fontSize: font.button, fontWeight: on ? '700' : '600' }}>{it.label}</Text>
             </View>
           </Pressable>

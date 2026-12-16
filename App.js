@@ -1207,7 +1207,7 @@ function AppMain() {
 
   const shownDay = page === 'plan' ? addDays(today, viewOff) : today;
   const weekday = WEEKDAYS[fromStr(shownDay).getDay()];
-  const dayHeading = weekday + ', ' + niceDate(shownDay);
+  const dayHeading = (Math.abs(viewOff) > 1 && page === 'plan' ? '' : weekday.slice(0, 3) + ', ') + niceDate(shownDay);
   const dayTitle = shownDay === today ? 'Today' : shownDay === addDays(today, 1) ? 'Tomorrow' : shownDay === addDays(today, -1) ? 'Yesterday' : weekday;
 
   // Day / Notes / Audio / Photos row under the title
@@ -1795,21 +1795,15 @@ function AppMain() {
 
   const titleEl = (
     <View style={s.titleRow}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-        <Pressable onPress={() => setVerOpen(true)} hitSlop={8} accessibilityRole='button' accessibilityLabel={'Version history. This is ' + VERSION}>
-          <Text style={[s.brand, { marginBottom: 0 }]}>{'LIFE / IN ORDER  ' + VERSION}</Text>
+      <View style={{ flexDirection: 'row', alignItems: 'center', height: 40 }}>
+        <Text style={[s.title, { marginBottom: 0, fontSize: 24 }]} numberOfLines={1}>{tab === 'Today' ? dayTitle : tab}</Text>
+        <Text style={[s.small, { fontSize: 14, flex: 1, marginLeft: 8 }]} numberOfLines={1}>{tab === 'Today' ? dayHeading : ''}</Text>
+        <Pressable onPress={() => setVerOpen(true)} hitSlop={10} accessibilityRole='button' accessibilityLabel={'Version history. This is ' + VERSION}>
+          <Text style={{ color: '#78e2c3', fontSize: 12, fontWeight: '700' }}>{VERSION}</Text>
         </Pressable>
-        <View style={{ flexDirection: 'row' }}>
-          <Pressable onPress={() => openSheet('feedback')} accessibilityRole='button' accessibilityLabel='Send feedback' style={({ pressed }) => ({ minHeight: 44, justifyContent: 'center', paddingLeft: 16, opacity: pressed ? 0.6 : 1 })}>
-            <Text style={{ color: '#7ab8ff', fontSize: 16, fontWeight: '700' }}>Feedback</Text>
-          </Pressable>
-        </View>
-      </View>
-      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-        <View style={{ flex: 1 }}>
-          <Text style={[s.title, { marginBottom: 0 }]} numberOfLines={1}>{tab === 'Today' ? dayTitle : tab}</Text>
-          {tab === 'Today' && <Text style={[s.small, { fontSize: 15 }]} numberOfLines={1}>{dayHeading}</Text>}
-        </View>
+        <Pressable onPress={() => openSheet('feedback')} hitSlop={{ top: 4, bottom: 4, right: 10 }} accessibilityRole='button' accessibilityLabel='Send feedback' style={({ pressed }) => ({ minHeight: 40, justifyContent: 'center', paddingLeft: 14, opacity: pressed ? 0.6 : 1 })}>
+          <Text style={{ color: '#7ab8ff', fontSize: 14, fontWeight: '700' }}>Feedback</Text>
+        </Pressable>
       </View>
       {tab === 'Matrix' && !quad && <Text style={s.muted}>{openCount + ' open tasks. Tap a box to open it.'}</Text>}
     </View>
