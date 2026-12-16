@@ -39,38 +39,51 @@ export const endedNoOutcome = events => {
   });
 };
 
-export async function syncAlerts(events) {
+const PREFIX = 'lio|';
+const WEEK = 7 * 24 * 3600 * 1000;
+
+// What should be scheduled right now. The id holds everything about the reminder, so any change gives a new id.
+const wanted = events => {
+  const now = Date.now();
+  const items = [];
+  const add = (at, title, body) => {
+    const t = at.getTime();
+    if (t > now && t < now + WEEK) items.push({ id: PREFIX + t + '|' + title + '|' + body, at, title, body });
+  };
+  (events || []).forEach(e => {
+    if (!e.start_time || e.status) return;
+    const start = parse(e.event_date, e.start_time);
+    const end = new Date(start.getTime() + (e.duration_min || 60) * 60000);
+    const lead = Math.max(15, e.prep_min || 0);
+    add(new Date(start.getTime() - lead * 60000), e.title + ' is coming up', 'Starts at ' + clock(start) + (e.prep_min ? '. Time to start prepping.' : '.'));
+    add(new Date(end.getTime() + 10 * 60000), 'Did you make it to ' + e.title + '?', 'Open Life In Order and mark it Completed or Missed.');
+  });
+  return items.sort((a, b) => a.at - b.at).slice(0, 60);
+};
+
+const sync = async events => {
   if (!setup()) return 'missing';
   try {
     let perm = await N.getPermissionsAsync();
     if (perm.status !== 'granted') perm = await N.requestPermissionsAsync();
     if (perm.status !== 'granted') return 'denied';
-    await N.cancelAllScheduledNotificationsAsync();
-    const now = Date.now();
-    const horizon = now + 7 * 24 * 3600 * 1000;
-    const items = [];
-    (events || []).forEach(e => {
-      if (!e.start_time || e.status) return;
-      const start = parse(e.event_date, e.start_time);
-      const end = new Date(start.getTime() + (e.duration_min || 60) * 60000);
-      const lead = Math.max(15, e.prep_min || 0);
-      const warn = new Date(start.getTime() - lead * 60000);
-      if (warn.getTime() > now && warn.getTime() < horizon) {
-        items.push({ at: warn, title: e.title + ' is coming up', body: 'Starts at ' + clock(start) + (e.prep_min ? '. Time to start prepping.' : '.') });
-      }
-      const ask = new Date(end.getTime() + 10 * 60000);
-      if (ask.getTime() > now && ask.getTime() < horizon) {
-        items.push({ at: ask, title: 'Did you make it to ' + e.title + '?', body: 'Open Life In Order and mark it Completed or Missed.' });
-      }
-    });
-    items.sort((a, b) => a.at - b.at);
+    const want = new Map(wanted(events).map(x => [x.id, x]));
+    const have = new Set((await N.getAllScheduledNotificationsAsync()).map(x => x.identifier));
+    for (const id of have) if (!want.has(id)) await N.cancelScheduledNotificationAsync(id);
     const type = N.SchedulableTriggerInputTypes && N.SchedulableTriggerInputTypes.DATE ? N.SchedulableTriggerInputTypes.DATE : 'date';
-    const list = items.slice(0, 60);
-    for (const it of list) {
-      await N.scheduleNotificationAsync({ content: { title: it.title, body: it.body, sound: true }, trigger: { type, date: it.at } });
+    for (const it of want.values()) {
+      if (have.has(it.id)) continue;
+      await N.scheduleNotificationAsync({ identifier: it.id, content: { title: it.title, body: it.body, sound: true }, trigger: { type, date: it.at } });
     }
     return 'ok';
   } catch (e) {
     return 'error';
   }
-}
+};
+
+// One at a time, so two updates can never add the same reminder twice.
+let last = Promise.resolve();
+export const syncAlerts = events => {
+  last = last.then(() => sync(events));
+  return last;
+};

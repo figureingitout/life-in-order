@@ -3,6 +3,9 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.69', d: 'Dec 16, 2026', items: [
+    'Appointment reminders are only updated when something about them changed, instead of being rebuilt after every tap.',
+  ] },
   { v: 'v0.0.68', d: 'Dec 16, 2026', items: [
     'No more limit on how many tasks, appointments and notes the app can load. Before, anything past 1,000 could have gone missing from the screen.',
   ] },
