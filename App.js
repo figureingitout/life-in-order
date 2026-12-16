@@ -29,7 +29,6 @@ import DatePick from './src/DatePick';
 import Search from './src/Search';
 import { guessMode, askKind, readFeedback } from './src/ask';
 import { REPEATS, kindOf, ruleFor, nextDate, nextAfter, copyTo, lastOf, missing } from './src/repeat';
-import RecClock from './src/RecClock';
 import { easeLists } from './src/motion';
 import { buzzPick, buzzTap, buzzLift, buzzDone } from './src/haptics';
 import { isOffline, keepForLater, waitingCount, sendWaiting, saveDraft, clearDraft, readDraft } from './src/outbox';
@@ -234,10 +233,7 @@ function AppMain() {
   const [stopTick, setStopTick] = useState(0);
   const micWait = useRef(null);
   const [recState, setRecState] = useState({ rec: false });
-  const recClock = useRef({ secs: 0, show: null });
-  const onRecState = useCallback(({ rec, secs }) => {
-    recClock.current.secs = secs;
-    if (recClock.current.show) recClock.current.show(secs);
+  const onRecState = useCallback(({ rec }) => {
     setRecState(c => (c.rec === rec ? c : { rec }));
   }, []);
   recLive.current = recState.rec;
@@ -1897,7 +1893,7 @@ function AppMain() {
           <View style={{ position: 'absolute', top: 17, left: 9, width: 2, height: 5, backgroundColor: micInk }} />
         </View>
       </View>
-      {recState.rec ? <RecClock clock={recClock} style={{ color: '#78e2c3', fontSize: 11, fontWeight: '800' }} /> : <Text style={{ color: '#92a2b9', fontSize: 11, fontWeight: '600' }}>Record</Text>}
+      <Text style={{ color: recState.rec ? '#78e2c3' : '#92a2b9', fontSize: 11, fontWeight: '600' }}>Record</Text>
     </Pressable>
   );
 

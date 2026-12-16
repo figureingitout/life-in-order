@@ -3,6 +3,9 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.122', d: 'Dec 16, 2026', items: [
+    'The timer is gone from the Record button. It shows only on the Audio page. The swapped colors still tell you it is recording.',
+  ] },
   { v: 'v0.0.121', d: 'Dec 16, 2026', items: [
     'Report has an Advanced screen. Tap Advanced at the top for an in-depth report of the last week, month, quarter or year.',
     'It shows added and finished tasks, how long they take, what is late, your boxes, Work and Personal, your busiest times, appointments, hours booked, and what you captured.',
