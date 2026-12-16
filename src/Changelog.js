@@ -3,6 +3,9 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.88', d: 'Dec 16, 2026', items: [
+    'The round record button is now in the bottom right of every screen, including Calendar, Report and Settings.',
+  ] },
   { v: 'v0.0.87', d: 'Dec 16, 2026', items: [
     'The day arrows on Today are now at the bottom, just above Quick capture. The button back to today sits between them.',
     'Removed the "+ Add" button from Today. Tap an empty time to add an appointment.',

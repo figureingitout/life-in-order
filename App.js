@@ -1937,7 +1937,7 @@ function AppMain() {
         )}
 
         {showCapture && <CaptureBar busy={capBusy} draft={capDraft} onSubmit={v => captureNote(v, false)} mic={micEl} recording={recState.rec} />}
-        {!showCapture && recState.rec && (
+        {!showCapture && (
           <View style={[s.capture, { justifyContent: 'flex-end' }]}>{micEl}</View>
         )}
       </KeyboardAvoidingView>
