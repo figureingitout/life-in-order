@@ -9,7 +9,7 @@ import { niceDate } from './util';
 
 export default function NotesPage({
   pins, pinOpen, setPinOpen, pinText, setPinText, addPin, editPin, setEditPin, savePin, removePin,
-  setDrawFor, winW, today, toggle, doNow, supabase, reload, newTick, onEditing,
+  setDrawFor, winW, today, toggle, doNow, supabase, reload, newTick, onEditing, onNoteDeleted,
   onDragStart, onDragMove, onDragEnd, onDeleteTask,
 }) {
   const [editing, setEditing] = React.useState(false);
@@ -37,7 +37,7 @@ export default function NotesPage({
   return (
     <View>
       {!!supabase && (
-        <NotesHub supabase={supabase} notes={pins} reload={reload} winW={winW} onEditing={trackEditing} newTick={newTick} onDragStart={onDragStart} onDragMove={onDragMove} onDragEnd={onDragEnd} />
+        <NotesHub onDeleted={onNoteDeleted} supabase={supabase} notes={pins} reload={reload} winW={winW} onEditing={trackEditing} newTick={newTick} onDragStart={onDragStart} onDragMove={onDragMove} onDragEnd={onDragEnd} />
       )}
 
       {!supabase && (

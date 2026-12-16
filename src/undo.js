@@ -5,7 +5,9 @@ import { s } from './styles';
 import { Btn } from './ui';
 
 const MAX = 10;
-const TABLES = { task: 'life_tasks', event: 'life_events' };
+const TABLES = { task: 'life_tasks', event: 'life_events', note: 'life_notes' };
+const NAMES = { task: 'task', event: 'appointment', note: 'note' };
+const titleOf = row => row.title || String(row.body || '').split('\n')[0].trim() || 'item';
 
 export function useUndo({ supabase, load, settle, setErr, setDropMsg, recLive }) {
   const trash = useRef([]);
@@ -17,7 +19,7 @@ export function useUndo({ supabase, load, settle, setErr, setDropMsg, recLive })
   const stash = (kind, row) => {
     if (!row) return;
     trash.current = [{ kind, row }].concat(trash.current).slice(0, MAX);
-    setBar({ title: row.title || 'item' });
+    setBar({ title: titleOf(row) });
     clearTimeout(timer.current);
     timer.current = setTimeout(() => setBar(null), 7000);
   };
@@ -39,7 +41,7 @@ export function useUndo({ supabase, load, settle, setErr, setDropMsg, recLive })
       setErr('Could not restore: ' + r.error.message);
       return;
     }
-    setDropMsg('Restored: ' + (item.row.title || 'item'));
+    setDropMsg('Restored: ' + titleOf(item.row));
     setTimeout(() => setDropMsg(''), 2500);
     await load();
   };
@@ -50,8 +52,8 @@ export function useUndo({ supabase, load, settle, setErr, setDropMsg, recLive })
     if (!item) return;
     alertOpen.current = true;
     Alert.alert(
-      'Restore "' + (item.row.title || 'item') + '"?',
-      'Put back the last deleted ' + (item.kind === 'event' ? 'appointment' : 'task') + '.',
+      'Restore "' + titleOf(item.row) + '"?',
+      'Put back the last deleted ' + NAMES[item.kind] + '.',
       [
         { text: 'Cancel', style: 'cancel', onPress: () => { alertOpen.current = false; } },
         { text: 'Restore', onPress: () => { alertOpen.current = false; restore(); } },

@@ -49,7 +49,7 @@ const dayLabel = d => {
   return DAYS[d.getDay()] + ', ' + MONS[d.getMonth()].slice(0, 3) + ' ' + d.getDate() + (d.getFullYear() !== now.getFullYear() ? ', ' + d.getFullYear() : '');
 };
 
-export default function NotesHub({ supabase, notes, reload, winW, onEditing, newTick, onDragStart, onDragMove, onDragEnd }) {
+export default function NotesHub({ onDeleted, supabase, notes, reload, winW, onEditing, newTick, onDragStart, onDragMove, onDragEnd }) {
   const { height: winH } = useWindowDimensions();
   const [folders, setFolders] = useState([]);
   const [sel, setSel] = useState('all');
@@ -242,7 +242,7 @@ export default function NotesHub({ supabase, notes, reload, winW, onEditing, new
       setOpen(null);
       return;
     }
-    Alert.alert('Delete this note?', 'This cannot be undone.', [
+    Alert.alert('Delete this note?', 'You can tap Undo right after, or shake the phone, to bring it back.', [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Delete',
@@ -251,8 +251,9 @@ export default function NotesHub({ supabase, notes, reload, winW, onEditing, new
           await waitSaved();
           const cur = openRef.current;
           if (cur && cur.id) {
-            const d = await supabase.from('life_notes').delete().eq('id', cur.id);
+            const d = await supabase.from('life_notes').delete().eq('id', cur.id).select();
             if (d.error) setMsg(d.error.message);
+            else if (onDeleted && d.data && d.data[0]) onDeleted(d.data[0]);
           }
           setOpen(null);
           setPickF(false);
