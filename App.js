@@ -1,7 +1,7 @@
 import 'react-native-url-polyfill/auto';
 import { setThemeMode as applyMode } from './src/theme';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { SafeAreaView, View, Text, Pressable, ScrollView, StatusBar, ActivityIndicator, KeyboardAvoidingView, Platform, Linking, Modal, AppState, PanResponder, Animated, Alert, Keyboard, Switch, useWindowDimensions, useColorScheme } from 'react-native';
+import { SafeAreaView, View, Text, Pressable, ScrollView, StatusBar, ActivityIndicator, KeyboardAvoidingView, RefreshControl, Platform, Linking, Modal, AppState, PanResponder, Animated, Alert, Keyboard, Switch, useWindowDimensions, useColorScheme } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient } from '@supabase/supabase-js';
 import { Q, qOf, WEEKDAYS, MONTHS, toStr, fromStr, addDays, niceDate, shortDate, clamp, hhmm, rangeStr, fmtTime, endOf, durLabel, SLOTS, slotMin, slotText } from './src/util';
@@ -298,6 +298,8 @@ function AppMain() {
   const queueRef = useRef(Promise.resolve());
   const loadRef = useRef(null);
   const savingRef = useRef(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [reloadTick, setReloadTick] = useState(0);
   const overRef = useRef(null);
   const pendDate = useRef(null);
   const [waiting, setWaiting] = useState(0);
@@ -492,6 +494,15 @@ function AppMain() {
       sub.remove();
     };
   }, [uid]);
+
+  const refresh = async () => {
+    setRefreshing(true);
+    setReloadTick(n => n + 1);
+    await load();
+    if (flushRef.current) await flushRef.current();
+    setRefreshing(false);
+  };
+  const refreshEl = <RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor='#78e2c3' />;
 
   const signIn = async () => {
     setAuthMsg('');
@@ -1413,7 +1424,7 @@ function AppMain() {
               <Text style={[s.hourLabel, ds === today && m === nowSlot && { color: '#78e2c3' }]}>{slotText(m)}</Text>
               <View style={s.hourBody}>
                 {list.length === 0 && (
-                  <Pressable style={s.hourEmpty} onPress={() => openNewEvent(Math.floor(m / 60), ds, m % 60)}>
+                  <Pressable style={s.hourEmpty} accessibilityRole='button' accessibilityLabel={'Add at ' + slotText(m)} onPress={() => openNewEvent(Math.floor(m / 60), ds, m % 60)}>
                     <Text style={s.hourPlus}>+</Text>
                   </Pressable>
                 )}
@@ -1433,7 +1444,7 @@ function AppMain() {
         const open = inQuad(q.id).filter(t => !t.done);
         const hot = !!drag && drag.over === q.id;
         return (
-          <Pressable key={q.id} ref={r => { tileRefs.current[q.id] = r; }} onPress={() => setSel(q.id)} style={[s.tile, { borderTopColor: q.color, minHeight: 0, padding: 8, marginBottom: 8, borderRadius: 12 }, hot && { borderWidth: 2, borderColor: q.color, backgroundColor: q.color + '33' }]}>
+          <Pressable key={q.id} ref={r => { tileRefs.current[q.id] = r; }} onPress={() => setSel(q.id)} accessibilityRole='button' accessibilityLabel={q.action + ', ' + q.label + ', ' + open.length + ' open'} style={[s.tile, { borderTopColor: q.color, minHeight: 0, padding: 8, marginBottom: 8, borderRadius: 12 }, hot && { borderWidth: 2, borderColor: q.color, backgroundColor: q.color + '33' }]}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
               <Text style={[s.tileAction, { color: q.color, fontSize: 16 }]}>{q.action}</Text>
               <Text style={[s.tileCount, { fontSize: 20, marginVertical: 0 }]}>{open.length}</Text>
@@ -1520,9 +1531,9 @@ function AppMain() {
       <View>
         <View style={s.card}>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-            <Btn label='<' onPress={prev} />
+            <Btn label='<' a11y='Previous month' onPress={prev} />
             <Text style={s.cardTitle}>{MONTHS[calM.m] + ' ' + calM.y}</Text>
-            <Btn label='>' onPress={next} />
+            <Btn label='>' a11y='Next month' onPress={next} />
           </View>
           <View style={{ flexDirection: 'row' }}>
             {['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((w, i) => (
@@ -1536,7 +1547,7 @@ function AppMain() {
               const isSel = ds === calSel;
               const isToday = ds === today;
               return (
-                <Pressable key={ds} onPress={() => setCalSel(ds)} style={s.dayCell}>
+                <Pressable key={ds} onPress={() => setCalSel(ds)} accessibilityRole='button' accessibilityState={{ selected: isSel }} accessibilityLabel={niceDate(ds) + (isToday ? ', today' : '') + (n > 0 ? ', ' + n + (n === 1 ? ' item' : ' items') : '')} style={s.dayCell}>
                   <View style={[s.dayInner, isSel && { backgroundColor: '#243b39', borderColor: '#78e2c3' }, isToday && !isSel && { borderColor: '#ffd180' }]}>
                     <Text style={[s.dayNum, isToday && { color: '#ffd180' }]}>{fromStr(ds).getDate()}</Text>
                     <Text style={[s.dayDots, ds < today && n > 0 && { color: '#ff9797' }]}>{n > 0 ? (n > 3 ? '...' : '\u2022'.repeat(n)) : ' '}</Text>
@@ -1551,9 +1562,9 @@ function AppMain() {
         </View>
 
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-          <Btn label='<' onPress={() => shiftDay(-1)} />
+          <Btn label='<' a11y='Previous day' onPress={() => shiftDay(-1)} />
           <Text style={s.cardTitle}>{(calSel === today ? 'Today, ' : WEEKDAYS[fromStr(calSel).getDay()] + ', ') + niceDate(calSel)}</Text>
-          <Btn label='>' onPress={() => shiftDay(1)} />
+          <Btn label='>' a11y='Next day' onPress={() => shiftDay(1)} />
         </View>
         <View style={[s.row, { justifyContent: 'flex-end' }]}>
           <Btn solid color='#7ab8ff' label='Add appointment' onPress={() => openNewEvent(null)} />
@@ -1670,11 +1681,11 @@ function AppMain() {
           onSetSlot={(t, d, start) => patchTask(t.id, { due_date: d, start_time: start, duration_min: t.duration_min || 60 })}
           onDeleteTask={t => remove(t.id)}
           onDeleteEvent={e => removeEvent(e.id)}
-          planRef={planRef} scrolledRef={scrolledRef}
+          planRef={planRef} scrolledRef={scrolledRef} refreshEl={refreshEl}
           notesView={notesView} matrixEl={quad ? renderQuadrant() : renderMatrix()}
           quadOpen={!!quad}
           dragging={!!drag} onDragStart={onDragStart} onDragMove={onDragMove} onDragEnd={onDragEnd}
-          notesProps={{ pins, pinOpen, setPinOpen, pinText, setPinText, addPin, editPin, setEditPin, savePin, removePin, setDrawFor, topPick, setTopPick, saveCap, supabase, reload: load, userId: session.user.id, geminiKey, onChanged: load, onNoteDeleted: row => undo.stash('note', row), newTick: noteTick, onEditing: setNoteEditing, onDragStart, onDragMove, onDragEnd }}
+          notesProps={{ pins, pinOpen, setPinOpen, pinText, setPinText, addPin, editPin, setEditPin, savePin, removePin, setDrawFor, topPick, setTopPick, saveCap, supabase, reload: load, userId: session.user.id, geminiKey, onChanged: load, reloadTick, onNoteDeleted: row => undo.stash('note', row), newTick: noteTick, onEditing: setNoteEditing, onDragStart, onDragMove, onDragEnd }}
         />
       )}
 
@@ -1765,6 +1776,7 @@ function AppMain() {
           ) : (
             <ScrollView
               ref={scrollRef}
+              refreshControl={refreshEl}
               style={{ flex: 1 }}
               contentContainerStyle={[s.inner, { flexGrow: 1, justifyContent: 'flex-end', paddingBottom: 96 }]}
               keyboardShouldPersistTaps='handled'
@@ -1774,9 +1786,9 @@ function AppMain() {
             </ScrollView>
           ))}
           <View style={recVisible ? { flex: 1 } : { display: 'none' }}>
-            <ScrollView ref={recScrollRef} style={{ flex: 1 }} contentContainerStyle={[s.inner, { paddingBottom: 96 }]} keyboardShouldPersistTaps='handled' scrollEnabled={!drag}>
+            <ScrollView ref={recScrollRef} refreshControl={refreshEl} style={{ flex: 1 }} contentContainerStyle={[s.inner, { paddingBottom: 96 }]} keyboardShouldPersistTaps='handled' scrollEnabled={!drag}>
               {recVisible && <View style={{ marginBottom: 12 }}>{quad ? renderQuadrant() : renderMatrix()}</View>}
-              <Recorder visible={recVisible} supabase={supabase} userId={session.user.id} geminiKey={geminiKey} onChanged={load} startTick={recTick} stopTick={stopTick} onState={onRecState} onDragStart={onDragStart} onDragMove={onDragMove} onDragEnd={onDragEnd} onMakeTask={makeTask} />
+              <Recorder reloadTick={reloadTick} visible={recVisible} supabase={supabase} userId={session.user.id} geminiKey={geminiKey} onChanged={load} startTick={recTick} stopTick={stopTick} onState={onRecState} onDragStart={onDragStart} onDragMove={onDragMove} onDragEnd={onDragEnd} onMakeTask={makeTask} />
             </ScrollView>
           </View>
           {tab === 'Today' && page === 'notes' && notesView === 'notes' && !noteEditing && (

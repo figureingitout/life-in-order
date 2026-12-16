@@ -10,7 +10,7 @@ import { dayWin, isAvail } from './Settings';
 export default function DayRows({
   ds, head, foot, boxStyle, tasks, events, hrs, today, planRef, scrolledRef,
   onNewEvent, onEditTask, onEditEvent, onToggle, onDeleteTask, onDeleteEvent,
-  onDragStart, onDragMove, onDragEnd, dragging, slotApi, hotSlot,
+  onDragStart, onDragMove, onDragEnd, dragging, slotApi, hotSlot, refreshEl,
 }) {
   const nowD = new Date();
   const nowSlot = Math.floor((nowD.getHours() * 60 + nowD.getMinutes()) / 30) * 30;
@@ -59,6 +59,7 @@ export default function DayRows({
     <View ref={r => { if (slotApi) slotApi.current.wrap = r; }} collapsable={false} style={boxStyle}>
       <ScrollView
         ref={planRef}
+        refreshControl={refreshEl}
         style={{ flex: 1 }}
         nestedScrollEnabled
         showsVerticalScrollIndicator
@@ -85,7 +86,7 @@ export default function DayRows({
               <Text style={[s.hourLabel, ds === today && m === nowSlot && { color: '#78e2c3' }]}>{slotText(m)}</Text>
               <View style={s.hourBody}>
                 {list.length === 0 && (
-                  <Pressable style={s.hourEmpty} onPress={() => onNewEvent(Math.floor(m / 60), ds, m % 60)}>
+                  <Pressable style={s.hourEmpty} accessibilityRole='button' accessibilityLabel={'Add at ' + slotText(m)} onPress={() => onNewEvent(Math.floor(m / 60), ds, m % 60)}>
                     <Text style={s.hourPlus}>+</Text>
                   </Pressable>
                 )}

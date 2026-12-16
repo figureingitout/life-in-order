@@ -8,7 +8,7 @@ import { toStr, niceDate, WEEKDAYS, rangeStr } from './util';
 const COLS = 'id,created_at,title,note,image_path,image_bytes,secret,status,error,extracted_text,summary,suggestions';
 const EXTS = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', heic: 'image/heic', heif: 'image/heif' };
 
-export default function Photos({ visible, supabase, userId, geminiKey, onChanged }) {
+export default function Photos({ visible, supabase, userId, geminiKey, onChanged, reloadTick }) {
   const [photos, setPhotos] = useState([]);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState('');
@@ -26,7 +26,7 @@ export default function Photos({ visible, supabase, userId, geminiKey, onChanged
 
   useEffect(() => {
     if (visible) load();
-  }, [visible, load]);
+  }, [visible, load, reloadTick]);
 
   const working = photos.some(p => p.status === 'queued' || p.status === 'processing');
   useEffect(() => {

@@ -104,7 +104,7 @@ const renameInTranscript = (text, oldName, newName) => {
     .join('');
 };
 
-export default function Recorder({ visible, supabase, userId, geminiKey, onChanged, startTick, stopTick, onState, onDragStart, onDragMove, onDragEnd, onMakeTask }) {
+export default function Recorder({ reloadTick, visible, supabase, userId, geminiKey, onChanged, startTick, stopTick, onState, onDragStart, onDragMove, onDragEnd, onMakeTask }) {
   const recorder = useAudioRecorder(SPEECH);
   const rs = useAudioRecorderState(recorder, 500);
   const [recs, setRecs] = useState([]);
@@ -207,7 +207,7 @@ export default function Recorder({ visible, supabase, userId, geminiKey, onChang
     if (!visible) return;
     loadRecs();
     AsyncStorage.getItem(REC_ASK_KEY).then(v => setAsk(v !== 'off'));
-  }, [visible, loadRecs]);
+  }, [visible, loadRecs, reloadTick]);
 
   const working = recs.some(r => r.status === 'queued' || r.status === 'processing');
   useEffect(() => {

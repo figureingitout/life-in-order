@@ -3,6 +3,10 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.78', d: 'Dec 16, 2026', items: [
+    'Pull down on any page to refresh it.',
+    'VoiceOver now reads useful names for arrows, calendar days, boxes and drag handles.',
+  ] },
   { v: 'v0.0.77', d: 'Dec 16, 2026', items: [
     'New tab bar at the bottom: Today, Calendar, Report and Settings are always one tap away. It replaces the floating Menu button.',
     'Ask AI is now at the top right of every screen. Feedback and Siri are in Settings.',

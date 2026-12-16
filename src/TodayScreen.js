@@ -16,7 +16,7 @@ export default function TodayScreen({
   tasks, events, hrs, cap, today, winH, winW,
   page, viewOff, overdueOpen, setOverdueOpen,
   moveTasks, toggle, toggleTop, openTaskTime, openNewEvent, openEditEvent, openAiSheet,
-  planRef, scrolledRef, notesProps,
+  planRef, scrolledRef, refreshEl, notesProps,
   notesView, matrixEl, onSetStatus, quadOpen, onDeleteTask, onDeleteEvent, onSetSlot,
   onDragStart, onDragMove, onDragEnd, dragging,
 }) {
@@ -275,6 +275,7 @@ export default function TodayScreen({
           today={today}
           planRef={planRef}
           scrolledRef={scrolledRef}
+          refreshEl={refreshEl}
           onNewEvent={openNewEvent}
           onEditTask={t => openTaskTime(t, true)}
           onEditEvent={openEditEvent}
@@ -313,6 +314,7 @@ export default function TodayScreen({
           userId={notesProps && notesProps.userId}
           geminiKey={notesProps && notesProps.geminiKey}
           onChanged={notesProps && notesProps.onChanged}
+          reloadTick={notesProps && notesProps.reloadTick}
         />
       )}
     </View>

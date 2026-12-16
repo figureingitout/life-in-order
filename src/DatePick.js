@@ -33,9 +33,9 @@ export default function DatePick({ onPick, today, current, calendarOnly }) {
       {open && (
         <View style={{ marginTop: 8 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-            <Btn label='<' color='#b8c5d8' onPress={prev} />
+            <Btn label='<' a11y='Previous month' color='#b8c5d8' onPress={prev} />
             <Text style={s.cardTitle}>{MONTHS[mo.m] + ' ' + mo.y}</Text>
-            <Btn label='>' color='#b8c5d8' onPress={next} />
+            <Btn label='>' a11y='Next month' color='#b8c5d8' onPress={next} />
           </View>
           <View style={{ flexDirection: 'row', marginTop: 6 }}>
             {LETTERS.map((w, i) => (
@@ -48,7 +48,7 @@ export default function DatePick({ onPick, today, current, calendarOnly }) {
               const isToday = ds === today;
               const isCur = !!current && ds === current;
               return (
-                <Pressable key={ds} onPress={() => onPick(ds)} style={{ width: '14.2857%', height: 44, alignItems: 'center', justifyContent: 'center' }}>
+                <Pressable key={ds} onPress={() => onPick(ds)} accessibilityRole='button' accessibilityState={{ selected: isCur }} accessibilityLabel={MONTHS[mo.m] + ' ' + fromStr(ds).getDate() + (isToday ? ', today' : '')} style={{ width: '14.2857%', height: 44, alignItems: 'center', justifyContent: 'center' }}>
                   <View style={{ width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', backgroundColor: isCur ? '#243b39' : 'transparent', borderWidth: 1, borderColor: isCur ? '#78e2c3' : isToday ? '#ffd180' : 'transparent' }}>
                     <Text style={{ color: isToday ? '#ffd180' : '#f2f6ff', fontSize: 16, fontWeight: '700' }}>{fromStr(ds).getDate()}</Text>
                   </View>

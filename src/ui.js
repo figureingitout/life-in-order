@@ -8,13 +8,14 @@ export function Input(props) {
   return <TextInput keyboardAppearance='dark' {...props} />;
 }
 
-export function Btn({ label, onPress, color, solid, disabled }) {
+export function Btn({ label, onPress, color, solid, disabled, a11y }) {
   const c = color || '#78e2c3';
   return (
     <Pressable
       disabled={disabled}
       onPress={onPress}
       accessibilityRole='button'
+      accessibilityLabel={a11y || label}
       accessibilityState={{ disabled: !!disabled }}
       style={({ pressed }) => ({ marginRight: space.sm, marginBottom: space.sm, opacity: disabled ? 0.4 : pressed ? 0.6 : 1 })}
     >
