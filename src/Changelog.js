@@ -3,6 +3,9 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.97', d: 'Dec 16, 2026', items: [
+    'The card titles on Today always fit, so "Good afternoon" is no longer cut off.',
+  ] },
   { v: 'v0.0.96', d: 'Dec 16, 2026', items: [
     'Feedback is now part of the bar at the bottom: type it, tap Feedback, then Send. It also guesses feedback on its own, for example when you start with "bug:" or "this app".',
   ] },

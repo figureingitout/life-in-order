@@ -177,8 +177,8 @@ export default function TodayScreen({
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -3, marginBottom: 4 }}>
           {chips.map(c => (
             <Pressable key={c.id} onPress={() => openChip(c.id)} accessibilityRole='button' accessibilityState={{ expanded: c.open }} style={{ width: chips.length === 4 ? '50%' : 100 / chips.length + '%', paddingHorizontal: 3, paddingBottom: 4 }}>
-              <View style={{ height: 48, borderRadius: 12, borderWidth: 1, borderColor: c.color, backgroundColor: c.open ? c.color + '44' : c.color + '14', justifyContent: 'center', paddingHorizontal: 9 }}>
-                <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ color: c.color, fontSize: 14, fontWeight: '700' }}>{c.title}</Text>
+              <View style={{ height: 48, borderRadius: 12, borderWidth: 1, borderColor: c.color, backgroundColor: c.open ? c.color + '44' : c.color + '14', justifyContent: 'center', paddingHorizontal: 6 }}>
+                <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ color: c.color, fontSize: 13, fontWeight: '700' }}>{c.title}</Text>
                 <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ color: '#b8c5d8', fontSize: 12, marginTop: 1 }}>{c.sub}</Text>
               </View>
             </Pressable>
