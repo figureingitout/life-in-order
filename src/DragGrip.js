@@ -35,7 +35,7 @@ export default function DragGrip({ text, task, onDragStart, onDragMove, onDragEn
   ).current;
   const ink = color || '#78e2c3';
   return (
-    <View {...pan.panHandlers} accessible accessibilityLabel={'Drag ' + text} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} style={{ marginLeft: 8, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 12, borderWidth: 1, borderColor: ink, alignItems: 'center', justifyContent: 'center' }}>
+    <View {...pan.panHandlers} accessible accessibilityLabel={'Drag ' + text} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} style={{ marginHorizontal: 8, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 12, borderWidth: 1, borderColor: ink, alignItems: 'center', justifyContent: 'center' }}>
       <Text style={{ color: ink, fontSize: 20, fontWeight: '800', lineHeight: 22 }}>{'\u2261'}</Text>
       <Text style={{ color: ink, fontSize: 10, fontWeight: '800' }}>DRAG</Text>
     </View>

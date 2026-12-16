@@ -3,6 +3,10 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.84', d: 'Dec 16, 2026', items: [
+    'Settings and Report now open at the top instead of the bottom.',
+    'A little more space between the Drag and Done buttons.',
+  ] },
   { v: 'v0.0.83', d: 'Dec 16, 2026', items: [
     'Behind the scenes: removed old backup and patch files.',
   ] },

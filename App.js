@@ -287,8 +287,7 @@ function AppMain() {
     scrolledRef.current = false;
     const t = setTimeout(() => {
       if (!scrollRef.current) return;
-      if (tab === 'Calendar' || tab === 'Today') scrollRef.current.scrollTo({ y: 0, animated: false });
-      else scrollRef.current.scrollToEnd({ animated: false });
+      scrollRef.current.scrollTo({ y: 0, animated: false });
     }, 80);
     return () => clearTimeout(t);
   }, [tab, sel, page, notesView, calSel, viewOff]);
