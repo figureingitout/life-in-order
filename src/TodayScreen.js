@@ -9,6 +9,7 @@ import WeekCard from './WeekCard';
 import SwipeRow from './SwipeRow';
 import DragGrip from './DragGrip';
 import PhotosHost from './PhotosHost';
+import PageTabs, { pill } from './PageTabs';
 import { availHours } from './Settings';
 import { addDays, niceDate, loadOf, rangeStr, hhmm, Q } from './util';
 
@@ -168,11 +169,6 @@ export default function TodayScreen({
     goPage('notes');
   };
 
-  const pill = (label, color, solid, onPress) => (
-    <Pressable onPress={onPress} style={{ paddingHorizontal: 12, paddingVertical: 7, borderRadius: 16, borderWidth: 1, borderColor: color, backgroundColor: solid ? color : 'transparent', marginRight: 6, marginBottom: 6 }}>
-      <Text style={{ color: solid ? '#0b1220' : color, fontSize: 14, fontWeight: '700' }}>{label}</Text>
-    </Pressable>
-  );
 
   return (
     <View style={onPlan ? { flex: 1 } : { flexGrow: 1 }}>
@@ -273,13 +269,12 @@ export default function TodayScreen({
         </View>
       )}
 
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginTop: 2 }}>
-        {pill('Day', '#78e2c3', onPlan, () => goPage('plan'))}
-        {pill('Notes', '#78e2c3', page === 'notes' && notesView === 'notes', () => goNotes('notes'))}
-        {pill('Audio', '#b8c5d8', page === 'notes' && notesView === 'record', () => goNotes('record'))}
-        {pill('Photos', '#ffd180', page === 'notes' && notesView === 'photos', () => goNotes('photos'))}
+      <PageTabs
+        active={onPlan ? 'plan' : page === 'notes' ? notesView : null}
+        onGo={v => (v === 'plan' ? goPage('plan') : goNotes(v))}
+      >
         {onPlan && pill('+ Add', '#7ab8ff', false, () => openNewEvent(null, day))}
-      </View>
+      </PageTabs>
 
       {onPlan && (
         <DayRows

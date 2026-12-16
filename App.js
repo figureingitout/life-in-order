@@ -18,6 +18,7 @@ import TodayScreen from './src/TodayScreen';
 import { TimeRow } from './src/Wheel';
 import { AIPanel, FeedbackPanel, SiriPanel } from './src/Panels';
 import { VersionList, VERSION } from './src/Changelog';
+import PageTabs from './src/PageTabs';
 import { useUndo, UndoBar } from './src/undo';
 import ErrorBoundary from './src/ErrorBoundary';
 import { syncAlerts, endedNoOutcome } from './src/Alerts';
@@ -918,6 +919,18 @@ function AppMain() {
   const shownDay = page === 'plan' ? addDays(today, viewOff) : today;
   const dayHeading = (shownDay === today ? '' : shownDay < today ? 'Past: ' : 'Future: ') + WEEKDAYS[fromStr(shownDay).getDay()] + ', ' + niceDate(shownDay);
 
+  // Day / Notes / Audio / Photos buttons on the Audio screen
+  const goTodayView = v => {
+    backRef.current = 'Today';
+    setTab('Today');
+    setSel(null);
+    if (v === 'plan') {
+      setPage('plan');
+    } else {
+      setPage('notes');
+      setNotesView(v);
+    }
+  };
   const goRecordPage = () => {
     backRef.current = 'Today';
     setTab('Today');
@@ -1515,6 +1528,7 @@ function AppMain() {
           ))}
           <View style={recVisible ? { flex: 1 } : { display: 'none' }}>
             <ScrollView ref={recScrollRef} style={{ flex: 1 }} contentContainerStyle={[s.inner, { paddingBottom: 96 }]} keyboardShouldPersistTaps='handled' scrollEnabled={!drag}>
+              {recVisible && <PageTabs style={{ marginBottom: 8 }} active='record' onGo={goTodayView} />}
               {recVisible && <View style={{ marginBottom: 12 }}>{quad ? renderQuadrant() : renderMatrix()}</View>}
               <Recorder visible={recVisible} supabase={supabase} userId={session.user.id} geminiKey={geminiKey} onChanged={load} startTick={recTick} stopTick={stopTick} onState={setRecState} onDragStart={onDragStart} onDragMove={onDragMove} onDragEnd={onDragEnd} onMakeTask={makeTask} />
             </ScrollView>

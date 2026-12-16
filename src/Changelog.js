@@ -3,6 +3,9 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.64', d: 'Dec 16, 2026, 4:00 PM', items: [
+    'The Day, Notes, Audio and Photos buttons now show at the top of the Audio page too.',
+  ] },
   { v: 'v0.0.63', d: 'Dec 16, 2026, 3:50 PM', items: [
     'Version history now looks like Newborn Rhythm: the version shows at the bottom of Settings, and a small Version history link opens the list.',
     'The version number now comes from this list, so every new version shows up here automatically.',
