@@ -3,6 +3,11 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.105', d: 'Dec 16, 2026', items: [
+    'After you add a task you get one small line, like "Added to Schedule", with Undo and Change. It goes away by itself.',
+    'Change opens the task, where you can move it, set a date or pick Work or Personal.',
+    'The message after deleting something is one small line too.',
+  ] },
   { v: 'v0.0.104', d: 'Dec 16, 2026', items: [
     'Task cards are much simpler: the title, one short line and a round button to check it off.',
     'Tap a task for everything else: date, time, box, Work or Personal, and delete. You can still swipe left to delete.',

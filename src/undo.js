@@ -1,8 +1,7 @@
 import React, { useRef, useState, useEffect } from 'react';
-import { Alert, View, Text } from 'react-native';
+import { Alert } from 'react-native';
 import { Accelerometer } from 'expo-sensors';
-import { s } from './styles';
-import { Btn } from './ui';
+import Toast from './Toast';
 
 const MAX = 10;
 const TABLES = { task: 'life_tasks', event: 'life_events', note: 'life_notes' };
@@ -94,12 +93,6 @@ export function useUndo({ supabase, load, settle, setErr, setDropMsg, recLive })
 export function UndoBar({ undo, hidden }) {
   if (!undo.bar || hidden) return null;
   return (
-    <View style={s.banner}>
-      <Text style={s.body} numberOfLines={1}>{'Deleted: ' + undo.bar.title}</Text>
-      <View style={s.row}>
-        <Btn solid label='Undo' color='#78e2c3' onPress={undo.restore} />
-        <Btn label='OK' color='#b8c5d8' onPress={undo.dismiss} />
-      </View>
-    </View>
+    <Toast title='Deleted' sub={undo.bar.title} color='#ff6b6b' actions={[{ label: 'Undo', onPress: undo.restore }]} />
   );
 }

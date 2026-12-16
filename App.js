@@ -14,6 +14,7 @@ import Recorder from './src/Recorder';
 import SwipeSheet from './src/SwipeSheet';
 import SwipeRow from './src/SwipeRow';
 import TaskRow from './src/TaskRow';
+import Toast from './src/Toast';
 import DrawEditor from './src/Draw';
 import TodayScreen from './src/TodayScreen';
 import { TimeWheels, LengthWheel } from './src/Wheel';
@@ -44,10 +45,7 @@ const supabase = createClient(
 );
 
 const IMPS = [['normal', 'Normal', '#b8c5d8'], ['important', 'Important', '#ffd180'], ['critical', 'Critical', '#ff6b6b']];
-const PREPS = [[0, 'None'], [30, '30 min'], [60, '1 h'], [120, '2 h'], [240, 'Half day'], [480, 'Full day']];
 const PREP_SHORT = [[0, 'None'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [480, '8h']];
-const prepText = m => (PREPS.find(p => p[0] === m) || [m, m + ' min'])[1];
-const impText = v => (v === 'critical' ? 'Critical' : v === 'important' ? 'Important' : '');
 const statusTag = v => (v === 'completed' ? ' - Completed' : v === 'missed' ? ' - Missed' : '');
 
 // Supabase sends at most 1,000 rows at a time, so ask for the next batch until there are no more.
@@ -274,7 +272,11 @@ function AppMain() {
 
   const [capBusy, setCapBusy] = useState(false);
   const [placed, setPlaced] = useState(null);
-  const [placedDateOpen, setPlacedDateOpen] = useState(false);
+  useEffect(() => {
+    if (!placed) return undefined;
+    const t = setTimeout(() => setPlaced(null), 8000);
+    return () => clearTimeout(t);
+  }, [placed]);
   const [pending, setPending] = useState(null);
   const [capMsg, setCapMsg] = useState('');
 
@@ -708,7 +710,6 @@ function AppMain() {
     setCapBusy(true);
     setPending(null);
     setCapMsg('');
-    setPlacedDateOpen(false);
     if (!silent) {
       pendDate.current = forcedDate || null;
       await saveDraft(uid, body, forcedDate);
@@ -753,7 +754,6 @@ function AppMain() {
     setCapBusy(true);
     setPending(null);
     setCapMsg('');
-    setPlacedDateOpen(false);
     if (!silent) {
       pendDate.current = forcedDate || null;
       await saveDraft(uid, body, forcedDate);
@@ -814,7 +814,7 @@ function AppMain() {
     setCapBusy(false);
     if (ins.error) return notSaved(body, silent, ins.error);
     if (!silent) clearDraft();
-    setPlaced({ id: ins.data.id, title: ins.data.title, q: data.quadrant, a: data.area, aiQ: data.quadrant, aiA: data.area, reason: data.reason || '', corrId: null, due });
+    setPlaced({ id: ins.data.id, title: ins.data.title, q: data.quadrant, due });
     addRow(setTasks, ins.data);
     load();
     return true;
@@ -836,47 +836,16 @@ function AppMain() {
     else setPending(title);
   };
 
-  const adjustPlaced = async (q, a) => {
-    const p = placed;
-    if (!p) return;
-    setPlaced({ ...p, q, a });
-    const upd = await patchTask(p.id, { quadrant: q, area: a, ai_quadrant: null, ai_area: null });
-    if (upd.error) return setPlaced(p);
-    let corrId = p.corrId;
-    if (q === p.aiQ && a === p.aiA) {
-      if (corrId) await supabase.from('life_corrections').delete().eq('id', corrId);
-      corrId = null;
-    } else if (corrId) {
-      await supabase.from('life_corrections').update({ final_quadrant: q, final_area: a }).eq('id', corrId);
-    } else {
-      const ins = await supabase
-        .from('life_corrections')
-        .insert({ title: p.title, ai_quadrant: p.aiQ, ai_area: p.aiA, final_quadrant: q, final_area: a })
-        .select()
-        .single();
-      if (!ins.error) corrId = ins.data.id;
-    }
-    setPlaced(c => (c && c.id === p.id ? { ...c, corrId } : c));
-  };
-  const setPlacedDue = async str => {
-    const p = placed;
-    if (!p) return;
-    setPlacedDateOpen(false);
-    setPlaced({ ...p, due: str });
-    await patchTask(p.id, { due_date: str });
-  };
   const undoPlaced = async () => {
     const p = placed;
     if (!p) return;
     setPlaced(null);
     await dropRow('life_tasks', setTasks, tasks, p.id);
-    if (p.corrId) await supabase.from('life_corrections').delete().eq('id', p.corrId);
   };
-  const completePlaced = async () => {
-    const p = placed;
-    if (!p) return;
+  const changePlaced = () => {
+    const t = placed && tasks.find(x => x.id === placed.id);
     setPlaced(null);
-    await patchTask(p.id, { done: true }, { completed_at: new Date().toISOString() });
+    if (t) openTaskTime(t, true);
   };
 
   useEffect(() => {
@@ -1219,7 +1188,6 @@ function AppMain() {
   const quad = sel ? qOf(sel) : null;
   const inQuad = qid => tasks.filter(t => t.quadrant === qid);
   const openCount = tasks.filter(t => !t.done).length;
-  const otherArea = a => (a === 'Work' ? 'Personal' : 'Work');
   const feedUrl = feedToken ? SUPABASE_URL + '/functions/v1/calendar-feed?t=' + feedToken : '';
   const siriUrl = SUPABASE_URL + '/functions/v1/siri-capture';
   const nextHour = () => clamp(new Date().getHours() + 1, 0, 23);
@@ -1558,8 +1526,6 @@ function AppMain() {
       </View>
     );
   };
-
-  const dateOptions = (onPick, current) => <DatePick onPick={onPick} today={today} current={current} />;
 
   // The one short line under a task: its time, or the day it is due.
   const lineOf = t => {
@@ -2006,22 +1972,7 @@ function AppMain() {
         )}
 
         {!!placed && !pending && (
-          <View style={[s.banner, { borderLeftWidth: 5, borderLeftColor: pq.color }]}>
-            <Text style={s.body} numberOfLines={2}>{placed.title}</Text>
-            <Text style={[s.small, { color: pq.color }]}>{'Added to ' + pq.action + ' - ' + placed.a + (placed.due ? ' - due ' + niceDate(placed.due) : '')}</Text>
-            {!!placed.reason && <Text style={s.small}>{placed.reason}</Text>}
-            <View style={s.row}>
-              {Q.filter(x => x.id !== placed.q).map(x => (
-                <Btn key={x.id} label={'Move: ' + x.action} color={x.color} onPress={() => adjustPlaced(x.id, placed.a)} />
-              ))}
-              <Btn label={'Make ' + otherArea(placed.a)} color='#b8c5d8' onPress={() => adjustPlaced(placed.q, otherArea(placed.a))} />
-              <Btn label='Date' color='#ffd180' onPress={() => setPlacedDateOpen(o => !o)} />
-              <Btn label='Undo' color='#ff6b6b' onPress={undoPlaced} />
-              <Btn label='Already done' color='#78e2c3' onPress={completePlaced} />
-              <Btn solid label='OK' onPress={() => setPlaced(null)} />
-            </View>
-            {placedDateOpen && dateOptions(setPlacedDue)}
-          </View>
+          <Toast title={'Added to ' + pq.action + (placed.due ? ', due ' + niceDate(placed.due) : '')} sub={placed.title} color={pq.color} actions={[{ label: 'Undo', onPress: undoPlaced }, { label: 'Change', onPress: changePlaced }]} />
         )}
 
         <UndoBar undo={undo} hidden={!!pending || !!placed} />
