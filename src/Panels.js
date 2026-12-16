@@ -154,7 +154,7 @@ export function SiriPanel({ siriToken, siriUrl, createSiri, resetSiri }) {
   return (
     <View>
       <Text style={s.cardTitle}>Siri and Shortcuts</Text>
-      <Text style={s.muted}>Say "Hey Siri, Add to Life In Order", then speak. The AI files it as a task in your matrix, or as an appointment on your calendar if it has a clock time. You set this up once in the Shortcuts app.</Text>
+      <Text style={s.muted}>Say "Hey Siri, Add to Life In Order", then speak. The AI files it as a task in one of your boxes, or as an appointment on your calendar if it has a clock time. You set this up once in the Shortcuts app.</Text>
 
       {!siriToken && (
         <View style={s.row}>

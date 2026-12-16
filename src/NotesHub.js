@@ -376,7 +376,7 @@ export default function NotesHub({ onDeleted, supabase, notes, reload, winW, onE
         )}
         {!!chip && !drawOpen && (
           <View {...chipPan.panHandlers} style={{ backgroundColor: lifted ? '#3a4659' : '#1f3a36', borderColor: MINT, borderWidth: 1, borderRadius: 14, padding: 10, marginBottom: 10, opacity: lifted ? 0.6 : 1 }}>
-            <Text style={{ color: MINT, fontSize: 12, fontWeight: '800' }}>Hold and drag to a Matrix box</Text>
+            <Text style={{ color: MINT, fontSize: 12, fontWeight: '800' }}>Hold and drag to a box</Text>
             <Text style={{ color: TXT, fontSize: 15, marginTop: 4 }} numberOfLines={3}>{chip}</Text>
           </View>
         )}

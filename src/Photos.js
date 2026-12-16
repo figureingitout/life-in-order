@@ -204,7 +204,7 @@ export default function Photos({ visible, supabase, userId, geminiKey, onChanged
 
   return (
     <View style={visible ? null : { display: 'none' }}>
-      <Text style={s.muted}>The AI reads the text in each photo and suggests tasks.</Text>
+      <Text style={s.muted}>The AI reads each photo and suggests tasks.</Text>
       {!!err && <Text style={[s.small, { color: '#ff9797', marginTop: 8 }]}>{err}</Text>}
 
       {!form && !busy && <View style={s.row}><Btn solid label='Add photo' onPress={() => setForm(true)} /></View>}

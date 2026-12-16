@@ -686,10 +686,10 @@ export default function Recorder({ reloadTick, visible, supabase, userId, gemini
 
   const renderSelectBar = id => (
     <View style={{ marginTop: 10, padding: 10, borderRadius: 12, borderWidth: 1, borderColor: '#78e2c3' }}>
-      <Text style={s.small}>Tap speaker blocks below to select them. Then hold the chip and drag it onto a Matrix box above, or tap a box name.</Text>
+      <Text style={s.small}>Tap speaker blocks below to select them. Then tap a box name, or hold the words and drag them.</Text>
       {!!selText && (
         <View {...chipPan.panHandlers} style={{ backgroundColor: lifted ? '#3a4659' : '#1f3a36', borderColor: '#78e2c3', borderWidth: 1, borderRadius: 14, padding: 10, marginTop: 8, opacity: lifted ? 0.6 : 1 }}>
-          <Text style={{ color: '#78e2c3', fontSize: 12, fontWeight: '800' }}>Hold and drag to a Matrix box</Text>
+          <Text style={{ color: '#78e2c3', fontSize: 12, fontWeight: '800' }}>Hold and drag to a box</Text>
           <Text style={{ color: '#f2f6ff', fontSize: 15, marginTop: 4 }} numberOfLines={3}>{selText}</Text>
         </View>
       )}
@@ -889,7 +889,7 @@ export default function Recorder({ reloadTick, visible, supabase, userId, gemini
                 {!!r.summary && <Text style={s.body}>{r.summary}</Text>}
                 {sugg.length > 0 && <Text style={[s.small, { marginTop: 10 }]}>{'Suggestions (' + sugg.length + ')'}</Text>}
                 {sugg.map(sg => (
-                  <View key={sg.key} style={[s.task, { marginTop: 8 }]}>
+                  <View key={sg.key} style={{ borderTopWidth: 1, borderTopColor: '#2a3a52', paddingTop: 10, marginTop: 8 }}>
                     <Text style={s.body}>{sg.title}</Text>
                     <Text style={s.small}>{(sg.kind === 'event' && sg.due_date ? 'Appointment' : (Q.find(q => q.id === sg.quadrant) || Q[1]).action) + (sg.due_date ? ' - ' + niceDate(sg.due_date) : '') + (sg.start_time ? ' - ' + rangeStr(sg.start_time, sg.duration_min || 60) : '')}</Text>
                     {!!sg.reason && <Text style={s.small}>{sg.reason}</Text>}

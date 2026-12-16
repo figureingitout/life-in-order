@@ -490,7 +490,7 @@ function AppMain() {
     if (missed.length === 0) return;
     Alert.alert(
       missed.length === 1 ? '1 appointment needs an outcome' : missed.length + ' appointments need an outcome',
-      missed.slice(0, 3).map(e => e.title).join('\n') + (missed.length > 3 ? '\n...' : '') + '\n\nOpen Today and tap Review to mark each one Completed or Missed.'
+      missed.slice(0, 3).map(e => e.title).join('\n') + (missed.length > 3 ? '\n...' : '') + '\n\nOn Today, tap Appointments at the top to mark each one Completed or Missed.'
     );
   }, [session, events]);
 
@@ -1689,7 +1689,7 @@ function AppMain() {
             {['Personal', 'Work'].map(a => (
               <Btn key={a} label={a} color='#b8c5d8' solid={area === a} onPress={() => setArea(a)} />
             ))}
-            <Btn label='Add' solid color={quad.color} onPress={() => add(quad.id)} />
+            <Btn label='Add' solid onPress={() => add(quad.id)} />
           </View>
         </View>
       </View>

@@ -3,6 +3,10 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.117', d: 'Dec 16, 2026', items: [
+    'The Add button inside Do now is green. Red is only for deleting.',
+    'Suggestions under a recording sit closer together.',
+  ] },
   { v: 'v0.0.116', d: 'Dec 16, 2026', items: [
     'Audio and Photos open with one short line.',
     'The photo form opens when you tap Add photo.',
