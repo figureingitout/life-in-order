@@ -3,6 +3,9 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.82', d: 'Dec 16, 2026', items: [
+    'Tasks and appointments can have a client or job label, which search can find. This shows up after the one-time database step is done.',
+  ] },
   { v: 'v0.0.81', d: 'Dec 16, 2026', items: [
     'Search is at the top of every screen. It looks through tasks, appointments, notes, recordings and photos.',
     'Photos marked as secret never show up in search.',

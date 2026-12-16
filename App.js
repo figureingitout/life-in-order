@@ -1231,11 +1231,12 @@ function AppMain() {
       imp: t.importance || null,
       prep: t.prep_min || 0,
       repeat: kindOf(t.repeat),
+      client: t.client || '',
     });
   };
   const openNewEvent = (h, d, m) => {
     setErr('');
-    setTimeEdit({ key: 'new', kind: 'event', id: null, date: d || calSel, title: '', h: h == null ? nextHour() : h, m: m || 0, dur: 60, allDay: false, hadTime: false, isNew: true, imp: null, prep: 0, status: null, statusAt: null, repeat: 'none' });
+    setTimeEdit({ key: 'new', kind: 'event', id: null, date: d || calSel, title: '', h: h == null ? nextHour() : h, m: m || 0, dur: 60, allDay: false, hadTime: false, isNew: true, imp: null, prep: 0, status: null, statusAt: null, repeat: 'none', client: '' });
   };
   const openEditEvent = e => {
     setErr('');
@@ -1254,6 +1255,7 @@ function AppMain() {
       imp: e.importance || null,
       prep: e.prep_min || 0,
       repeat: kindOf(e.repeat),
+      client: e.client || '',
       status: e.status || null,
       statusAt: e.status_at || null,
     });
@@ -1266,7 +1268,7 @@ function AppMain() {
     const start = te.allDay ? null : hhmm(te.h, te.m);
     const imp = te.imp && te.imp !== 'normal' ? te.imp : null;
     const prep = te.prep > 0 ? te.prep : null;
-    const more = extra.repeat ? { repeat: ruleFor(te.repeat, te.date) } : {};
+    const more = { ...(extra.repeat ? { repeat: ruleFor(te.repeat, te.date) } : {}), ...(extra.client ? { client: te.client.trim() || null } : {}) };
     if (te.kind === 'task') {
       setTimeEdit(null);
       const r = await patchTask(te.id, { title: te.title.trim(), start_time: start, duration_min: start ? te.dur : null, due_date: te.date, importance: imp, prep_min: prep, ...more });
@@ -1343,6 +1345,7 @@ function AppMain() {
   const renderTimeEditor = () => {
     const te = timeEdit;
     const upd = p => setTimeEdit(c => ({ ...c, ...p }));
+    const clients = extra.client ? [...new Set(tasks.concat(events).map(x => x.client).filter(Boolean))].sort().slice(0, 20) : [];
     const flip = k => {
       Keyboard.dismiss();
       easeLists();
@@ -1398,6 +1401,16 @@ function AppMain() {
           <Segmented items={PREP_SHORT.map(x => ({ id: x[0], label: x[1], color: '#7ab8ff' }))} value={te.prep || 0} onChange={v => upd({ prep: v })} />
         </View>
 
+        {extra.client && (
+          <View style={{ marginBottom: clients.length > 0 ? 6 : 0 }}>
+            <Input style={[s.input, { marginBottom: 8 }]} placeholder='Client or job (optional)' placeholderTextColor='#8693a8' value={te.client} onChangeText={v => upd({ client: v })} maxLength={60} returnKeyType='done' />
+            {clients.length > 0 && (
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps='handled'>
+                {clients.map(c => <Btn key={c} label={c} color='#b6afff' solid={te.client.trim() === c} onPress={() => upd({ client: te.client.trim() === c ? '' : c })} />)}
+              </ScrollView>
+            )}
+          </View>
+        )}
         {extra.repeat && (
           <View style={{ marginBottom: 14 }}>
             <Text style={head}>Repeats</Text>
@@ -1436,7 +1449,7 @@ function AppMain() {
       <SwipeRow key={t.id} onDelete={() => remove(t.id)}>
         <View style={[s.task, { marginTop: 10, borderLeftWidth: t.start_time ? 4 : 0, borderLeftColor: q.color }]}>
           <Text style={s.body}>{t.title}</Text>
-          <Text style={[s.small, overdue && { color: '#ff9797' }]}>{t.area + (t.start_time ? ' - ' + rangeStr(t.start_time, t.duration_min) : '') + (t.due_date ? ' - due ' + niceDate(t.due_date) + (overdue ? ' (overdue)' : '') : '') + (impText(t.importance) ? ' - ' + impText(t.importance) : '') + (t.prep_min ? ' - prep ' + prepText(t.prep_min) : '') + (t.ai_quadrant ? ' - placed by AI' : '')}</Text>
+          <Text style={[s.small, overdue && { color: '#ff9797' }]}>{t.area + (t.start_time ? ' - ' + rangeStr(t.start_time, t.duration_min) : '') + (t.due_date ? ' - due ' + niceDate(t.due_date) + (overdue ? ' (overdue)' : '') : '') + (impText(t.importance) ? ' - ' + impText(t.importance) : '') + (t.prep_min ? ' - prep ' + prepText(t.prep_min) : '') + (t.client ? ' - ' + t.client : '') + (t.repeat ? ' - repeats' : '') + (t.ai_quadrant ? ' - placed by AI' : '')}</Text>
           <View style={[s.row, { justifyContent: 'flex-end' }]}>
             <Btn label='Delete' color='#ff6b6b' onPress={() => remove(t.id)} />
             {showMove && <Btn label={'Make ' + otherArea(t.area)} color='#b8c5d8' onPress={() => adjust(t, t.quadrant, otherArea(t.area))} />}
@@ -1457,7 +1470,7 @@ function AppMain() {
     <SwipeRow key={e.id} onDelete={() => removeEvent(e.id)}>
       <View style={[s.event, e.status === 'completed' && { opacity: 0.7 }, e.status === 'missed' && { borderLeftWidth: 4, borderLeftColor: '#ff6b6b' }]}>
         <Text style={[s.body, e.status === 'completed' && s.done]}>{e.title}</Text>
-        <Text style={[s.small, e.status === 'missed' && { color: '#ff9797' }]}>{'Appointment - ' + (e.start_time ? rangeStr(e.start_time, e.duration_min) : 'All day') + (impText(e.importance) ? ' - ' + impText(e.importance) : '') + (e.prep_min ? ' - prep ' + prepText(e.prep_min) : '') + statusTag(e.status)}</Text>
+        <Text style={[s.small, e.status === 'missed' && { color: '#ff9797' }]}>{'Appointment - ' + (e.start_time ? rangeStr(e.start_time, e.duration_min) : 'All day') + (impText(e.importance) ? ' - ' + impText(e.importance) : '') + (e.prep_min ? ' - prep ' + prepText(e.prep_min) : '') + (e.client ? ' - ' + e.client : '') + (e.repeat ? ' - repeats' : '') + statusTag(e.status)}</Text>
         <View style={[s.row, { justifyContent: 'flex-end' }]}>
           <Btn label='Edit' color='#7ab8ff' onPress={() => openEditEvent(e)} />
         </View>
