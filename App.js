@@ -1,7 +1,7 @@
 import 'react-native-url-polyfill/auto';
 import { setThemeMode as applyMode } from './src/theme';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { SafeAreaView, View, Text, Pressable, ScrollView, StatusBar, ActivityIndicator, KeyboardAvoidingView, Platform, Linking, Modal, AppState, PanResponder, Animated, Alert, useWindowDimensions, useColorScheme } from 'react-native';
+import { SafeAreaView, View, Text, Pressable, ScrollView, StatusBar, ActivityIndicator, KeyboardAvoidingView, Platform, Linking, Modal, AppState, PanResponder, Animated, Alert, useWindowDimensions, useColorScheme, Switch, StyleSheet } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient } from '@supabase/supabase-js';
 import { Q, qOf, WEEKDAYS, MONTHS, toStr, fromStr, addDays, niceDate, shortDate, clamp, hhmm, rangeStr, SLOTS, slotMin, slotText } from './src/util';
@@ -1061,51 +1061,112 @@ function AppMain() {
   const renderTimeEditor = () => {
     const te = timeEdit;
     const upd = p => setTimeEdit(c => ({ ...c, ...p }));
-    const chip = (key, label, on, color, onPress) => (
-      <Pressable key={key} onPress={onPress} style={{ flex: 1, marginRight: 6, paddingVertical: 10, borderRadius: 14, borderWidth: 1, borderColor: color, backgroundColor: on ? color : 'transparent', alignItems: 'center' }}>
-        <Text style={{ color: on ? '#10241f' : color, fontWeight: '700', fontSize: 14 }}>{label}</Text>
+    const isEv = te.kind === 'event';
+    const pickStatus = v => upd(te.status === v ? { status: null, statusAt: null } : { status: v, statusAt: new Date().toISOString() });
+    // iOS-style grouped list pieces
+    const group = { backgroundColor: '#1c2638', borderRadius: 12, marginTop: 14, overflow: 'hidden' };
+    const rowSt = { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 48, paddingHorizontal: 14 };
+    const line = <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: '#33425c', marginLeft: 14 }} />;
+    const label = txt => <Text style={{ color: '#8a98ad', fontSize: 13, marginTop: 18, marginLeft: 14, marginBottom: -8 }}>{txt.toUpperCase()}</Text>;
+    // segmented control, like the iPhone one
+    const seg = (items, cur, onPick, tint) => (
+      <View style={{ flexDirection: 'row', backgroundColor: '#0f1726', borderRadius: 10, padding: 3, margin: 10 }}>
+        {items.map(([v, txt, c]) => {
+          const on = cur === v;
+          return (
+            <Pressable key={String(v)} onPress={() => onPick(v)} hitSlop={4} style={{ flex: 1, paddingVertical: 8, borderRadius: 8, alignItems: 'center', backgroundColor: on ? (c || tint) : 'transparent' }}>
+              <Text style={{ color: on ? '#0b1220' : c || '#dfe6f1', fontWeight: on ? '700' : '500', fontSize: 14 }}>{txt}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
+    );
+    const timeText = rangeStr(hhmm(te.h, te.m), te.dur);
+    const wheelOpen = te.wheelOpen != null ? te.wheelOpen : !!(te.isNew || (te.kind === 'task' && !te.hadTime));
+    const red = (txt, fn) => (
+      <Pressable onPress={fn} style={({ pressed }) => [rowSt, { justifyContent: 'center', opacity: pressed ? 0.5 : 1 }]}>
+        <Text style={{ color: '#ff6b6b', fontSize: 17 }}>{txt}</Text>
       </Pressable>
     );
-    const pickStatus = v => upd(te.status === v ? { status: null, statusAt: null } : { status: v, statusAt: new Date().toISOString() });
     return (
       <View>
-        <Text style={s.small}>{(te.kind === 'event' ? (te.isNew ? 'New appointment' : 'Edit appointment') : 'Edit task') + ' - ' + niceDate(te.date)}</Text>
-        {!!err && <Text style={[s.small, { color: '#ff9797', marginTop: 6 }]}>{err}</Text>}
-        <Input style={[s.input, { marginTop: 8 }]} placeholder={te.kind === 'event' ? 'Appointment (for example, Dentist)' : 'Task'} placeholderTextColor='#8693a8' value={te.title} onChangeText={v => upd({ title: v })} />
-        <View style={s.row}>
-          <Btn label={te.kind === 'event' ? 'Specific time' : 'Set a time'} color='#b8c5d8' solid={!te.allDay} onPress={() => upd({ allDay: false })} />
-          <Btn label={te.kind === 'event' ? 'All day' : 'No time'} color='#b8c5d8' solid={te.allDay} onPress={() => upd({ allDay: true })} />
-        </View>
-        {!te.allDay && (
-          <View style={{ marginTop: 6 }}>
-            <TimeRow h={te.h} m={te.m} dur={te.dur} onTime={p => upd(p)} onDur={d => upd({ dur: d })} />
-            <Text style={[s.body, { marginTop: 6, textAlign: 'center' }]}>{rangeStr(hhmm(te.h, te.m), te.dur)}</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+          <Pressable onPress={() => setTimeEdit(null)} hitSlop={12}>
+            <Text style={{ color: '#7ab8ff', fontSize: 17 }}>Cancel</Text>
+          </Pressable>
+          <View style={{ alignItems: 'center' }}>
+            <Text style={{ color: '#f5f7fb', fontSize: 17, fontWeight: '700' }}>{isEv ? (te.isNew ? 'New Appointment' : 'Appointment') : 'Task'}</Text>
+            <Text style={{ color: '#8a98ad', fontSize: 13, marginTop: 2 }}>{niceDate(te.date)}</Text>
           </View>
-        )}
-        <Text style={[s.small, { marginTop: 12, marginBottom: 6 }]}>Importance</Text>
-        <View style={{ flexDirection: 'row' }}>
-          {IMPS.map(x => chip(x[0], x[1], (te.imp || 'normal') === x[0], x[2], () => upd({ imp: x[0] === 'normal' ? null : x[0] })))}
+          <Pressable onPress={saveTimeEdit} hitSlop={12}>
+            <Text style={{ color: '#78e2c3', fontSize: 17, fontWeight: '700' }}>{te.isNew ? 'Add' : 'Save'}</Text>
+          </Pressable>
         </View>
-        <Text style={[s.small, { marginTop: 12, marginBottom: 6 }]}>Prep time</Text>
-        <View style={{ flexDirection: 'row' }}>
-          {PREP_SHORT.map(x => chip(x[0], x[1], (te.prep || 0) === x[0], '#7ab8ff', () => upd({ prep: x[0] })))}
+        {!!err && <Text style={[s.small, { color: '#ff9797', marginTop: 10 }]}>{err}</Text>}
+
+        <View style={group}>
+          <Input
+            style={{ color: '#f5f7fb', fontSize: 17, paddingHorizontal: 14, minHeight: 48 }}
+            placeholder={isEv ? 'Title (for example, Dentist)' : 'Task'}
+            placeholderTextColor='#6f7d93'
+            value={te.title}
+            onChangeText={v => upd({ title: v })}
+            autoFocus={!!te.isNew}
+            returnKeyType='done'
+          />
         </View>
-        {te.kind === 'event' && !te.isNew && (
-          <View>
-            <Text style={[s.small, { marginTop: 12, marginBottom: 6 }]}>Outcome (tap again to clear)</Text>
-            <View style={{ flexDirection: 'row' }}>
-              {chip('completed', 'Completed', te.status === 'completed', '#78e2c3', () => pickStatus('completed'))}
-              {chip('missed', 'Missed', te.status === 'missed', '#ff6b6b', () => pickStatus('missed'))}
+
+        <View style={group}>
+          <View style={rowSt}>
+            <Text style={{ color: '#f5f7fb', fontSize: 17 }}>{isEv ? 'All-day' : 'Set a time'}</Text>
+            <Switch
+              value={isEv ? !!te.allDay : !te.allDay}
+              onValueChange={v => upd({ allDay: isEv ? v : !v })}
+              trackColor={{ true: '#34c759' }}
+            />
+          </View>
+          {!te.allDay && line}
+          {!te.allDay && (
+            <Pressable onPress={() => upd({ wheelOpen: !wheelOpen })} style={rowSt}>
+              <Text style={{ color: '#f5f7fb', fontSize: 17 }}>Time</Text>
+              <View style={{ backgroundColor: wheelOpen ? '#2a3a55' : '#0f1726', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 6 }}>
+                <Text style={{ color: wheelOpen ? '#7ab8ff' : '#f5f7fb', fontSize: 17 }}>{timeText}</Text>
+              </View>
+            </Pressable>
+          )}
+          {!te.allDay && wheelOpen && (
+            <View style={{ paddingBottom: 10 }}>
+              <TimeRow h={te.h} m={te.m} dur={te.dur} onTime={p => upd(p)} onDur={d => upd({ dur: d })} />
             </View>
+          )}
+        </View>
+
+        {label('Importance')}
+        <View style={group}>
+          {seg(IMPS.map(x => [x[0], x[1], x[2]]), te.imp || 'normal', v => upd({ imp: v === 'normal' ? null : v }))}
+        </View>
+
+        {label('Prep time')}
+        <View style={group}>
+          {seg(PREP_SHORT, te.prep || 0, v => upd({ prep: v }), '#7ab8ff')}
+        </View>
+
+        {isEv && !te.isNew && label('Outcome')}
+        {isEv && !te.isNew && (
+          <View style={group}>
+            {seg([['completed', 'Completed', '#78e2c3'], ['missed', 'Missed', '#ff6b6b']], te.status, pickStatus)}
           </View>
         )}
-        <View style={[s.row, { justifyContent: 'flex-end', marginTop: 12 }]}>
-          {te.kind === 'task' && te.hadTime && <Btn label='Clear time' color='#ff6b6b' onPress={clearTaskTime} />}
-          {te.kind === 'task' && <Btn label='Delete' color='#ff6b6b' onPress={deleteTaskEdit} />}
-          {te.kind === 'event' && !te.isNew && <Btn label='Delete' color='#ff6b6b' onPress={deleteEvent} />}
-          <Btn label='Cancel' color='#b8c5d8' onPress={() => setTimeEdit(null)} />
-          <Btn solid label='Save' onPress={saveTimeEdit} />
-        </View>
+
+        {((te.kind === 'task' && te.hadTime) || te.kind === 'task' || (isEv && !te.isNew)) && (
+          <View style={[group, { marginTop: 24 }]}>
+            {te.kind === 'task' && te.hadTime && red('Clear Time', clearTaskTime)}
+            {te.kind === 'task' && te.hadTime && line}
+            {te.kind === 'task' && red('Delete Task', deleteTaskEdit)}
+            {isEv && !te.isNew && red('Delete Appointment', deleteEvent)}
+          </View>
+        )}
+        <View style={{ height: 12 }} />
       </View>
     );
   };

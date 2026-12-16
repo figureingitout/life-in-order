@@ -3,6 +3,10 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.65', d: 'Dec 16, 2026, 4:15 PM', items: [
+    'The appointment and task editor now looks like the iPhone Calendar: Cancel and Add or Save at the top, the title first, an All-day switch, and the time in one row you tap to show the wheels.',
+    'Importance, Prep time and Outcome are now iPhone-style segmented controls. Delete sits at the bottom in red.',
+  ] },
   { v: 'v0.0.64', d: 'Dec 16, 2026, 4:00 PM', items: [
     'The Day, Notes, Audio and Photos buttons now show at the top of the Audio page too.',
   ] },
