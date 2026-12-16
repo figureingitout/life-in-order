@@ -1,0 +1,281 @@
+import React from 'react';
+import { View, Text, Pressable } from 'react-native';
+import { s } from './styles';
+
+export const CHANGELOG = [
+  { v: 'v0.0.59', d: 'Dec 14, 2026, 10:55 PM', items: [
+    'Swiping between Day, Notes and Audio now slides. The page follows your finger, and a short swipe snaps back.',
+    'The page no longer scrolls while you drag something, so drag and drop is easier to land.',
+    'Every note in the Notes list has a DRAG handle. Drag it onto a Matrix box without opening the note.',
+    'On the Day page, timed tasks, No time yet tasks and Not finished tasks have a DRAG handle. Start dragging and the Matrix appears at the top. Drop a task on a box to move it there.',
+    'Appointments now send a reminder before they start and a Did you make it prompt after they end. When you open the app, it warns you about appointments with no outcome. This needs expo-notifications installed.',
+    'Recordings can run up to 3 hours, show their file size, and can be named while recording. Long recordings are split into 15 minute pieces for the AI.',
+    'If a screen fails, you now see Something went wrong with a Try again button, instead of the app closing.',
+    'Version history now shows the date and time each version was finished. Times are Central.',
+    'This needs testing on your phone.',
+  ] },
+  { v: 'v0.0.58', d: 'Dec 14, 2026, 8:15 AM', items: [
+    'Swipe left from Today to reach Notes, then swipe left again to reach Record and Audio. Swipe right to go back one page at a time.',
+    'Swiping is paused while you hold a green chip to drag it, and the swipe from Notes to Record is off while a note is open for editing.',
+    'This needs testing on your phone: the swipe may compete with scrolling inside the transcript.',
+  ] },
+  { v: 'v0.0.57', d: 'Dec 14, 2026, 1:40 AM', items: [
+    'Shake to undo. Shake the phone twice to bring back the last task or appointment you deleted. A prompt asks you to confirm. It remembers the last 10 deletes and forgets them when you close the app.',
+    'After every delete, a Deleted bar appears for a few seconds with an Undo button, for when shaking is not handy.',
+    'It covers slide to delete, the Delete button on cards, and the Delete button in the time editor. Notes and recordings are not covered. Shake does nothing while you are recording.',
+    'The shake strength needs tuning on your phone.',
+  ] },
+  { v: 'v0.0.56', d: 'Dec 14, 2026, 1:04 AM', items: [
+    'Slide to delete. Drag a row to the left to show a red Delete button, then tap it. A short drag snaps back and nothing is deleted.',
+    'It works on Today (hour rows, all-day appointments, No time yet, Not finished, appointment outcome review), the radar list, tasks inside Matrix boxes, and the Calendar day lists.',
+    'It is not on notes or recordings yet. A delete cannot be taken back until shake to undo arrives.',
+  ] },
+  { v: 'v0.0.55', d: 'Dec 14, 2026, 12:44 AM', items: [
+    'In an open transcript, every speaker block now has a Play button. It plays just that block, from its time stamp to the next one, and turns into Stop while it plays.',
+    'Under Speakers, tap Play all of a name to hear every block by that speaker, one after another.',
+    'Playback stops when you start a recording, edit the transcript, rename a speaker, hide the transcript, redo it or delete the recording. The Play buttons are hidden while Select for tasks is on.',
+    'Block edges follow the transcript time stamps, so they can be a second or two off. This needs testing on your phone.',
+  ] },
+  { v: 'v0.0.54', d: 'Dec 13, 2026, 11:58 PM', items: [
+    'Quick capture now handles a pasted list. If the note has more than one line, each line becomes its own task and the AI sorts every one into a box. A short message tells you how many were added.',
+    'A single line still works as before, with the Move, Date and Undo buttons.',
+  ] },
+  { v: 'v0.0.53', d: 'Dec 13, 2026, 11:50 PM', items: [
+    'Notes now have bullet and numbered lists. In an open note, tap Bullets or Numbers to turn the current line, or every line you have highlighted, into a list. Tap again to turn it off.',
+    'Press return at the end of a list item to start the next one. Numbers count up by themselves. Press return on an empty item to end the list.',
+    'Typing a dash and a space, or 1. and a space, at the start of a line works the same way.',
+  ] },
+  { v: 'v0.0.52', d: 'Dec 13, 2026, 11:41 PM', items: [
+    'Daily capacity in Settings now has a box for your own number of hours, from 0.5 to 24 in half-hour steps. Type it and tap Set. The 6, 8, 10 and 12 presets still work.',
+  ] },
+  { v: 'v0.0.51', d: 'Dec 13, 2026, 4:26 AM', items: [
+    'The Evening recap (or Good morning) card and the This week card now keep the same shape side by side: same height, corners, padding and title style, and both say Show or Hide.',
+  ] },
+  { v: 'v0.0.50', d: 'Dec 13, 2026, 4:12 AM', items: [
+    'Sheets (Feedback, Ask AI, time editor, version list) are easier to swipe down: the grab area at the top is taller and a shorter, slower pull now closes them.',
+  ] },
+  { v: 'v0.0.49', d: 'Dec 13, 2026, 3:46 AM', items: [
+    'Version history in Settings is now a collapsed card at the bottom. Tap it to show every version, tap again to hide.',
+  ] },
+  { v: 'v0.0.48', d: 'Dec 13, 2026, 2:12 AM', items: [
+    'The Matrix now also sits at the top of the Audio page, and the separate Matrix page is gone.',
+    'In an open transcript, tap Select for tasks, then tap the speaker blocks you want. Hold the green chip and drag it onto a Matrix box, or tap a box name, to make one task from everything selected.',
+  ] },
+  { v: 'v0.0.47', d: 'Dec 7, 2026, 11:51 PM', items: [
+    'In an open note, highlight text, or just put the cursor on a line, then hold the green chip and drag it onto a Matrix box to make a task. The note is not changed.',
+    'A highlight over several lines becomes one task. Bullet and number markers are dropped from the title.',
+  ] },
+  { v: 'v0.0.46', d: 'Dec 7, 2026, 10:34 PM', items: [
+    'Daily capacity moved to Settings, right after Available hours.',
+    'On the Notes page, the radar button now appears only when you have Do-now tasks.',
+  ] },
+  { v: 'v0.0.45', d: 'Dec 7, 2026, 10:05 PM', items: [
+    'The Matrix now sits at the top of the Notes page on Today. Tap a box to open it.',
+    'Goals for Today is removed. Radar and capacity stay under the Show button.',
+  ] },
+  { v: 'v0.0.44', d: 'Dec 7, 2026, 9:43 PM', items: [
+    'A yellow banner on Today flags appointments that have ended with no outcome, from the last 14 days.',
+    'Tap Review to mark each one Completed or Missed with a single tap.',
+  ] },
+  { v: 'v0.0.43', d: 'Dec 7, 2026, 9:31 PM', items: [
+    'Mark an appointment Completed or Missed. Open it and tap the outcome, then Save.',
+    'Completed appointments are dimmed and tagged. Missed ones get a red bar and a tag.',
+  ] },
+  { v: 'v0.0.42', d: 'Dec 7, 2026, 8:34 PM', items: [
+    'Tap the version at the top of the app to see every version and what changed.',
+    'The version history in Settings now shows everything at once, with nothing to expand.',
+  ] },
+  { v: 'v0.0.41', d: 'Dec 7, 2026, 7:22 PM', items: [
+    'Recording can now continue while the screen is locked. This needs testing on your phone.',
+    'Version history added to Settings.',
+  ] },
+  { v: 'v0.0.40', d: 'Dec 7, 2026, 6:20 PM', items: [
+    'Changing pages no longer restarts a recording or loses it.',
+    'The consent prompt no longer repeats after you change pages.',
+    'Double-tap the mic to open the Audio page.',
+    'The red mic and timer stay visible on every page while recording.',
+  ] },
+  { v: 'v0.0.39', d: 'Dec 7, 2026, 5:29 PM', items: [
+    'Rename speakers across a whole transcript. The app still showed v0.0.38 on this build.',
+  ] },
+  { v: 'v0.0.38', d: 'Dec 7, 2026, 12:53 PM', items: [
+    'The mic records in place, red with a timer, and a tap stops it.',
+    'Edit a transcript after it is made.',
+  ] },
+  { v: 'v0.0.37', d: 'Dec 6, 2026, 11:08 PM', items: [
+    'New mic button, Audio row and floating day arrows.',
+    'Compact recap cards.',
+    'The date moved onto the title line.',
+    'One-tap recording.',
+  ] },
+  { v: 'v0.0.36', d: 'Dec 6, 2026, 6:56 PM', items: [
+    'Floating New note button.',
+    'Cleaner time editor.',
+    'Notes page layout cleanup.',
+  ] },
+  { v: 'v0.0.35', d: 'Dec 6, 2026, 6:04 PM', items: [
+    'Notes grouped by day, with Today first.',
+    'Record button on Notes.',
+  ] },
+  { v: 'v0.0.34', d: 'Dec 6, 2026, 5:41 PM', items: [
+    'Dark Notes design.',
+    'Drawing inside notes.',
+  ] },
+  { v: 'v0.0.33', d: 'Dec 6, 2026, 3:24 PM', items: [
+    'Notes folders and a full-screen note editor.',
+  ] },
+  { v: 'v0.0.32', d: 'Dec 6, 2026, 2:34 PM', items: [
+    'Matrix and Record moved into the Notes page.',
+  ] },
+  { v: 'v0.0.29 to v0.0.31', d: 'Dec 6, 2026, 12:57 PM to 1:33 PM', items: [
+    'Side-by-side greeting and This week cards.',
+    'Routines hidden from the menu and Ask AI. The code is kept.',
+    'Notes and lists renamed to Notes, and the To Do List removed.',
+  ] },
+  { v: 'v0.0.28', d: 'Dec 6, 2026, 12:32 PM', items: [
+    'This week card with prep reminders and a last-week recap.',
+  ] },
+  { v: 'v0.0.27', d: 'Dec 6, 2026, 12:03 PM', items: [
+    'Importance and prep time on tasks and appointments.',
+  ] },
+  { v: 'v0.0.26', d: 'Dec 6, 2026, 11:50 AM', items: [
+    'Speaker details collapsed on recordings.',
+    'Save audio button on recordings.',
+  ] },
+  { v: 'v0.0.25', d: 'Dec 6, 2026, 11:37 AM', items: [
+    'The Menu button no longer covers controls.',
+  ] },
+  { v: 'v0.0.24', d: 'Dec 6, 2026, 7:00 AM', items: [
+    'Cleaner Today screen.',
+    'Daily intro and evening recap.',
+  ] },
+  { v: 'v0.0.23', d: 'Dec 5, 2026, 11:13 PM', items: [
+    'Sign out in Settings.',
+    'Day arrows moved to the bottom.',
+    'Past and Future labels on days.',
+    'Title on top.',
+    'One overdue alert.',
+  ] },
+  { v: 'v0.0.22', d: 'Dec 5, 2026, 10:43 PM', items: [
+    'Day arrows on Today.',
+    'The list fills the screen.',
+    'Light and dark theme.',
+  ] },
+  { v: 'v0.0.21', d: 'Dec 5, 2026, 10:13 PM', items: [
+    'Drawing in Notes.',
+    'Add appointment on Today.',
+    'Errors shown inside the editor.',
+  ] },
+  { v: 'v0.0.20', d: 'Dec 5, 2026, 10:04 PM', items: [
+    'Only the hour list scrolls on Today.',
+    'Speaker-colored transcript blocks.',
+    'Redo transcript.',
+  ] },
+  { v: 'v0.0.19', d: 'Dec 5, 2026, 7:31 PM', items: [
+    'Swipe to Notes from any screen.',
+    'Long transcript turns split into short paragraphs.',
+  ] },
+  { v: 'v0.0.18', d: 'Dec 5, 2026, 4:05 PM', items: [
+    'Swipe down to close sheets.',
+    'Swipe between Day and Notes.',
+    'Rename recordings, with a larger transcript split by speaker.',
+    'Settings switch for the recording consent reminder.',
+  ] },
+  { v: 'v0.0.17', d: 'Dec 5, 2026, 3:28 PM', items: [
+    'Recordings screen: consent, record up to 1 hour, AI summary and suggested tasks.',
+  ] },
+  { v: 'v0.0.16', d: 'Dec 5, 2026, 12:05 PM', items: [
+    'Settings page with optional available hours.',
+    'Different hours per weekday.',
+    'Hours outside your window hidden or dimmed.',
+    'Optional break.',
+  ] },
+  { v: 'v0.0.15', d: 'Dec 3, 2026, 11:34 AM', items: [
+    'Hour-by-hour Today in 30-minute rows.',
+    'Spinning wheel pickers.',
+    'Fan menu.',
+  ] },
+  { v: 'v0.0.14', d: 'Dec 2, 2026, 11:18 PM', items: [
+    '12-hour times.',
+    'Full-day plan window.',
+    'Edit notes and tasks.',
+    'Code split into modules.',
+  ] },
+  { v: 'v0.0.11', d: 'Nov 30, 2026, 9:21 PM', items: [
+    'Today home tab with an hourly schedule, pinned notes, do-now and overdue.',
+  ] },
+  { v: 'v0.0.10', d: 'Nov 30, 2026, 8:16 PM', items: [
+    'Dark keyboard.',
+    'Bubble buttons on the right.',
+    'Siri setup.',
+    'Refresh when you return to the app.',
+  ] },
+  { v: 'v0.0.9', d: 'Nov 30, 2026, 7:57 PM', items: [
+    'Hour-by-hour daily schedule with task blocks and appointments.',
+  ] },
+  { v: 'v0.0.8', d: 'Nov 30, 2026, 7:39 PM', items: [
+    'Floating Ask AI and Feedback bubble.',
+  ] },
+  { v: 'v0.0.7', d: 'Nov 30, 2026, 7:26 PM', items: [
+    'Calendar tab.',
+    'Due dates.',
+    'Calendar subscription link.',
+  ] },
+  { v: 'v0.0.6', d: 'Nov 30, 2026, 7:02 PM', items: [
+    'Done button.',
+    'Completed list.',
+    'Report tab.',
+  ] },
+  { v: 'v0.0.5', d: 'Nov 30, 2026, 3:15 PM', items: [
+    'Inbox removed.',
+    'AI capture straight into a box, with undo, adjust and learning.',
+  ] },
+  { v: 'v0.0.4', d: 'Nov 30, 2026, 1:56 PM', items: [
+    'Thumb-friendly layout.',
+    'Bigger buttons.',
+    'Quick capture bar.',
+  ] },
+  { v: 'v0.0.3', d: 'Nov 30, 2026, 1:40 PM', items: [
+    'Saved routines.',
+    'AI day plan and routine suggestions.',
+  ] },
+  { v: 'v0.0.2', d: 'Nov 30, 2026, 1:11 PM', items: [
+    'Personal Gemini key option.',
+    'Clearer AI errors.',
+  ] },
+  { v: 'v0.0.1', d: 'Nov 29, 2026, 11:19 PM', items: [
+    'Login.',
+    'Saving to Supabase.',
+    'AI sort and review.',
+  ] },
+];
+
+export function VersionList({ noTitle }) {
+  return (
+    <View>
+      {!noTitle && <Text style={s.cardTitle}>Version history</Text>}
+      {CHANGELOG.map(e => (
+        <View key={e.v} style={{ marginTop: 14 }}>
+          <Text style={s.body}>{e.v}</Text>
+          {!!e.d && <Text style={[s.small, { marginTop: 2, color: '#7ab8ff' }]}>{'Finished ' + e.d}</Text>}
+          {e.items.map((t, i) => (
+            <Text key={i} style={[s.small, { marginTop: 2 }]}>{'- ' + t}</Text>
+          ))}
+        </View>
+      ))}
+    </View>
+  );
+}
+
+export default function VersionHistory() {
+  const [open, setOpen] = React.useState(false);
+  return (
+    <View style={s.card}>
+      <Pressable onPress={() => setOpen(o => !o)} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+        <Text style={s.cardTitle}>Version history</Text>
+        <Text style={s.small}>{open ? 'Hide' : 'Show'}</Text>
+      </Pressable>
+      {open && <VersionList noTitle />}
+    </View>
+  );
+}
