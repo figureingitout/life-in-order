@@ -24,6 +24,7 @@ import ErrorBoundary from './src/ErrorBoundary';
 import { syncAlerts, endedNoOutcome } from './src/Alerts';
 import DatePick from './src/DatePick';
 import Search from './src/Search';
+import { guessMode, askKind } from './src/ask';
 import { REPEATS, kindOf, ruleFor, nextDate, nextAfter, copyTo, lastOf, missing } from './src/repeat';
 import RecClock from './src/RecClock';
 import { easeLists } from './src/motion';
@@ -60,24 +61,70 @@ const fetchAll = async query => {
   }
 };
 
+const BAR_MODES = [
+  { id: 'add', label: 'Add', go: 'Add' },
+  { id: 'find', label: 'Search', go: 'Search' },
+  { id: 'ask', label: 'Ask AI', go: 'Ask' },
+];
+// The one bar for adding, searching and asking. It guesses which one, and the choices above it change that.
 function CaptureBar({ busy, draft, onSubmit, mic, recording }) {
   const [text, setText] = useState(draft.current);
+  const [picked, setPicked] = useState(null);
+  const [focus, setFocus] = useState(false);
+  const blurT = useRef(null);
+  useEffect(() => () => clearTimeout(blurT.current), []);
+  const has = !!text.trim();
+  const mode = picked || guessMode(text);
   const change = v => {
     draft.current = v;
     setText(v);
+    if (!v.trim()) setPicked(null);
   };
   const submit = () => {
     const v = text;
-    if (!v.trim() || busy) return;
+    if (busy || (!v.trim() && !picked) || (!v.trim() && mode === 'add')) return;
     draft.current = '';
     setText('');
-    onSubmit(v);
+    setPicked(null);
+    onSubmit(v.trim(), mode);
+  };
+  const pick = id => {
+    // With nothing typed, Search and Ask AI open straight away.
+    if (!has && id !== 'add') {
+      setPicked(null);
+      return onSubmit('', id);
+    }
+    return setPicked(id);
   };
   return (
-    <View style={s.capture}>
-      <Input style={[s.input, { flex: 1, marginBottom: 0, marginRight: 8 }]} placeholder={busy ? 'Sorting...' : 'Quick capture (AI sorts it)'} placeholderTextColor='#8693a8' value={text} onChangeText={change} onSubmitEditing={submit} returnKeyType='done' editable={!busy} />
-      {busy ? <ActivityIndicator color='#78e2c3' style={{ marginRight: 8 }} /> : text.trim() ? <Btn solid label='Capture' onPress={submit} /> : null}
-      {(recording || (!busy && !text.trim())) && mic}
+    <View>
+      {(focus || has) && !busy && (
+        <View style={{ flexDirection: 'row', paddingHorizontal: 16, paddingTop: 8, backgroundColor: '#0c1220' }}>
+          {BAR_MODES.map(m => (
+            <Pressable key={m.id} onPress={() => pick(m.id)} accessibilityRole='button' accessibilityState={{ selected: mode === m.id }} style={{ flex: 1, marginRight: m.id === 'ask' ? 0 : 8 }}>
+              <View style={{ minHeight: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: mode === m.id ? '#78e2c3' : '#172133' }}>
+                <Text style={{ color: mode === m.id ? '#10241f' : '#b8c5d8', fontSize: 15, fontWeight: '700' }}>{m.label}</Text>
+              </View>
+            </Pressable>
+          ))}
+        </View>
+      )}
+      <View style={s.capture}>
+        <Input
+          style={[s.input, { flex: 1, marginBottom: 0, marginRight: 8 }]}
+          placeholder={busy ? 'Sorting...' : 'Add, search or ask'}
+          placeholderTextColor='#8693a8'
+          value={text}
+          onChangeText={change}
+          onFocus={() => { clearTimeout(blurT.current); setFocus(true); }}
+          onBlur={() => { blurT.current = setTimeout(() => setFocus(false), 250); }}
+          onSubmitEditing={submit}
+          returnKeyType={mode === 'find' ? 'search' : 'done'}
+          editable={!busy}
+        />
+        {busy ? <ActivityIndicator color='#78e2c3' style={{ marginRight: 8 }} /> : has ? <Btn solid label={BAR_MODES.find(m => m.id === mode).go} onPress={submit} /> : null}
+        {(recording || (!busy && !has)) && mic}
+      </View>
     </View>
   );
 }
@@ -290,6 +337,7 @@ function AppMain() {
   const savingRef = useRef(false);
   const [refreshing, setRefreshing] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQ, setSearchQ] = useState('');
   const [reloadTick, setReloadTick] = useState(0);
   const overRef = useRef(null);
   const pendDate = useRef(null);
@@ -990,7 +1038,8 @@ function AppMain() {
     return !!hitNow;
   };
 
-  const askAI = async mode => {
+  const askAI = async (mode, said) => {
+    const askText = said == null ? aiText : said;
     setAiBusy(true);
     setAiErr('');
     setAiOut([]);
@@ -1002,14 +1051,14 @@ function AppMain() {
     const open = tasks.filter(t => !t.done).map(t => ({ task_id: t.id, title: t.title, quadrant: t.quadrant, area: t.area, due_date: t.due_date || null, start_time: t.start_time || null, duration_min: t.duration_min || null }));
     const todayEvents = events.filter(e => e.event_date === todayS).map(e => ({ title: e.title, start_time: e.start_time || null, duration_min: e.duration_min }));
     let body;
-    if (mode === 'sort') body = { mode, text: aiText };
+    if (mode === 'sort') body = { mode, text: askText };
     else if (mode === 'review') body = { mode, tasks: open };
     else if (mode === 'plan') {
       const w = dayWin(hrs, todayS);
       const hm = m => hhmm(Math.floor(m / 60), m % 60);
       const av = !w ? null : w.off ? { off: true } : { start: hm(w.start), end: hm(w.end), break_start: hrs.breaks ? hm(hrs.breakStart) : null, break_minutes: hrs.breaks ? hrs.breakLen : null };
-      body = { mode, text: aiText, tasks: open, events: todayEvents, available: av };
-    } else body = { mode, text: aiText, routines: routines.map(r => ({ title: r.title, steps: r.steps.map(x => x.title) })) };
+      body = { mode, text: askText, tasks: open, events: todayEvents, available: av };
+    } else body = { mode, text: askText, routines: routines.map(r => ({ title: r.title, steps: r.steps.map(x => x.title) })) };
     body.today = todayS;
     body.weekday = WEEKDAYS[now.getDay()];
     const opts = { body };
@@ -1148,7 +1197,6 @@ function AppMain() {
   const quad = sel ? qOf(sel) : null;
   const inQuad = qid => tasks.filter(t => t.quadrant === qid);
   const openCount = tasks.filter(t => !t.done).length;
-  const showCapture = tab === 'Matrix' || tab === 'Today';
   const otherArea = a => (a === 'Work' ? 'Personal' : 'Work');
   const feedUrl = feedToken ? SUPABASE_URL + '/functions/v1/calendar-feed?t=' + feedToken : '';
   const siriUrl = SUPABASE_URL + '/functions/v1/siri-capture';
@@ -1178,6 +1226,20 @@ function AppMain() {
     // Let search close first, so the next sheet can open.
     setTimeout(() => (kind === 'task' ? openTaskTime(x, true) : openEditEvent(x)), 450);
     return undefined;
+  };
+  // Everything typed in the bar at the bottom comes through here.
+  const barSubmit = (text, mode) => {
+    if (mode === 'add') return captureNote(text, false);
+    Keyboard.dismiss();
+    if (mode === 'find') {
+      setSearchQ(text);
+      return setSearchOpen(true);
+    }
+    setAiText(text);
+    openSheet('ai');
+    if (!text) return undefined;
+    if (openCount === 0) return setAiErr('You have no open tasks to ask about yet.');
+    return askAI(askKind(text), text);
   };
   const micTap = () => {
     buzzLift();
@@ -1737,11 +1799,7 @@ function AppMain() {
           <Text style={[s.brand, { marginBottom: 0 }]}>{'LIFE / IN ORDER  ' + VERSION}</Text>
         </Pressable>
         <View style={{ flexDirection: 'row' }}>
-          {[['Search', () => setSearchOpen(true)], ['Ask AI', () => openSheet('ai')]].map(x => (
-            <Pressable key={x[0]} onPress={x[1]} accessibilityRole='button' style={({ pressed }) => ({ minHeight: 44, justifyContent: 'center', paddingLeft: 16, opacity: pressed ? 0.6 : 1 })}>
-              <Text style={{ color: '#7ab8ff', fontSize: 16, fontWeight: '700' }}>{x[0]}</Text>
-            </Pressable>
-          ))}
+          <View style={{ height: 44 }} />
         </View>
       </View>
       <View style={{ flexDirection: 'row', alignItems: 'center' }}>
@@ -1936,10 +1994,7 @@ function AppMain() {
           </View>
         )}
 
-        {showCapture && <CaptureBar busy={capBusy} draft={capDraft} onSubmit={v => captureNote(v, false)} mic={micEl} recording={recState.rec} />}
-        {!showCapture && (
-          <View style={[s.capture, { justifyContent: 'flex-end' }]}>{micEl}</View>
-        )}
+        <CaptureBar busy={capBusy} draft={capDraft} onSubmit={barSubmit} mic={micEl} recording={recState.rec} />
       </KeyboardAvoidingView>
       <TabBar active={tab === 'Matrix' || tab === 'Recordings' ? 'Today' : tab} onSelect={tabSelect} />
 
@@ -2006,7 +2061,7 @@ function AppMain() {
           <KeyboardAvoidingView style={{ flex: 1, justifyContent: 'flex-end' }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
             <Pressable style={{ flex: 1, minHeight: 60 }} onPress={() => setSearchOpen(false)} accessibilityLabel='Close search' />
             <SwipeSheet onClose={() => setSearchOpen(false)} header={<View style={{ height: 8 }} />}>
-              <Search supabase={supabase} tasks={tasks} events={events} notes={pins} onPick={pickFound} />
+              <Search key={searchQ} initial={searchQ} today={today} supabase={supabase} tasks={tasks} events={events} notes={pins} onPick={pickFound} />
             </SwipeSheet>
           </KeyboardAvoidingView>
         </View>

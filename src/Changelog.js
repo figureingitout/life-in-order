@@ -3,6 +3,11 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.90', d: 'Dec 16, 2026', items: [
+    'One bar for everything: type in the box at the bottom to add something, search, or ask the AI. It is on every screen.',
+    'It guesses what you want as you type. Tap Add, Search or Ask above the box to change it.',
+    'Search understands simple questions, such as "when is my dentist appointment" or "what do I have tomorrow".',
+  ] },
   { v: 'v0.0.89', d: 'Dec 16, 2026', items: [
     'If a recording cannot start or save, a message now pops up on whatever screen you are on.',
   ] },
