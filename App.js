@@ -53,6 +53,18 @@ const FAN_ITEMS = [
   { key: 'feedback', label: 'Feedback', color: '#ffd180' },
 ];
 
+// Supabase sends at most 1,000 rows at a time, so ask for the next batch until there are no more.
+const PAGE = 1000;
+const fetchAll = async query => {
+  const rows = [];
+  for (let from = 0; ; from += PAGE) {
+    const r = await query().range(from, from + PAGE - 1);
+    if (r.error) return r;
+    rows.push(...r.data);
+    if (r.data.length < PAGE) return { data: rows, error: null };
+  }
+};
+
 function CaptureBar({ busy, draft, onSubmit }) {
   const [text, setText] = useState(draft.current);
   const change = v => {
@@ -292,15 +304,15 @@ function AppMain() {
   const load = useCallback(async () => {
     const seq = seqRef.current;
     const [t, n, r, c, f, sr, pn, lg, ev] = await Promise.all([
-      supabase.from('life_tasks').select('*').order('created_at'),
+      fetchAll(() => supabase.from('life_tasks').select('*').order('created_at').order('id')),
       supabase.from('life_inbox').select('*').order('created_at'),
       supabase.from('life_routines').select('*, life_routine_steps(*)').order('created_at'),
       supabase.from('life_corrections').select('*').order('created_at', { ascending: false }).limit(30),
       supabase.from('life_feed_tokens').select('token').maybeSingle(),
       supabase.from('life_siri_tokens').select('token').maybeSingle(),
-      supabase.from('life_notes').select('*').order('created_at'),
+      fetchAll(() => supabase.from('life_notes').select('*').order('created_at').order('id')),
       supabase.from('life_routine_log').select('*').order('completed_at', { ascending: false }).limit(1000),
-      supabase.from('life_events').select('*').order('event_date'),
+      fetchAll(() => supabase.from('life_events').select('*').order('event_date').order('id')),
     ]);
     if (pendRef.current > 0 || seq !== seqRef.current) {
       // Something was changed while this was loading, so these lists are already out of date.

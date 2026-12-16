@@ -3,6 +3,9 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.68', d: 'Dec 16, 2026', items: [
+    'No more limit on how many tasks, appointments and notes the app can load. Before, anything past 1,000 could have gone missing from the screen.',
+  ] },
   { v: 'v0.0.67', d: 'Dec 16, 2026', items: [
     'Quick capture never loses what you typed. With no connection, the task is kept on this phone and sent when you are back online.',
     'If the app closes while a capture is being sorted, it asks you about it the next time you open it.',
