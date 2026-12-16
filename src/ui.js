@@ -65,13 +65,13 @@ export function Stat({ label, value }) {
   );
 }
 
-export function BarRow({ label, value, max, color }) {
+export function BarRow({ label, value, max, color, right }) {
   const pct = max > 0 ? Math.round((value / max) * 100) : 0;
   return (
     <View style={{ marginBottom: 10 }}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
         <Text style={s.small}>{label}</Text>
-        <Text style={s.small}>{value}</Text>
+        <Text style={s.small}>{right || value}</Text>
       </View>
       <View style={s.barTrack}>
         <View style={{ width: pct + '%', height: 10, borderRadius: 5, backgroundColor: color }} />

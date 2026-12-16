@@ -3,6 +3,11 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.121', d: 'Dec 16, 2026', items: [
+    'Report has an Advanced screen. Tap Advanced at the top for an in-depth report of the last week, month, quarter or year.',
+    'It shows added and finished tasks, how long they take, what is late, your boxes, Work and Personal, your busiest times, appointments, hours booked, and what you captured.',
+    'The simple report is still there, just as it was.',
+  ] },
   { v: 'v0.0.120', d: 'Dec 16, 2026', items: [
     'While recording, the Record button swaps its colors (a green ring and green microphone) instead of turning red. The timer under it is green too.',
   ] },

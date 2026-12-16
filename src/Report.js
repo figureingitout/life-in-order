@@ -1,10 +1,23 @@
 import React, { useState } from 'react';
 import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
-import { Stat, BarRow } from './ui';
+import { Stat, BarRow, Segmented } from './ui';
+import ReportAdvanced from './ReportAdvanced';
 import { Q, dayKey, shortDate } from './util';
 
-export default function Report({ tasks, openCount }) {
+export default function Report({ tasks, openCount, advanced }) {
+  const [page, setPage] = useState('simple');
+  return (
+    <View>
+      <View style={{ marginBottom: 12 }}>
+        <Segmented items={[{ id: 'simple', label: 'Simple' }, { id: 'advanced', label: 'Advanced' }]} value={page} onChange={setPage} />
+      </View>
+      {page === 'simple' ? <Simple tasks={tasks} openCount={openCount} /> : <ReportAdvanced tasks={tasks} {...advanced} />}
+    </View>
+  );
+}
+
+function Simple({ tasks, openCount }) {
   const [more, setMore] = useState(false);
   const now = new Date();
   const sod = new Date(now.getFullYear(), now.getMonth(), now.getDate());

@@ -1824,7 +1824,7 @@ function AppMain() {
 
       {tab === 'Calendar' && renderCalendar()}
 
-      {tab === 'Report' && <Report tasks={tasks} openCount={openCount} />}
+      {tab === 'Report' && <Report tasks={tasks} openCount={openCount} advanced={{ events, notes: pins, hrs, cap, supabase, reloadTick, onOpenTask: t => openTaskTime(t, true) }} />}
 
       {tab === 'Settings' && (
         <View>
