@@ -1749,20 +1749,6 @@ function AppMain() {
           <Text style={[s.title, { marginBottom: 0 }]} numberOfLines={1}>{tab === 'Today' ? dayTitle : tab}</Text>
           {tab === 'Today' && <Text style={[s.small, { fontSize: 15 }]} numberOfLines={1}>{dayHeading}</Text>}
         </View>
-        {pageLocked && (
-          <>
-            {viewOff !== 0 && (
-              <Pressable onPress={() => setViewOff(0)} accessibilityRole='button' accessibilityLabel='Back to today' style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 10 }}>
-                <Text style={{ color: '#ffd180', fontSize: 16, fontWeight: '700' }}>Today</Text>
-              </Pressable>
-            )}
-            {[[-1, '\u2039', 'Previous day'], [1, '\u203a', 'Next day']].map(x => (
-              <Pressable key={x[0]} onPress={() => setViewOff(v => v + x[0])} accessibilityRole='button' accessibilityLabel={x[2]} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
-                <Text style={{ color: '#78e2c3', fontSize: 32, lineHeight: 36, fontWeight: '500' }}>{x[1]}</Text>
-              </Pressable>
-            ))}
-          </>
-        )}
       </View>
       {tab === 'Matrix' && !quad && <Text style={s.muted}>{openCount + ' open tasks. Tap a box to open it.'}</Text>}
     </View>
@@ -1937,6 +1923,18 @@ function AppMain() {
         )}
 
         <UndoBar undo={undo} hidden={!!pending || !!placed} />
+
+        {pageLocked && !pending && !placed && (
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 4 }}>
+            {[[-1, '\u2039', 'Previous day'], [0, 'Back to today', 'Back to today'], [1, '\u203a', 'Next day']].map(x => (x[0] === 0 && viewOff === 0 ? <View key={0} /> : (
+              <Pressable key={x[0]} onPress={() => setViewOff(v => (x[0] === 0 ? 0 : v + x[0]))} accessibilityRole='button' accessibilityLabel={x[2]} style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}>
+                <View style={{ minWidth: 72, height: 44, paddingHorizontal: 14, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: '#172133' }}>
+                  <Text style={x[0] === 0 ? { color: '#ffd180', fontSize: 16, fontWeight: '700' } : { color: '#78e2c3', fontSize: 32, lineHeight: 36, fontWeight: '500' }}>{x[1]}</Text>
+                </View>
+              </Pressable>
+            )))}
+          </View>
+        )}
 
         {showCapture && <CaptureBar busy={capBusy} draft={capDraft} onSubmit={v => captureNote(v, false)} mic={micEl} recording={recState.rec} />}
         {!showCapture && recState.rec && (

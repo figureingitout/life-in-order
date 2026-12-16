@@ -3,6 +3,10 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.87', d: 'Dec 16, 2026', items: [
+    'The day arrows on Today are now at the bottom, just above Quick capture. The button back to today sits between them.',
+    'Removed the "+ Add" button from Today. Tap an empty time to add an appointment.',
+  ] },
   { v: 'v0.0.86', d: 'Dec 16, 2026', items: [
     'Swiping sideways in Settings, Calendar or Report no longer jumps to Notes. Swiping between pages only works inside Today.',
   ] },

@@ -242,11 +242,8 @@ export default function TodayScreen({
               {dayOff ? 'Day off in your available hours' : dayLoad.hours.toFixed(1) + ' of ' + (availH % 1 === 0 ? availH : availH.toFixed(1)) + ' h ' + (hrs.on ? 'available' : 'booked')}
             </Text>
             {dayLoad.over > 0 && <Text style={[s.small, { color: '#ff9797' }]}>{dayLoad.over + (dayLoad.over > 1 ? ' overlaps' : ' overlap')}</Text>}
-            <Pressable onPress={() => openNewEvent(null, day)} accessibilityRole='button' style={({ pressed }) => ({ minHeight: 44, justifyContent: 'center', paddingLeft: 16, opacity: pressed ? 0.6 : 1 })}>
-              <Text style={{ color: '#7ab8ff', fontSize: 16, fontWeight: '700' }}>+ Add</Text>
-            </Pressable>
           </View>
-          <View style={[s.barTrack, { height: 6 }]}>
+          <View style={[s.barTrack, { height: 6, marginTop: 6 }]}>
             <View style={{ width: Math.min(100, Math.round(pct * 100)) + '%', height: 6, borderRadius: 3, backgroundColor: loadColor }} />
           </View>
           {pct > 1 && !dayOff && (
