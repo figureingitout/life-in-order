@@ -3,6 +3,9 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.120', d: 'Dec 16, 2026', items: [
+    'While recording, the Record button swaps its colors (a green ring and green microphone) instead of turning red. The timer under it is green too.',
+  ] },
   { v: 'v0.0.119', d: 'Dec 16, 2026', items: [
     'Double tap the Record button on any screen to open Audio. It does not start or stop a recording.',
     'One tap still starts or stops recording, after a very short wait to see if you tap again.',

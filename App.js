@@ -1283,7 +1283,7 @@ function AppMain() {
     }, 300);
     return undefined;
   };
-  const micInk = recState.rec ? '#ffffff' : '#10241f';
+  const micInk = recState.rec ? '#78e2c3' : '#10241f';
 
   const topFor = d => tasks.filter(t => t.top_date === d);
   const toggleTop = t => {
@@ -1890,14 +1890,14 @@ function AppMain() {
 
   const micEl = (
     <Pressable onPress={micTap} accessibilityRole='button' accessibilityLabel={recState.rec ? 'Stop recording' : 'Start recording'} accessibilityHint='Tap twice quickly to open Audio' hitSlop={8} style={{ alignSelf: 'stretch', alignItems: 'center', marginTop: -12 }}>
-      <View style={{ width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center', backgroundColor: recState.rec ? '#ff4d4d' : '#78e2c3' }}>
+      <View style={{ width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center', backgroundColor: recState.rec ? '#0c1220' : '#78e2c3', borderWidth: 3, borderColor: '#78e2c3' }}>
         <View style={{ width: 20, height: 24 }}>
           <View style={{ position: 'absolute', top: 0, left: 5, width: 10, height: 15, borderRadius: 5, backgroundColor: micInk }} />
           <View style={{ position: 'absolute', top: 7, left: 1, width: 18, height: 10, borderBottomLeftRadius: 9, borderBottomRightRadius: 9, borderWidth: 2, borderTopWidth: 0, borderColor: micInk }} />
           <View style={{ position: 'absolute', top: 17, left: 9, width: 2, height: 5, backgroundColor: micInk }} />
         </View>
       </View>
-      {recState.rec ? <RecClock clock={recClock} style={{ color: '#ff9797', fontSize: 11, fontWeight: '800' }} /> : <Text style={{ color: '#92a2b9', fontSize: 11, fontWeight: '600' }}>Record</Text>}
+      {recState.rec ? <RecClock clock={recClock} style={{ color: '#78e2c3', fontSize: 11, fontWeight: '800' }} /> : <Text style={{ color: '#92a2b9', fontSize: 11, fontWeight: '600' }}>Record</Text>}
     </Pressable>
   );
 
