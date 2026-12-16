@@ -4,18 +4,18 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { SafeAreaView, View, Text, Pressable, ScrollView, StatusBar, ActivityIndicator, KeyboardAvoidingView, Platform, Linking, Modal, AppState, PanResponder, Animated, Alert, useWindowDimensions, useColorScheme } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient } from '@supabase/supabase-js';
-import { Q, qOf, WEEKDAYS, MONTHS, pad, toStr, fromStr, addDays, niceDate, shortDate, clamp, hhmm, rangeStr, CAPS, SLOTS, slotMin, slotText, loadOf } from './src/util';
+import { Q, qOf, WEEKDAYS, MONTHS, toStr, fromStr, addDays, niceDate, shortDate, clamp, hhmm, rangeStr, SLOTS, slotMin, slotText } from './src/util';
 import { s } from './src/styles';
 import { Input, Btn } from './src/ui';
 import Report from './src/Report';
 import Fan from './src/Fan';
-import Settings, { mergeHours, dayWin, isAvail, availHours } from './src/Settings';
+import Settings, { mergeHours, dayWin, isAvail } from './src/Settings';
 import Recorder from './src/Recorder';
 import SwipeSheet from './src/SwipeSheet';
 import SwipeRow from './src/SwipeRow';
-import DrawEditor, { DrawingView } from './src/Draw';
+import DrawEditor from './src/Draw';
 import TodayScreen from './src/TodayScreen';
-import { TimeWheels, LengthWheel, TimeRow } from './src/Wheel';
+import { TimeRow } from './src/Wheel';
 import { AIPanel, FeedbackPanel, SiriPanel } from './src/Panels';
 import { VersionList } from './src/Changelog';
 import { useUndo, UndoBar } from './src/undo';
@@ -23,7 +23,7 @@ import ErrorBoundary from './src/ErrorBoundary';
 import { syncAlerts, endedNoOutcome } from './src/Alerts';
 import DatePick from './src/DatePick';
 
-const VERSION = 'v0.0.61';
+const VERSION = 'v0.0.62';
 const KEY_STORE = 'life_in_order_gemini_key';
 const CAP_STORE = 'life_in_order_capacity';
 const HRS_STORE = 'life_in_order_hours';
@@ -51,6 +51,27 @@ const FAN_ITEMS = [
   { key: 'ai', label: 'Ask AI', color: '#78e2c3' },
   { key: 'feedback', label: 'Feedback', color: '#ffd180' },
 ];
+
+function CaptureBar({ busy, draft, onSubmit }) {
+  const [text, setText] = useState(draft.current);
+  const change = v => {
+    draft.current = v;
+    setText(v);
+  };
+  const submit = () => {
+    const v = text;
+    if (!v.trim() || busy) return;
+    draft.current = '';
+    setText('');
+    onSubmit(v);
+  };
+  return (
+    <View style={s.capture}>
+      <Input style={[s.input, { flex: 1, marginBottom: 0, marginRight: 8 }]} placeholder={busy ? 'Sorting...' : 'Quick capture (AI sorts it)'} placeholderTextColor='#8693a8' value={text} onChangeText={change} onSubmitEditing={submit} returnKeyType='done' editable={!busy} />
+      {busy ? <ActivityIndicator color='#78e2c3' /> : <Btn solid label='Capture' onPress={submit} />}
+    </View>
+  );
+}
 
 function AppMain() {
   const scrollRef = useRef(null);
@@ -175,6 +196,7 @@ function AppMain() {
   const tileRefs = useRef({});
   const tileRects = useRef({});
   const dragTask = useRef(null);
+  const measureAt = useRef(0);
   const alertedRef = useRef(false);
   const [cap, setCap] = useState(8);
   const [hrs, setHrsState] = useState(() => mergeHours(null));
@@ -186,7 +208,7 @@ function AppMain() {
   const [err, setErr] = useState('');
   const [text, setText] = useState('');
   const [area, setArea] = useState('Personal');
-  const [nText, setNText] = useState('');
+  const capDraft = useRef('');
   const [rText, setRText] = useState('');
   const [drafts, setDrafts] = useState({});
   const [dateFor, setDateFor] = useState(null);
@@ -257,34 +279,35 @@ function AppMain() {
   }, [tab, sel, page, notesView, calSel, viewOff]);
 
   const load = useCallback(async () => {
-    const t = await supabase.from('life_tasks').select('*').order('created_at');
-    const n = await supabase.from('life_inbox').select('*').order('created_at');
-    const r = await supabase.from('life_routines').select('*, life_routine_steps(*)').order('created_at');
-    const c = await supabase.from('life_corrections').select('*').order('created_at', { ascending: false }).limit(30);
-    const f = await supabase.from('life_feed_tokens').select('token').maybeSingle();
-    const sr = await supabase.from('life_siri_tokens').select('token').maybeSingle();
-    const pn = await supabase.from('life_notes').select('*').order('created_at');
-    const lg = await supabase.from('life_routine_log').select('*').order('completed_at', { ascending: false }).limit(1000);
-    const ev = await supabase.from('life_events').select('*').order('event_date');
+    const [t, n, r, c, f, sr, pn, lg, ev] = await Promise.all([
+      supabase.from('life_tasks').select('*').order('created_at'),
+      supabase.from('life_inbox').select('*').order('created_at'),
+      supabase.from('life_routines').select('*, life_routine_steps(*)').order('created_at'),
+      supabase.from('life_corrections').select('*').order('created_at', { ascending: false }).limit(30),
+      supabase.from('life_feed_tokens').select('token').maybeSingle(),
+      supabase.from('life_siri_tokens').select('token').maybeSingle(),
+      supabase.from('life_notes').select('*').order('created_at'),
+      supabase.from('life_routine_log').select('*').order('completed_at', { ascending: false }).limit(1000),
+      supabase.from('life_events').select('*').order('event_date'),
+    ]);
     const bad = t.error || n.error || r.error || c.error || f.error || sr.error || pn.error || lg.error || ev.error;
-    if (bad) setErr(bad.message);
-    else {
-      setTasks(t.data);
-      setNotes(n.data);
-      setCorrections(c.data);
-      setEvents(ev.data);
-      setPins(pn.data);
-      setRoutineLog(lg.data);
-      setFeedToken(f.data ? f.data.token : null);
-      setSiriToken(sr.data ? sr.data.token : null);
+    if (!t.error) setTasks(t.data);
+    if (!n.error) setNotes(n.data);
+    if (!c.error) setCorrections(c.data);
+    if (!ev.error) setEvents(ev.data);
+    if (!pn.error) setPins(pn.data);
+    if (!lg.error) setRoutineLog(lg.data);
+    if (!f.error) setFeedToken(f.data ? f.data.token : null);
+    if (!sr.error) setSiriToken(sr.data ? sr.data.token : null);
+    if (!r.error) {
       setRoutines(
         r.data.map(x => ({
           ...x,
           steps: (x.life_routine_steps || []).slice().sort((a, b) => a.position - b.position),
         }))
       );
-      setErr('');
     }
+    setErr(bad ? bad.message : '');
   }, []);
 
   useEffect(() => {
@@ -523,12 +546,6 @@ function AppMain() {
     return true;
   };
 
-  const submitCapture = () => {
-    const v = nText;
-    if (!v.trim() || capBusy) return;
-    setNText('');
-    captureNote(v, false);
-  };
   const submitCalendarAdd = () => {
     const v = calText;
     if (!v.trim() || capBusy) return;
@@ -701,7 +718,11 @@ function AppMain() {
   const onDragMove = (x, y) => {
     const over = hitTile(x, y);
     setDrag(d => (d ? { ...d, x, y, over } : d));
-    measureTiles();
+    const nowMs = Date.now();
+    if (nowMs - measureAt.current > 200) {
+      measureAt.current = nowMs;
+      measureTiles();
+    }
   };
   const onDragEndCore = (x, y, t) => {
     const over = x >= 0 ? hitTile(x, y) : null;
@@ -1113,18 +1134,6 @@ function AppMain() {
         </View>
       </View>
     </SwipeRow>
-  );
-
-  const miniRow = (t, tag, actions) => (
-    <View key={t.id} style={s.task}>
-      <Text style={s.body}>{t.title}</Text>
-      {!!tag && <Text style={[s.small, { color: '#ff9797' }]}>{tag}</Text>}
-      <View style={[s.row, { justifyContent: 'flex-end' }]}>
-        {actions.map((a, i) => (
-          <Btn key={i} solid={a.solid} label={a.label} color={a.color} onPress={a.onPress} />
-        ))}
-      </View>
-    </View>
   );
 
   const rowEntry = x => {
@@ -1547,12 +1556,7 @@ function AppMain() {
 
         <UndoBar undo={undo} hidden={!!pending || !!placed} />
 
-        {showCapture && (
-          <View style={s.capture}>
-            <Input style={[s.input, { flex: 1, marginBottom: 0, marginRight: 8 }]} placeholder={capBusy ? 'Sorting...' : 'Quick capture (AI sorts it)'} placeholderTextColor='#8693a8' value={nText} onChangeText={setNText} onSubmitEditing={submitCapture} returnKeyType='done' editable={!capBusy} />
-            {capBusy ? <ActivityIndicator color='#78e2c3' /> : <Btn solid label='Capture' onPress={submitCapture} />}
-          </View>
-        )}
+        {showCapture && <CaptureBar busy={capBusy} draft={capDraft} onSubmit={v => captureNote(v, false)} />}
       </KeyboardAvoidingView>
 
       {(tab === 'Today' || recState.rec) && !noteEditing && (
