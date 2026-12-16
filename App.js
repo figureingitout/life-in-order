@@ -1057,7 +1057,7 @@ function AppMain() {
     if (geminiKey) opts.headers = { 'x-gemini-key': geminiKey };
     const { data, error } = await supabase.functions.invoke('ai-ask', opts);
     setAiBusy(false);
-    if (data && data.answer) return setAiAnswer({ q, text: data.answer });
+    if (data && data.answer) return setAiAnswer({ q, text: data.answer, items: Array.isArray(data.items) ? data.items : [] });
     let j = data;
     if (error && error.context && error.context.json) {
       try { j = await error.context.json(); } catch (e) {}
@@ -1254,6 +1254,13 @@ function AppMain() {
     // Let search close first, so the next sheet can open.
     setTimeout(() => (kind === 'task' ? openTaskTime(x, true) : openEditEvent(x)), 450);
     return undefined;
+  };
+  // Opens something listed under an Ask AI answer.
+  const pickAnswer = it => {
+    const row = it.kind === 'task' ? tasks.find(t => t.id === it.id) : it.kind === 'event' ? events.find(e => e.id === it.id) : null;
+    if ((it.kind === 'task' || it.kind === 'event') && !row) return setAiErr('That item is no longer in the app.');
+    setSheet(null);
+    return pickFound({ note: 'notes', recording: 'record', photo: 'photos' }[it.kind] || it.kind, row);
   };
   // Everything typed in the bar at the bottom comes through here.
   const barFeedback = async text => {
@@ -1834,7 +1841,7 @@ function AppMain() {
     );
   };
 
-  const aiProps = { aiAnswer, askAnswer, aiErr, aiBusy, aiText, setAiText, askAI, openCount, aiSummary, aiOut, approve, reject, aiPlan, setAiPlan, approvePlan, approveAllPlan, aiRoutines, approveRoutine, rejectRoutine, geminiKey, keyDraft, setKeyDraft, saveKey, clearKey };
+  const aiProps = { aiAnswer, askAnswer, pickAnswer, aiErr, aiBusy, aiText, setAiText, askAI, openCount, aiSummary, aiOut, approve, reject, aiPlan, setAiPlan, approvePlan, approveAllPlan, aiRoutines, approveRoutine, rejectRoutine, geminiKey, keyDraft, setKeyDraft, saveKey, clearKey };
   const fbProps = { fbKind, setFbKind, fbText, setFbText, fbMsg, fbBusy, sendFeedback };
   const siriProps = { siriToken, siriUrl, createSiri, resetSiri };
   const pq = placed ? qOf(placed.q) : null;

@@ -3,6 +3,9 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.100', d: 'Dec 16, 2026', items: [
+    'Under each Ask AI answer you get the tasks, appointments, notes, recordings or photos it is about. Tap one to go to it.',
+  ] },
   { v: 'v0.0.99', d: 'Dec 16, 2026', items: [
     'Ask AI now says clearly what it sends to Google Gemini.',
   ] },

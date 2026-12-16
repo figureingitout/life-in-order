@@ -1,12 +1,14 @@
 import React from 'react';
-import { View, Text, ActivityIndicator, Linking, Share } from 'react-native';
+import { View, Text, Pressable, ActivityIndicator, Linking, Share } from 'react-native';
 import { s } from './styles';
 import { Btn, Input } from './ui';
 import { KINDS, qOf, niceDate, rangeStr } from './util';
 
 const SHOW_ROUTINES = false;
 
-export function AIPanel({ aiAnswer, askAnswer, aiErr, aiBusy, aiText, setAiText, askAI, openCount, aiSummary, aiOut, approve, reject, aiPlan, setAiPlan, approvePlan, approveAllPlan, aiRoutines, approveRoutine, rejectRoutine, geminiKey, keyDraft, setKeyDraft, saveKey, clearKey }) {
+const ITEM_NAMES = { task: 'Task', event: 'Appointment', note: 'Note', recording: 'Recording', photo: 'Photo' };
+
+export function AIPanel({ aiAnswer, askAnswer, pickAnswer, aiErr, aiBusy, aiText, setAiText, askAI, openCount, aiSummary, aiOut, approve, reject, aiPlan, setAiPlan, approvePlan, approveAllPlan, aiRoutines, approveRoutine, rejectRoutine, geminiKey, keyDraft, setKeyDraft, saveKey, clearKey }) {
   return (
     <View>
       <Text style={s.cardTitle}>Ask AI</Text>
@@ -19,6 +21,14 @@ export function AIPanel({ aiAnswer, askAnswer, aiErr, aiBusy, aiText, setAiText,
           <View accessibilityLiveRegion='polite' style={{ backgroundColor: '#243b39', borderRadius: 14, padding: 14, marginBottom: 12 }}>
             <Text style={[s.small, { marginBottom: 6 }]}>{aiAnswer.q}</Text>
             <Text selectable style={[s.body, { lineHeight: 23 }]}>{aiAnswer.text}</Text>
+            {(aiAnswer.items || []).filter(x => x && ITEM_NAMES[x.kind]).map(x => (
+              <Pressable key={x.kind + x.id} onPress={() => pickAnswer(x)} accessibilityRole='button' style={({ pressed }) => ({ marginTop: 8, opacity: pressed ? 0.6 : 1 })}>
+                <View style={{ minHeight: 44, justifyContent: 'center', backgroundColor: '#172133', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 6 }}>
+                  <Text style={[s.small, { color: '#78e2c3' }]}>{ITEM_NAMES[x.kind]}</Text>
+                  <Text style={s.body} numberOfLines={1}>{x.title}</Text>
+                </View>
+              </Pressable>
+            ))}
           </View>
         )}
         {aiBusy && <ActivityIndicator color='#78e2c3' style={{ marginBottom: 8 }} />}
