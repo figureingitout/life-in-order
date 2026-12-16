@@ -17,7 +17,7 @@ import DrawEditor from './src/Draw';
 import TodayScreen from './src/TodayScreen';
 import { TimeWheels, LengthWheel } from './src/Wheel';
 import { AIPanel, FeedbackPanel, SiriPanel } from './src/Panels';
-import { VersionList, VERSION } from './src/Changelog';
+import VersionHistory, { VersionList, VERSION } from './src/Changelog';
 import PageTabs from './src/PageTabs';
 import { useUndo, UndoBar } from './src/undo';
 import ErrorBoundary from './src/ErrorBoundary';
@@ -1831,6 +1831,7 @@ function AppMain() {
               <Btn label='Sign out' color='#ff6b6b' onPress={() => supabase.auth.signOut()} />
             </View>
           </View>
+          <VersionHistory />
         </View>
       )}
 

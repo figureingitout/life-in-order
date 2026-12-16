@@ -3,6 +3,9 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.85', d: 'Dec 16, 2026', items: [
+    'Version history is now at the very bottom of Settings, below Help and Account.',
+  ] },
   { v: 'v0.0.84', d: 'Dec 16, 2026', items: [
     'Settings and Report now open at the top instead of the bottom.',
     'A little more space between the Drag and Done buttons.',

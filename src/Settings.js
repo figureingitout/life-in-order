@@ -5,7 +5,6 @@ import { s } from './styles';
 import { Btn, Input } from './ui';
 import { TimeWheels } from './Wheel';
 import { WEEKDAYS, CAPS } from './util';
-import VersionHistory from './Changelog';
 
 export const REC_ASK_KEY = 'life_in_order_rec_confirm';
 
@@ -234,7 +233,6 @@ export default function Settings({ hrs, setHrs, themeMode, setThemeMode, cap, sa
         </View>
       </View>
 
-      <VersionHistory />
     </View>
   );
 }
