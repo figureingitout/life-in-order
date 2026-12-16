@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text } from 'react-native';
+import { View, Text, Pressable, Switch } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { s } from './styles';
-import { Btn, Input } from './ui';
+import { Btn, Input, Segmented } from './ui';
+import { Group, Row, SwitchRow } from './Group';
 import { TimeWheels } from './Wheel';
 import { WEEKDAYS, CAPS } from './util';
 
@@ -118,119 +119,69 @@ export default function Settings({ hrs, setHrs, themeMode, setThemeMode, cap, sa
   const isEd = (f, d) => !!edit && edit.f === f && edit.d === d;
   const cur = edit ? getVal(edit) : 0;
   const bad = !hrs.perDay && hrs.end <= hrs.start;
-  const label = edit ? (edit.f === 'brk' ? 'Break start' : (edit.f === 'start' ? 'Start' : 'End') + (edit.d == null ? '' : ' - ' + WEEKDAYS[edit.d])) : '';
+  const wheel = (f, d) => isEd(f, d) && <View style={{ paddingBottom: 10 }}><TimeWheels h={Math.floor(cur / 60)} m={cur % 60} onChange={p => setVal(edit, p.h * 60 + p.m)} /></View>;
+  const timeRow = (name, f, value) => (
+    <View key={f}>
+      <Row label={name} value={mt(value)} on={isEd(f, null)} onPress={() => pick(f, null)} />
+      {wheel(f, null)}
+    </View>
+  );
+  const timeBtn = (f, d) => (
+    <Pressable onPress={() => pick(f, d)} accessibilityRole='button' accessibilityLabel={WEEKDAYS[d] + (f === 'start' ? ' start ' : ' end ') + mt(hrs.days[d][f])} style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 6 }}>
+      <Text style={{ color: isEd(f, d) ? '#78e2c3' : '#b8c5d8', fontSize: 15 }}>{mt(hrs.days[d][f])}</Text>
+    </Pressable>
+  );
 
   return (
     <View>
-      <View style={s.card}>
-        <Text style={s.cardTitle}>Appearance</Text>
-        <Text style={s.small}>Choose light or dark, or follow your phone's setting.</Text>
-        <View style={[s.row, { justifyContent: 'flex-end' }]}>
-          {[['system', 'System'], ['light', 'Light'], ['dark', 'Dark']].map(x => (
-            <Btn key={x[0]} label={x[1]} color='#78e2c3' solid={themeMode === x[0]} onPress={() => setThemeMode(x[0])} />
-          ))}
+      <Group title='Appearance'>
+        <View style={{ paddingVertical: 8 }}>
+          <Segmented items={[{ id: 'system', label: 'System' }, { id: 'light', label: 'Light' }, { id: 'dark', label: 'Dark' }]} value={themeMode} onChange={setThemeMode} />
         </View>
-      </View>
+      </Group>
 
-      <Text style={s.muted}>All of these are optional. With available hours off, the app uses your daily capacity below.</Text>
-
-      <View style={s.card}>
-        <Text style={s.cardTitle}>Available hours</Text>
-        <Text style={s.small}>The hours you want to schedule in. Used for the day view, the load meter and AI day planning.</Text>
-        <View style={[s.row, { justifyContent: 'flex-end' }]}>
-          <Btn label={hrs.on ? 'On' : 'Off'} color='#78e2c3' solid={hrs.on} onPress={() => upd({ on: !hrs.on })} />
-        </View>
-
-        {hrs.on && (
-          <View>
-            {!hrs.perDay && (
-              <View style={[s.row, { justifyContent: 'flex-end' }]}>
-                <Btn label={'Start ' + mt(hrs.start)} color='#ffd180' solid={isEd('start', null)} onPress={() => pick('start', null)} />
-                <Btn label={'End ' + mt(hrs.end)} color='#ffd180' solid={isEd('end', null)} onPress={() => pick('end', null)} />
-              </View>
-            )}
-            {bad && <Text style={[s.small, { color: '#ff9797' }]}>End should be after start.</Text>}
-
-            <View style={[s.row, { justifyContent: 'flex-end' }]}>
-              <Btn label={hrs.perDay ? 'Different hours per weekday: on' : 'Different hours per weekday: off'} color='#7ab8ff' solid={hrs.perDay} onPress={() => upd({ perDay: !hrs.perDay })} />
+      <Group title='Your day' note={bad ? 'End should be after start.' : hrs.on ? '' : 'Used to show how full a day is.'}>
+        <SwitchRow label='Set my available hours' value={!!hrs.on} onChange={v => { setEdit(null); upd({ on: v }); }} />
+        {hrs.on && !hrs.perDay && timeRow('Starts', 'start', hrs.start)}
+        {hrs.on && !hrs.perDay && timeRow('Ends', 'end', hrs.end)}
+        {hrs.on && <SwitchRow label='Different hours each day' value={!!hrs.perDay} onChange={v => { setEdit(null); upd({ perDay: v }); }} />}
+        {hrs.on && hrs.perDay && [0, 1, 2, 3, 4, 5, 6].map(d => (
+          <View key={d}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', minHeight: 50 }}>
+              <Text style={[s.body, { flex: 1 }]}>{WEEKDAYS[d].slice(0, 3)}</Text>
+              {hrs.days[d].on && timeBtn('start', d)}
+              {hrs.days[d].on && <Text style={s.small}>to</Text>}
+              {hrs.days[d].on && timeBtn('end', d)}
+              <Switch accessibilityLabel={WEEKDAYS[d] + ' available'} value={!!hrs.days[d].on} onValueChange={v => updDay(d, { on: v })} trackColor={{ true: '#34c759' }} />
             </View>
-
-            {hrs.perDay && [0, 1, 2, 3, 4, 5, 6].map(d => (
-              <View key={d} style={{ marginTop: 8 }}>
-                <Text style={s.body}>{WEEKDAYS[d]}</Text>
-                <View style={[s.row, { justifyContent: 'flex-end' }]}>
-                  <Btn label={hrs.days[d].on ? 'Available' : 'Day off'} color='#78e2c3' solid={hrs.days[d].on} onPress={() => updDay(d, { on: !hrs.days[d].on })} />
-                  {hrs.days[d].on && <Btn label={'Start ' + mt(hrs.days[d].start)} color='#ffd180' solid={isEd('start', d)} onPress={() => pick('start', d)} />}
-                  {hrs.days[d].on && <Btn label={'End ' + mt(hrs.days[d].end)} color='#ffd180' solid={isEd('end', d)} onPress={() => pick('end', d)} />}
-                </View>
-              </View>
-            ))}
-
-            <Text style={[s.small, { marginTop: 10 }]}>Hours outside your window</Text>
-            <View style={[s.row, { justifyContent: 'flex-end' }]}>
-              <Btn label='Dimmed' color='#b8c5d8' solid={!hrs.hide} onPress={() => upd({ hide: false })} />
-              <Btn label='Hidden' color='#b8c5d8' solid={hrs.hide} onPress={() => upd({ hide: true })} />
-            </View>
-
-            <Text style={[s.small, { marginTop: 10 }]}>Break, not available for scheduling</Text>
-            <View style={[s.row, { justifyContent: 'flex-end' }]}>
-              <Btn label={hrs.breaks ? 'Break: on' : 'Break: off'} color='#b6afff' solid={hrs.breaks} onPress={() => upd({ breaks: !hrs.breaks })} />
-              {hrs.breaks && <Btn label={'Starts ' + mt(hrs.breakStart)} color='#ffd180' solid={isEd('brk', null)} onPress={() => pick('brk', null)} />}
-            </View>
-            {hrs.breaks && (
-              <View style={[s.row, { justifyContent: 'flex-end' }]}>
-                {[30, 45, 60, 90].map(v => (
-                  <Btn key={v} label={v + ' min'} color='#b6afff' solid={hrs.breakLen === v} onPress={() => upd({ breakLen: v })} />
-                ))}
-              </View>
-            )}
-
-            {!!edit && (
-              <View style={s.editor}>
-                <Text style={[s.small, { textAlign: 'center' }]}>{label}</Text>
-                <TimeWheels h={Math.floor(cur / 60)} m={cur % 60} onChange={p => setVal(edit, p.h * 60 + p.m)} />
-                <View style={[s.row, { justifyContent: 'flex-end' }]}>
-                  <Btn solid label='Done' onPress={() => setEdit(null)} />
-                </View>
-              </View>
-            )}
+            {wheel('start', d)}
+            {wheel('end', d)}
+          </View>
+        ))}
+        {hrs.on && <SwitchRow label='Hide other hours' value={!!hrs.hide} onChange={v => upd({ hide: v })} />}
+        {hrs.on && <SwitchRow label='Daily break' value={!!hrs.breaks} onChange={v => { setEdit(null); upd({ breaks: v }); }} />}
+        {hrs.on && hrs.breaks && timeRow('Break starts', 'brk', hrs.breakStart)}
+        {hrs.on && hrs.breaks && (
+          <View style={{ paddingVertical: 8 }}>
+            <Segmented items={[30, 45, 60, 90].map(v => ({ id: v, label: v + ' min' }))} value={hrs.breakLen} onChange={v => upd({ breakLen: v })} />
           </View>
         )}
-      </View>
+        {!hrs.on && (
+          <View style={{ paddingBottom: 10 }}>
+            <Row label='Hours in a full day' value={cap + ' h'} />
+            <Segmented items={CAPS.map(v => ({ id: v, label: v + ' h' }))} value={cap} onChange={saveCap} />
+            <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 10 }}>
+              <Input style={[s.input, { flex: 1, minWidth: 0, marginBottom: 0, marginRight: 8, paddingVertical: 12 }]} placeholder='Or type your own, like 7.5' placeholderTextColor='#8693a8' keyboardType='decimal-pad' value={capDraft} onChangeText={v => { setCapDraft(v); setCapErr(''); }} onSubmitEditing={saveCustomCap} returnKeyType='done' />
+              <View style={{ marginTop: 8 }}><Btn solid disabled={!String(capDraft).trim()} label='Set' onPress={saveCustomCap} /></View>
+            </View>
+            {!!capErr && <Text style={[s.small, { color: '#ff9797', marginTop: 6 }]}>{capErr}</Text>}
+          </View>
+        )}
+      </Group>
 
-      <View style={s.card}>
-        <Text style={s.cardTitle}>Daily capacity</Text>
-        <Text style={s.small}>How many hours of scheduled time is a full day for you. Used when available hours are off. Pick a preset or type your own.</Text>
-        <View style={s.row}>
-          {CAPS.map(v => (
-            <Btn key={v} label={v + ' h'} color='#78e2c3' solid={cap === v} onPress={() => saveCap(v)} />
-          ))}
-        </View>
-        <Text style={[s.small, { marginTop: 10 }]}>{isPreset ? 'Custom hours' : 'Custom: ' + cap + ' h'}</Text>
-        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-          <Input
-            style={[s.input, { flex: 1, marginBottom: 0, marginRight: 8 }]}
-            placeholder='For example 7.5'
-            placeholderTextColor='#8693a8'
-            keyboardType='decimal-pad'
-            value={capDraft}
-            onChangeText={v => { setCapDraft(v); setCapErr(''); }}
-            onSubmitEditing={saveCustomCap}
-            returnKeyType='done'
-          />
-          <Btn solid={!isPreset} label='Set' color='#78e2c3' onPress={saveCustomCap} />
-        </View>
-        {!!capErr && <Text style={[s.small, { color: '#ff9797', marginTop: 6 }]}>{capErr}</Text>}
-      </View>
-
-      <View style={s.card}>
-        <Text style={s.cardTitle}>Recording</Text>
-        <Text style={s.small}>The reminder to get everyone's OK shows once. Turn this on to see it before every recording.</Text>
-        <View style={[s.row, { justifyContent: 'flex-end' }]}>
-          <Btn label={recAsk ? 'Ask every time: on' : 'Ask every time: off'} color='#ff9797' solid={recAsk} onPress={toggleRecAsk} />
-        </View>
-      </View>
-
+      <Group title='Recording' note={"The reminder to get everyone's OK shows once. Turn this on to see it before every recording."}>
+        <SwitchRow label='Ask every time' value={recAsk} onChange={toggleRecAsk} />
+      </Group>
     </View>
   );
 }

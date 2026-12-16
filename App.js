@@ -15,6 +15,7 @@ import SwipeSheet from './src/SwipeSheet';
 import SwipeRow from './src/SwipeRow';
 import TaskRow from './src/TaskRow';
 import Toast from './src/Toast';
+import { Group, Row, Fold } from './src/Group';
 import DrawEditor from './src/Draw';
 import TodayScreen from './src/TodayScreen';
 import { TimeWheels, LengthWheel } from './src/Wheel';
@@ -1832,22 +1833,15 @@ function AppMain() {
       {tab === 'Settings' && (
         <View>
           <Settings hrs={hrs} setHrs={setHrs} themeMode={themeMode} setThemeMode={saveTheme} cap={cap} saveCap={saveCap} />
-          <PhoneCalendarCard feedToken={feedToken} feedUrl={feedUrl} createFeed={createFeed} resetFeed={resetFeed} />
-          <KeyCard {...keyProps} />
-          <View style={s.card}>
-            <Text style={s.cardTitle}>Help</Text>
-            <View style={s.row}>
-              <Btn label='Send feedback' color='#78e2c3' onPress={() => openSheet('feedback')} />
-              <Btn label='Set up Siri' color='#b8c5d8' onPress={() => openSheet('siri')} />
-            </View>
-          </View>
-          <View style={s.card}>
-            <Text style={s.cardTitle}>Account</Text>
-            <Text style={s.small}>{'Signed in as ' + (session.user.email || '')}</Text>
-            <View style={[s.row, { justifyContent: 'flex-end' }]}>
-              <Btn label='Sign out' color='#ff6b6b' onPress={() => supabase.auth.signOut()} />
-            </View>
-          </View>
+          <Group title='Connections'>
+            <Fold label='Phone calendar' value={feedToken ? 'On' : 'Off'}><PhoneCalendarCard feedToken={feedToken} feedUrl={feedUrl} createFeed={createFeed} resetFeed={resetFeed} /></Fold>
+            <Fold label='Gemini key' value={geminiKey ? 'Saved' : ''}><KeyCard {...keyProps} /></Fold>
+            <Row label='Siri' value={'\u203a'} onPress={() => openSheet('siri')} />
+          </Group>
+          <Group title='Account' note={'Signed in as ' + (session.user.email || '')}>
+            <Row label='Send feedback' value={'\u203a'} onPress={() => openSheet('feedback')} />
+            <Row label='Sign out' danger onPress={() => supabase.auth.signOut()} />
+          </Group>
           <VersionHistory />
         </View>
       )}

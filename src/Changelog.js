@@ -3,6 +3,10 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.114', d: 'Dec 16, 2026', items: [
+    'Settings is now short rows with iPhone-style switches.',
+    'Phone calendar, Siri and the Gemini key open when you tap them.',
+  ] },
   { v: 'v0.0.113', d: 'Dec 16, 2026', items: [
     'Cleaner day view: a small drag handle and a round check-off button in place of the big DRAG and Done buttons.',
     'Touching a drag handle without really dragging no longer changes the time.',

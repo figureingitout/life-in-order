@@ -103,8 +103,7 @@ export function AIPanel({ aiAnswer, askAnswer, pickAnswer, aiErr, aiBusy, aiText
 
 export function KeyCard({ geminiKey, keyDraft, setKeyDraft, saveKey, clearKey }) {
   return (
-    <View style={s.card}>
-      <Text style={s.cardTitle}>Gemini key</Text>
+    <View>
       <Text style={s.small}>{geminiKey ? 'Your own key is saved on this phone.' : 'Optional for the owner, needed for everyone else. Free at aistudio.google.com/apikey. It stays on this phone.'}</Text>
       {!geminiKey && <Input style={[s.input, { marginTop: 10 }]} placeholder='Paste your key' placeholderTextColor='#8693a8' autoCapitalize='none' autoCorrect={false} secureTextEntry value={keyDraft} onChangeText={setKeyDraft} />}
       <View style={s.row}>
@@ -117,8 +116,7 @@ export function KeyCard({ geminiKey, keyDraft, setKeyDraft, saveKey, clearKey })
 
 export function PhoneCalendarCard({ feedToken, feedUrl, createFeed, resetFeed }) {
   return (
-    <View style={s.card}>
-      <Text style={s.cardTitle}>Phone calendar</Text>
+    <View>
       <Text style={s.small}>Shows your dated tasks and appointments in your phone's Calendar app. Changes there do not come back here.</Text>
       {!feedToken && <View style={s.row}><Btn solid label='Create my link' onPress={createFeed} /></View>}
       {!!feedToken && (
