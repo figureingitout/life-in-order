@@ -23,6 +23,7 @@ import { useUndo, UndoBar } from './src/undo';
 import ErrorBoundary from './src/ErrorBoundary';
 import { syncAlerts, endedNoOutcome } from './src/Alerts';
 import DatePick from './src/DatePick';
+import { easeLists } from './src/motion';
 import { buzzPick, buzzTap, buzzLift, buzzDone } from './src/haptics';
 import { isOffline, keepForLater, waitingCount, sendWaiting, saveDraft, clearDraft, readDraft } from './src/outbox';
 
@@ -348,12 +349,16 @@ function AppMain() {
     seqRef.current += 1;
     pendRef.current += 1;
     setErr('');
+    easeLists();
     apply();
     const job = queueRef.current.then(save).catch(e => ({ error: { message: String((e && e.message) || e) } }));
     queueRef.current = job;
     const r = await job;
     pendRef.current -= 1;
-    if (r && r.error) putBack();
+    if (r && r.error) {
+      easeLists();
+      putBack();
+    }
     if (pendRef.current === 0 && staleRef.current) {
       staleRef.current = false;
       await load();
@@ -390,7 +395,10 @@ function AppMain() {
       () => { if (old) setList(c => (c.some(x => x.id === id) ? c : c.concat(old))); }
     );
   };
-  const addRow = (setList, row) => setList(c => (c.some(x => x.id === row.id) ? c : c.concat(row)));
+  const addRow = (setList, row) => {
+    easeLists();
+    setList(c => (c.some(x => x.id === row.id) ? c : c.concat(row)));
+  };
   const patchTask = (id, fields, extra) => patchRows('life_tasks', setTasks, tasks, [id], fields, extra);
   const patchEvent = (id, fields) => patchRows('life_events', setEvents, events, [id], fields);
 
@@ -1251,6 +1259,7 @@ function AppMain() {
     const upd = p => setTimeEdit(c => ({ ...c, ...p }));
     const flip = k => {
       Keyboard.dismiss();
+      easeLists();
       upd({ open: te.open === k ? null : k });
     };
     const group = { backgroundColor: '#172133', borderRadius: 14, paddingHorizontal: 14, marginBottom: 14 };
