@@ -9,16 +9,15 @@ import WeekCard from './WeekCard';
 import SwipeRow from './SwipeRow';
 import DragGrip from './DragGrip';
 import PhotosHost from './PhotosHost';
-import PageTabs, { pill } from './PageTabs';
 import { availHours } from './Settings';
 import { addDays, niceDate, loadOf, rangeStr, hhmm, Q } from './util';
 
 export default function TodayScreen({
   tasks, events, hrs, cap, today, winH, winW,
-  page, setPage, viewOff, setViewOff, overdueOpen, setOverdueOpen, backRef,
+  page, viewOff, overdueOpen, setOverdueOpen,
   moveTasks, toggle, toggleTop, openTaskTime, openNewEvent, openEditEvent, openAiSheet,
   planRef, scrolledRef, notesProps,
-  notesView, setNotesView, matrixEl, onSetStatus, quadOpen, onDeleteTask, onDeleteEvent,
+  notesView, matrixEl, onSetStatus, quadOpen, onDeleteTask, onDeleteEvent,
   onDragStart, onDragMove, onDragEnd, dragging,
 }) {
   const [openCard, setOpenCard] = React.useState(null);
@@ -160,16 +159,6 @@ export default function TodayScreen({
     </SwipeRow>
   );
 
-  const goPage = p => {
-    backRef.current = 'Today';
-    setPage(p);
-  };
-  const goNotes = v => {
-    setNotesView(v);
-    goPage('notes');
-  };
-
-
   return (
     <View style={onPlan ? { flex: 1 } : { flexGrow: 1 }}>
       {overdueAll.length > 0 && (
@@ -254,11 +243,14 @@ export default function TodayScreen({
 
       {onPlan && (
         <View style={{ marginBottom: 6 }}>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-            <Text style={s.small}>
+          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+            <Text style={[s.small, { flex: 1 }]}>
               {dayOff ? 'Day off in your available hours' : dayLoad.hours.toFixed(1) + ' of ' + (availH % 1 === 0 ? availH : availH.toFixed(1)) + ' h ' + (hrs.on ? 'available' : 'booked')}
             </Text>
             {dayLoad.over > 0 && <Text style={[s.small, { color: '#ff9797' }]}>{dayLoad.over + (dayLoad.over > 1 ? ' overlaps' : ' overlap')}</Text>}
+            <Pressable onPress={() => openNewEvent(null, day)} accessibilityRole='button' style={({ pressed }) => ({ minHeight: 44, justifyContent: 'center', paddingLeft: 16, opacity: pressed ? 0.6 : 1 })}>
+              <Text style={{ color: '#7ab8ff', fontSize: 16, fontWeight: '700' }}>+ Add</Text>
+            </Pressable>
           </View>
           <View style={[s.barTrack, { height: 6 }]}>
             <View style={{ width: Math.min(100, Math.round(pct * 100)) + '%', height: 6, borderRadius: 3, backgroundColor: loadColor }} />
@@ -268,13 +260,6 @@ export default function TodayScreen({
           )}
         </View>
       )}
-
-      <PageTabs
-        active={onPlan ? 'plan' : page === 'notes' ? notesView : null}
-        onGo={v => (v === 'plan' ? goPage('plan') : goNotes(v))}
-      >
-        {onPlan && pill('+ Add', '#7ab8ff', false, () => openNewEvent(null, day))}
-      </PageTabs>
 
       {onPlan && (
         <DayRows

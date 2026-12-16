@@ -15,6 +15,30 @@ export function Btn({ label, onPress, color, solid, disabled }) {
   );
 }
 
+// One row of choices where exactly one is picked. items: [{ id, label, color }]
+export function Segmented({ items, value, onChange }) {
+  return (
+    <View style={{ flexDirection: 'row', backgroundColor: '#0c1423', borderRadius: 12, padding: 3 }}>
+      {items.map(it => {
+        const on = it.id === value;
+        return (
+          <Pressable
+            key={String(it.id)}
+            onPress={() => onChange(it.id)}
+            accessibilityRole='button'
+            accessibilityState={{ selected: on }}
+            style={({ pressed }) => ({ flex: 1, opacity: pressed ? 0.6 : 1 })}
+          >
+            <View style={[{ minHeight: 44, borderRadius: 10, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 2 }, on && { backgroundColor: it.color || '#78e2c3' }]}>
+              <Text numberOfLines={1} style={{ color: on ? '#10241f' : '#b8c5d8', fontSize: 15, fontWeight: on ? '700' : '600' }}>{it.label}</Text>
+            </View>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
 export function Stat({ label, value }) {
   return (
     <View style={s.stat}>

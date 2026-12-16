@@ -1,12 +1,12 @@
 import 'react-native-url-polyfill/auto';
 import { setThemeMode as applyMode } from './src/theme';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { SafeAreaView, View, Text, Pressable, ScrollView, StatusBar, ActivityIndicator, KeyboardAvoidingView, Platform, Linking, Modal, AppState, PanResponder, Animated, Alert, useWindowDimensions, useColorScheme } from 'react-native';
+import { SafeAreaView, View, Text, Pressable, ScrollView, StatusBar, ActivityIndicator, KeyboardAvoidingView, Platform, Linking, Modal, AppState, PanResponder, Animated, Alert, Keyboard, Switch, useWindowDimensions, useColorScheme } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient } from '@supabase/supabase-js';
-import { Q, qOf, WEEKDAYS, MONTHS, toStr, fromStr, addDays, niceDate, shortDate, clamp, hhmm, rangeStr, SLOTS, slotMin, slotText } from './src/util';
+import { Q, qOf, WEEKDAYS, MONTHS, toStr, fromStr, addDays, niceDate, shortDate, clamp, hhmm, rangeStr, fmtTime, endOf, durLabel, SLOTS, slotMin, slotText } from './src/util';
 import { s } from './src/styles';
-import { Input, Btn } from './src/ui';
+import { Input, Btn, Segmented } from './src/ui';
 import Report from './src/Report';
 import Fan from './src/Fan';
 import Settings, { mergeHours, dayWin, isAvail } from './src/Settings';
@@ -15,7 +15,7 @@ import SwipeSheet from './src/SwipeSheet';
 import SwipeRow from './src/SwipeRow';
 import DrawEditor from './src/Draw';
 import TodayScreen from './src/TodayScreen';
-import { TimeRow } from './src/Wheel';
+import { TimeWheels, LengthWheel } from './src/Wheel';
 import { AIPanel, FeedbackPanel, SiriPanel } from './src/Panels';
 import { VersionList, VERSION } from './src/Changelog';
 import PageTabs from './src/PageTabs';
@@ -919,7 +919,7 @@ function AppMain() {
   const shownDay = page === 'plan' ? addDays(today, viewOff) : today;
   const dayHeading = (shownDay === today ? '' : shownDay < today ? 'Past: ' : 'Future: ') + WEEKDAYS[fromStr(shownDay).getDay()] + ', ' + niceDate(shownDay);
 
-  // Day / Notes / Audio / Photos buttons on the Audio screen
+  // Day / Notes / Audio / Photos row under the title
   const goTodayView = v => {
     backRef.current = 'Today';
     setTab('Today');
@@ -988,6 +988,7 @@ function AppMain() {
       dur: t.duration_min || 60,
       allDay: keepNoTime ? !t.start_time : false,
       hadTime: !!t.start_time,
+      open: keepNoTime || t.start_time ? null : 'time',
       isNew: false,
       imp: t.importance || null,
       prep: t.prep_min || 0,
@@ -1058,54 +1059,101 @@ function AppMain() {
   };
   const setEventStatus = (e, v) => run(supabase.from('life_events').update({ status: v, status_at: new Date().toISOString() }).eq('id', e.id));
 
+  const renderTimeHeader = () => {
+    const te = timeEdit;
+    const ready = !!te.title.trim();
+    const side = { minWidth: 76, minHeight: 44, justifyContent: 'center' };
+    return (
+      <View style={{ flexDirection: 'row', alignItems: 'center', alignSelf: 'stretch', paddingHorizontal: 16, marginTop: 4 }}>
+        <Pressable onPress={() => setTimeEdit(null)} accessibilityRole='button' style={side}>
+          <Text style={{ color: '#7ab8ff', fontSize: 17 }}>Cancel</Text>
+        </Pressable>
+        <Text numberOfLines={1} style={{ flex: 1, textAlign: 'center', color: '#f5f7fb', fontSize: 17, fontWeight: '700' }}>
+          {te.kind === 'event' ? (te.isNew ? 'New appointment' : 'Edit appointment') : 'Edit task'}
+        </Text>
+        <Pressable onPress={saveTimeEdit} disabled={!ready} accessibilityRole='button' accessibilityState={{ disabled: !ready }} style={[side, { alignItems: 'flex-end', opacity: ready ? 1 : 0.4 }]}>
+          <Text style={{ color: '#78e2c3', fontSize: 17, fontWeight: '700' }}>{te.isNew ? 'Add' : 'Save'}</Text>
+        </Pressable>
+      </View>
+    );
+  };
+
   const renderTimeEditor = () => {
     const te = timeEdit;
     const upd = p => setTimeEdit(c => ({ ...c, ...p }));
-    const chip = (key, label, on, color, onPress) => (
-      <Pressable key={key} onPress={onPress} style={{ flex: 1, marginRight: 6, paddingVertical: 10, borderRadius: 14, borderWidth: 1, borderColor: color, backgroundColor: on ? color : 'transparent', alignItems: 'center' }}>
-        <Text style={{ color: on ? '#10241f' : color, fontWeight: '700', fontSize: 14 }}>{label}</Text>
+    const flip = k => {
+      Keyboard.dismiss();
+      upd({ open: te.open === k ? null : k });
+    };
+    const group = { backgroundColor: '#172133', borderRadius: 14, paddingHorizontal: 14, marginBottom: 14 };
+    const line = { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 50 };
+    const rule = { borderTopWidth: 1, borderTopColor: '#2a3a52' };
+    const label = { color: '#edf1f8', fontSize: 17 };
+    const head = [s.small, { marginBottom: 6, marginLeft: 4 }];
+    const pickRow = (k, name, value, top) => (
+      <Pressable onPress={() => flip(k)} accessibilityRole='button' accessibilityState={{ expanded: te.open === k }} style={[line, top && rule]}>
+        <Text style={label}>{name}</Text>
+        <Text style={{ color: te.open === k ? '#78e2c3' : '#7ab8ff', fontSize: 17, fontWeight: '600' }}>{value}</Text>
       </Pressable>
     );
     const pickStatus = v => upd(te.status === v ? { status: null, statusAt: null } : { status: v, statusAt: new Date().toISOString() });
+    const dayName = te.date === today ? 'Today' : te.date === addDays(today, 1) ? 'Tomorrow' : WEEKDAYS[fromStr(te.date).getDay()].slice(0, 3);
     return (
       <View>
-        <Text style={s.small}>{(te.kind === 'event' ? (te.isNew ? 'New appointment' : 'Edit appointment') : 'Edit task') + ' - ' + niceDate(te.date)}</Text>
-        {!!err && <Text style={[s.small, { color: '#ff9797', marginTop: 6 }]}>{err}</Text>}
-        <Input style={[s.input, { marginTop: 8 }]} placeholder={te.kind === 'event' ? 'Appointment (for example, Dentist)' : 'Task'} placeholderTextColor='#8693a8' value={te.title} onChangeText={v => upd({ title: v })} />
-        <View style={s.row}>
-          <Btn label={te.kind === 'event' ? 'Specific time' : 'Set a time'} color='#b8c5d8' solid={!te.allDay} onPress={() => upd({ allDay: false })} />
-          <Btn label={te.kind === 'event' ? 'All day' : 'No time'} color='#b8c5d8' solid={te.allDay} onPress={() => upd({ allDay: true })} />
-        </View>
-        {!te.allDay && (
-          <View style={{ marginTop: 6 }}>
-            <TimeRow h={te.h} m={te.m} dur={te.dur} onTime={p => upd(p)} onDur={d => upd({ dur: d })} />
-            <Text style={[s.body, { marginTop: 6, textAlign: 'center' }]}>{rangeStr(hhmm(te.h, te.m), te.dur)}</Text>
-          </View>
-        )}
-        <Text style={[s.small, { marginTop: 12, marginBottom: 6 }]}>Importance</Text>
-        <View style={{ flexDirection: 'row' }}>
-          {IMPS.map(x => chip(x[0], x[1], (te.imp || 'normal') === x[0], x[2], () => upd({ imp: x[0] === 'normal' ? null : x[0] })))}
-        </View>
-        <Text style={[s.small, { marginTop: 12, marginBottom: 6 }]}>Prep time</Text>
-        <View style={{ flexDirection: 'row' }}>
-          {PREP_SHORT.map(x => chip(x[0], x[1], (te.prep || 0) === x[0], '#7ab8ff', () => upd({ prep: x[0] })))}
-        </View>
-        {te.kind === 'event' && !te.isNew && (
-          <View>
-            <Text style={[s.small, { marginTop: 12, marginBottom: 6 }]}>Outcome (tap again to clear)</Text>
-            <View style={{ flexDirection: 'row' }}>
-              {chip('completed', 'Completed', te.status === 'completed', '#78e2c3', () => pickStatus('completed'))}
-              {chip('missed', 'Missed', te.status === 'missed', '#ff6b6b', () => pickStatus('missed'))}
+        {!!err && <Text style={[s.small, { color: '#ff9797', marginBottom: 8 }]}>{err}</Text>}
+        <Input style={[s.input, { marginBottom: 14 }]} placeholder={te.kind === 'event' ? 'What is it? (for example, Dentist)' : 'Task'} placeholderTextColor='#8693a8' value={te.title} onChangeText={v => upd({ title: v })} returnKeyType='done' />
+
+        <View style={group}>
+          {pickRow('date', 'Date', dayName + ', ' + niceDate(te.date), false)}
+          {te.open === 'date' && (
+            <View style={{ paddingBottom: 10 }}>
+              <DatePick calendarOnly today={today} current={te.date} onPick={d => upd({ date: d, open: null })} />
             </View>
+          )}
+          <View style={[line, rule]}>
+            <Text style={label}>{te.kind === 'event' ? 'All day' : 'No set time'}</Text>
+            <Switch value={te.allDay} onValueChange={v => upd({ allDay: v, open: null })} trackColor={{ true: '#34c759' }} />
+          </View>
+          {!te.allDay && pickRow('time', 'Starts', fmtTime(hhmm(te.h, te.m)), true)}
+          {!te.allDay && te.open === 'time' && <View style={{ paddingBottom: 10 }}><TimeWheels h={te.h} m={te.m} onChange={p => upd(p)} /></View>}
+          {!te.allDay && pickRow('len', 'Length', durLabel(te.dur), true)}
+          {!te.allDay && te.open === 'len' && <View style={{ paddingBottom: 10 }}><LengthWheel dur={te.dur} onChange={d => upd({ dur: d })} /></View>}
+          {!te.allDay && (
+            <View style={[line, rule]}>
+              <Text style={label}>Ends</Text>
+              <Text style={{ color: '#95a5bc', fontSize: 17 }}>{fmtTime(endOf(hhmm(te.h, te.m), te.dur))}</Text>
+            </View>
+          )}
+        </View>
+
+        <Text style={head}>Importance</Text>
+        <View style={{ marginBottom: 14 }}>
+          <Segmented items={IMPS.map(x => ({ id: x[0], label: x[1], color: x[2] }))} value={te.imp || 'normal'} onChange={v => upd({ imp: v === 'normal' ? null : v })} />
+        </View>
+        <Text style={head}>Time to get ready</Text>
+        <View style={{ marginBottom: 14 }}>
+          <Segmented items={PREP_SHORT.map(x => ({ id: x[0], label: x[1], color: '#7ab8ff' }))} value={te.prep || 0} onChange={v => upd({ prep: v })} />
+        </View>
+
+        {te.kind === 'event' && !te.isNew && (
+          <View style={{ marginBottom: 14 }}>
+            <Text style={head}>How did it go? (tap again to clear)</Text>
+            <Segmented items={[{ id: 'completed', label: 'Completed', color: '#78e2c3' }, { id: 'missed', label: 'Missed', color: '#ff6b6b' }]} value={te.status} onChange={pickStatus} />
           </View>
         )}
-        <View style={[s.row, { justifyContent: 'flex-end', marginTop: 12 }]}>
-          {te.kind === 'task' && te.hadTime && <Btn label='Clear time' color='#ff6b6b' onPress={clearTaskTime} />}
-          {te.kind === 'task' && <Btn label='Delete' color='#ff6b6b' onPress={deleteTaskEdit} />}
-          {te.kind === 'event' && !te.isNew && <Btn label='Delete' color='#ff6b6b' onPress={deleteEvent} />}
-          <Btn label='Cancel' color='#b8c5d8' onPress={() => setTimeEdit(null)} />
-          <Btn solid label='Save' onPress={saveTimeEdit} />
-        </View>
+
+        {!te.isNew && (
+          <View style={group}>
+            {te.kind === 'task' && te.hadTime && (
+              <Pressable onPress={clearTaskTime} accessibilityRole='button' style={[line, { justifyContent: 'center' }]}>
+                <Text style={{ color: '#7ab8ff', fontSize: 17 }}>Clear time</Text>
+              </Pressable>
+            )}
+            <Pressable onPress={te.kind === 'task' ? deleteTaskEdit : deleteEvent} accessibilityRole='button' style={[line, { justifyContent: 'center' }, te.kind === 'task' && te.hadTime && rule]}>
+              <Text style={{ color: '#ff6b6b', fontSize: 17 }}>{te.kind === 'task' ? 'Delete task' : 'Delete appointment'}</Text>
+            </Pressable>
+          </View>
+        )}
       </View>
     );
   };
@@ -1435,8 +1483,8 @@ function AppMain() {
       {tab === 'Today' && (
         <TodayScreen
           tasks={tasks} events={events} hrs={hrs} cap={cap} today={today} winH={winH} winW={winW}
-          page={page} setPage={setPage} viewOff={viewOff} setViewOff={setViewOff}
-          overdueOpen={overdueOpen} setOverdueOpen={setOverdueOpen} backRef={backRef}
+          page={page} viewOff={viewOff}
+          overdueOpen={overdueOpen} setOverdueOpen={setOverdueOpen}
           moveTasks={moveTasks} toggle={toggle} toggleTop={toggleTop}
           openTaskTime={openTaskTime} openNewEvent={openNewEvent} openEditEvent={openEditEvent}
           openAiSheet={() => setSheet('ai')}
@@ -1444,7 +1492,7 @@ function AppMain() {
           onDeleteTask={t => remove(t.id)}
           onDeleteEvent={e => removeEvent(e.id)}
           planRef={planRef} scrolledRef={scrolledRef}
-          notesView={notesView} setNotesView={setNotesView} matrixEl={quad ? renderQuadrant() : renderMatrix()}
+          notesView={notesView} matrixEl={quad ? renderQuadrant() : renderMatrix()}
           quadOpen={!!quad}
           dragging={!!drag} onDragStart={onDragStart} onDragMove={onDragMove} onDragEnd={onDragEnd}
           notesProps={{ pins, pinOpen, setPinOpen, pinText, setPinText, addPin, editPin, setEditPin, savePin, removePin, setDrawFor, topPick, setTopPick, saveCap, supabase, reload: load, userId: session.user.id, geminiKey, onChanged: load, newTick: noteTick, onEditing: setNoteEditing, onDragStart, onDragMove, onDragEnd }}
@@ -1512,7 +1560,10 @@ function AppMain() {
       <StatusBar barStyle={barStyle} />
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <Animated.View style={{ flex: 1, transform: [{ translateX: slideX }] }} {...swipe.panHandlers}>
-          <View style={[s.inner, { paddingBottom: 0 }]}>{titleEl}</View>
+          <View style={[s.inner, { paddingBottom: 0 }]}>
+            {titleEl}
+            {(tab === 'Today' || recVisible) && <PageTabs value={recVisible ? 'record' : page === 'plan' ? 'plan' : notesView} onChange={goTodayView} />}
+          </View>
           {!recVisible && (pageLocked ? (
             <View style={[s.inner, { flex: 1 }]}>{content}</View>
           ) : (
@@ -1528,7 +1579,6 @@ function AppMain() {
           ))}
           <View style={recVisible ? { flex: 1 } : { display: 'none' }}>
             <ScrollView ref={recScrollRef} style={{ flex: 1 }} contentContainerStyle={[s.inner, { paddingBottom: 96 }]} keyboardShouldPersistTaps='handled' scrollEnabled={!drag}>
-              {recVisible && <PageTabs style={{ marginBottom: 8 }} active='record' onGo={goTodayView} />}
               {recVisible && <View style={{ marginBottom: 12 }}>{quad ? renderQuadrant() : renderMatrix()}</View>}
               <Recorder visible={recVisible} supabase={supabase} userId={session.user.id} geminiKey={geminiKey} onChanged={load} startTick={recTick} stopTick={stopTick} onState={setRecState} onDragStart={onDragStart} onDragMove={onDragMove} onDragEnd={onDragEnd} onMakeTask={makeTask} />
             </ScrollView>
@@ -1635,7 +1685,7 @@ function AppMain() {
         <View style={s.backdrop}>
           <KeyboardAvoidingView style={{ flex: 1, justifyContent: 'flex-end' }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
             <Pressable style={{ flex: 1 }} onPress={() => setTimeEdit(null)} />
-            <SwipeSheet onClose={() => setTimeEdit(null)}>
+            <SwipeSheet onClose={() => setTimeEdit(null)} header={timeEdit ? renderTimeHeader() : null}>
               <ScrollView style={{ flexShrink: 1 }} contentContainerStyle={{ padding: 16 }} keyboardShouldPersistTaps='handled'>
                 {timeEdit ? renderTimeEditor() : null}
               </ScrollView>

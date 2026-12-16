@@ -6,9 +6,9 @@ import { MONTHS, toStr, fromStr, addDays } from './util';
 
 const LETTERS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 
-export default function DatePick({ onPick, today, current }) {
+export default function DatePick({ onPick, today, current, calendarOnly }) {
   const base = fromStr(current || today);
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(!!calendarOnly);
   const [mo, setMo] = useState({ y: base.getFullYear(), m: base.getMonth() });
 
   const lead = new Date(mo.y, mo.m, 1).getDay();
@@ -23,13 +23,13 @@ export default function DatePick({ onPick, today, current }) {
 
   return (
     <View>
-      <View style={s.row}>
+      {!calendarOnly && <View style={s.row}>
         <Btn label='Today' color='#ffd180' onPress={() => onPick(today)} />
         <Btn label='Tomorrow' color='#ffd180' onPress={() => onPick(addDays(today, 1))} />
         <Btn label='Next week' color='#ffd180' onPress={() => onPick(addDays(today, 7))} />
         <Btn label='Pick a date' color='#7ab8ff' solid={open} onPress={() => setOpen(v => !v)} />
         <Btn label='No date' color='#b8c5d8' onPress={() => onPick(null)} />
-      </View>
+      </View>}
       {open && (
         <View style={{ marginTop: 8 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>

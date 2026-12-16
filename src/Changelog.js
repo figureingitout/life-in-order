@@ -3,6 +3,11 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.65', d: 'Dec 16, 2026', items: [
+    'Day, Notes, Audio and Photos now stay in place at the top of all four screens while you scroll.',
+    'The appointment and task sheet is simpler: Cancel and Add stay at the top, and the time wheels open only when you tap Starts or Length.',
+    'You can now change the date of an appointment or task right in the sheet.',
+  ] },
   { v: 'v0.0.64', d: 'Dec 16, 2026, 4:00 PM', items: [
     'The Day, Notes, Audio and Photos buttons now show at the top of the Audio page too.',
   ] },
