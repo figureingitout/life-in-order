@@ -3,6 +3,10 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.123', d: 'Dec 16, 2026', items: [
+    'Slide a recording to the left to delete it. It still asks first, and the three dots are still there.',
+    'Sliding one row open now closes any other row that was open.',
+  ] },
   { v: 'v0.0.122', d: 'Dec 16, 2026', items: [
     'The timer is gone from the Record button. It shows only on the Audio page. The swapped colors still tell you it is recording.',
   ] },

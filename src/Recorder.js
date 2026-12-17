@@ -5,6 +5,7 @@ import { s } from './styles';
 import { Btn, Input } from './ui';
 import { needRecWarning, ackRecWarning } from './Settings';
 import MenuList, { DotsBtn } from './MenuList';
+import SwipeRow from './SwipeRow';
 import { toStr, niceDate, WEEKDAYS, rangeStr, Q } from './util';
 import StorageLine from './StorageLine';
 import UploadAudio from './UploadAudio';
@@ -859,7 +860,8 @@ export default function Recorder({ reloadTick, visible, supabase, userId, gemini
         const editing = !!editT && editT.id === r.id;
         const sz = sizeStr(r.audio_bytes);
         return (
-          <View key={r.id} style={s.card}>
+          <SwipeRow key={r.id} gap={10} radius={18} onDelete={() => remove(r)}>
+          <View style={s.card}>
             <View style={{ flexDirection: 'row', alignItems: 'center' }}>
               <Pressable onPress={() => { setMenuFor(null); setOpenId(open ? null : r.id); }} accessibilityRole='button' accessibilityState={{ expanded: open }} style={{ flex: 1 }}>
                 <Text style={[s.cardTitle, { marginBottom: 2 }]} numberOfLines={open ? undefined : 1}>{r.title}</Text>
@@ -910,6 +912,7 @@ export default function Recorder({ reloadTick, visible, supabase, userId, gemini
               </View>
             )}
           </View>
+          </SwipeRow>
         );
       })}
       {recs.length > 0 && <StorageLine supabase={supabase} tick={recs.length} />}

@@ -1,9 +1,10 @@
-import React, { useRef, useState } from 'react';
+import React, { useRef, useState, useEffect } from 'react';
 import { View, Text, Pressable, Animated, PanResponder } from 'react-native';
 
 const W = 92;
+let closeOther = null; // only one row stays open at a time
 
-export default function SwipeRow({ children, onDelete }) {
+export default function SwipeRow({ children, onDelete, gap = 0, radius = 12 }) {
   const x = useRef(new Animated.Value(0)).current;
   const openRef = useRef(false);
   const startRef = useRef(0);
@@ -11,16 +12,25 @@ export default function SwipeRow({ children, onDelete }) {
   cbRef.current = onDelete;
   const [h, setH] = useState(0);
 
+  const shut = useRef(() => snapRef.current(0)).current;
+  const snapRef = useRef(null);
   const snap = to => {
     openRef.current = to < 0;
+    if (to < 0) closeOther = shut;
+    else if (closeOther === shut) closeOther = null;
     Animated.spring(x, { toValue: to, useNativeDriver: true, bounciness: 0 }).start();
   };
+  snapRef.current = snap;
+  useEffect(() => () => {
+    if (closeOther === shut) closeOther = null;
+  }, []);
 
   const pan = useRef(
     PanResponder.create({
       onMoveShouldSetPanResponder: (_e, g) => Math.abs(g.dx) > 12 && Math.abs(g.dx) > Math.abs(g.dy) * 1.5 && (g.dx < 0 || openRef.current),
       onPanResponderTerminationRequest: () => false,
       onPanResponderGrant: () => {
+        if (closeOther && closeOther !== shut) closeOther();
         startRef.current = openRef.current ? -W : 0;
       },
       onPanResponderMove: (_e, g) => {
@@ -37,13 +47,15 @@ export default function SwipeRow({ children, onDelete }) {
 
   return (
     <View style={{ overflow: 'hidden' }}>
-      <Animated.View style={{ position: 'absolute', right: 0, top: 0, width: W, height: h, opacity: fade }}>
+      <Animated.View style={{ position: 'absolute', right: 0, top: gap, width: W, height: Math.max(0, h - gap * 2), opacity: fade }}>
         <Pressable
           onPress={() => {
             snap(0);
             if (cbRef.current) cbRef.current();
           }}
-          style={{ flex: 1, backgroundColor: '#ff6b6b', alignItems: 'center', justifyContent: 'center', borderRadius: 12 }}
+          accessibilityRole='button'
+          accessibilityLabel='Delete'
+          style={{ flex: 1, marginLeft: 8, backgroundColor: '#ff6b6b', alignItems: 'center', justifyContent: 'center', borderRadius: radius }}
         >
           <Text style={{ color: '#ffffff', fontWeight: '800', fontSize: 15 }}>Delete</Text>
         </Pressable>
