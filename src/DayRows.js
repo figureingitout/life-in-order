@@ -32,7 +32,7 @@ export default function DayRows({
       const t = x.obj;
       const q = qOf(t.quadrant);
       return (
-          <TaskRow key={'t' + t.id} onHold={() => holdTask(t, { onEdit: () => onEditTask(t), onToggle: () => onToggle(t), onDelete: () => onDeleteTask(t) })} title={t.title} line={rangeStr(t.start_time, t.duration_min)} color={q.color} done={t.done} onPress={() => onEditTask(t)} onToggle={() => onToggle(t)}>
+          <TaskRow key={'t' + t.id} drag={!t.done && onDragStart ? { task: t, start: onDragStart, move: onDragMove, end: onDragEnd } : null} onHold={() => holdTask(t, { onEdit: () => onEditTask(t), onToggle: () => onToggle(t), onDelete: () => onDeleteTask(t) })} title={t.title} line={rangeStr(t.start_time, t.duration_min)} color={q.color} done={t.done} onPress={() => onEditTask(t)} onToggle={() => onToggle(t)}>
             {!t.done && !!onDragStart && <DragGrip text={t.title} task={t} onDragStart={onDragStart} onDragMove={onDragMove} onDragEnd={onDragEnd} />}
           </TaskRow>
       );

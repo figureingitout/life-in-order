@@ -8,8 +8,9 @@ const TABS = [
   { id: 'notes', label: 'Notes' },
   { id: 'reminders', label: 'Reminders' },
   { id: 'team', label: 'Team' },
+  { id: 'matrix', label: 'Matrix' },
 ];
-const label = { position: 'absolute', left: 2, right: 2, textAlign: 'center', fontSize: Math.min(font.button, 15) };
+const label = { position: 'absolute', left: 2, right: 2, textAlign: 'center', fontSize: Math.min(font.button, 14) };
 
 // The Day / Notes / Photos / Reminders / Team row. The green part follows the page as it slides.
 export default function PageTabs({ value, onChange, x, width }) {

@@ -3,6 +3,11 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.165', d: 'Dec 16, 2026', items: [
+    'The matrix has its own page now, after Team: Day, Notes, Reminders, Team, Matrix. It shows Do now, Schedule, Delegate / limit and Reconsider with the first few tasks in each. Tap a box to see all of it.',
+    'The matrix is no longer at the top of Notes and Audio, so those pages are cleaner.',
+    'Press and hold a task and start dragging: the matrix fades in near your thumb. Drop the task on a box to move it there. Undo is on the message that shows.',
+  ] },
   { v: 'v0.0.164', d: 'Dec 16, 2026', items: [
     'Fixed: the Today tab could go blank on the Day page when switching tabs or swiping quickly. Audio is no longer hidden inside the row of pages, so the pages never have to jump to it and back. Going to Audio and back now leaves Day exactly where it was.',
     'Page slides are now worked out the same way the screen is drawn, so a redraw in the middle of a slide can no longer leave the pages part way across. If they ever do end up off a page, they snap back.',

@@ -179,6 +179,7 @@ function AppMain() {
   recLive.current = recState.rec;
   const [drag, setDrag] = useState(null);
   const dragPos = useRef(new Animated.ValueXY({ x: 0, y: 0 })).current;
+  const dragFade = useRef(new Animated.Value(0)).current;
   dragRef.current = !!drag;
   editRef.current = noteEditing;
   const [dropMsg, setDropMsg] = useState('');
@@ -1010,6 +1011,7 @@ function AppMain() {
     dragTask.current = task || null;
     setDrag({ text: t, moved: false, over: null });
     dragFrom.current = null;
+
     setTimeout(measureTiles, 150);
   };
   const onDragMove = (x, y) => {
@@ -1020,7 +1022,16 @@ function AppMain() {
       if (over) buzzPick();
     }
     dragPos.setValue({ x: Math.max(8, Math.min(winW - 188, x - 90)), y: Math.max(8, y - 70) });
-    setDrag(d => (!d || (d.moved && d.over === over) ? d : { ...d, moved: true, over }));
+    setDrag(d => {
+      if (!d || (d.moved && d.over === over)) return d;
+      if (!d.moved) {
+        // The matrix fades in once the task starts moving.
+        dragFade.setValue(0);
+        Animated.timing(dragFade, { toValue: 1, duration: 180, useNativeDriver: false }).start();
+        setTimeout(measureTiles, 200);
+      }
+      return { ...d, moved: true, over };
+    });
     const nowMs = Date.now();
     if (nowMs - measureAt.current > 200) {
       measureAt.current = nowMs;
@@ -1035,9 +1046,10 @@ function AppMain() {
     if (!over) return;
     if (tk) {
       if (over !== tk.quadrant) {
+        const from = tk.quadrant;
+        buzzDone();
         adjust(tk, over, tk.area);
-        setDropMsg('Moved to ' + qOf(over).action);
-        setTimeout(() => setDropMsg(''), 2500);
+        setDid({ title: 'Moved to ' + qOf(over).action, sub: tk.title, actions: [{ label: 'Undo', onPress: () => adjust(tk, from, tk.area) }] });
       }
       return;
     }
@@ -1690,7 +1702,7 @@ function AppMain() {
     return t.due_date ? 'Due ' + (day || 'today') : '';
   };
   const taskCard = t => (
-    <TaskRow key={t.id} onHold={() => holdTask(t, { onEdit: () => openTaskTime(t, true), onToggle: () => toggle(t), onDelete: () => remove(t.id) })} title={t.title} line={t.done ? (t.completed_at ? 'Done ' + shortDate(new Date(t.completed_at)) : '') : lineOf(t)} late={!t.done && !!t.due_date && t.due_date < today} color={qOf(t.quadrant).color} done={t.done} onPress={() => openTaskTime(t, true)} onToggle={() => toggle(t)} />
+    <TaskRow key={t.id} drag={t.done ? null : { task: t, start: onDragStart, move: onDragMove, end: onDragEnd }} onHold={() => holdTask(t, { onEdit: () => openTaskTime(t, true), onToggle: () => toggle(t), onDelete: () => remove(t.id) })} title={t.title} line={t.done ? (t.completed_at ? 'Done ' + shortDate(new Date(t.completed_at)) : '') : lineOf(t)} late={!t.done && !!t.due_date && t.due_date < today} color={qOf(t.quadrant).color} done={t.done} onPress={() => openTaskTime(t, true)} onToggle={() => toggle(t)} />
   );
 
   const eventCard = e => (
@@ -1700,22 +1712,23 @@ function AppMain() {
     </Pressable>
   );
 
-  const renderMatrix = live => (
+  // live: the drop targets while a task is dragged. full: the Matrix page, with more of each list.
+  const renderMatrix = (live, full) => (
     <View style={s.grid}>
       {Q.map(q => {
         const open = inQuad(q.id).filter(t => !t.done);
         const hot = !!drag && drag.over === q.id;
         return (
-          <Pressable key={q.id} ref={live ? r => { tileRefs.current[q.id] = r; } : undefined} onPress={() => setSel(q.id)} accessibilityRole='button' accessibilityLabel={q.action + ', ' + q.label + ', ' + open.length + ' open'} style={[s.tile, { borderTopColor: q.color, minHeight: 0, padding: 8, marginBottom: 8, borderRadius: 12 }, hot && { borderWidth: 2, borderColor: q.color, backgroundColor: q.color + '33' }]}>
+          <Pressable key={q.id} ref={live ? r => { tileRefs.current[q.id] = r; } : undefined} onPress={() => setSel(q.id)} accessibilityRole='button' accessibilityLabel={q.action + ', ' + q.label + ', ' + open.length + ' open'} style={[s.tile, { borderTopColor: q.color, minHeight: full ? 150 : 0, padding: full ? 12 : 8, marginBottom: 8, borderRadius: 12 }, hot && { borderWidth: 2, borderColor: q.color, backgroundColor: q.color + '33' }]}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
               <Text style={[s.tileAction, { color: q.color, fontSize: 16 }]}>{q.action}</Text>
               <Text style={[s.tileCount, { fontSize: 20, marginVertical: 0 }]}>{open.length}</Text>
             </View>
             <Text style={[s.tileLabel, { marginTop: 0, fontSize: 11 }]} numberOfLines={1}>{q.label}</Text>
-            {open.slice(0, 1).map(t => (
-              <Text key={t.id} style={[s.tileTask, { fontSize: 12, lineHeight: 16 }]} numberOfLines={1}>{'- ' + t.title}</Text>
+            {open.slice(0, full ? 4 : 1).map(t => (
+              <Text key={t.id} style={[s.tileTask, { fontSize: full ? 13 : 12, lineHeight: full ? 18 : 16 }]} numberOfLines={1}>{'- ' + t.title}</Text>
             ))}
-            {open.length > 1 && <Text style={[s.tileTask, { fontSize: 12, lineHeight: 16 }]}>{'+' + (open.length - 1) + ' more'}</Text>}
+            {open.length > (full ? 4 : 1) && <Text style={[s.tileTask, { fontSize: 12, lineHeight: 16 }]}>{'+' + (open.length - (full ? 4 : 1)) + ' more'}</Text>}
           </Pressable>
         );
       })}
@@ -1802,17 +1815,16 @@ function AppMain() {
 
   // The Day / Notes / Reminders / Team pages. Audio is its own screen, outside the pages.
   const pagerOn = tab === 'Today' && !recVisible;
-  const pageAt = page === 'plan' ? 0 : notesView === 'reminders' ? 2 : notesView === 'team' ? 3 : 1;
-  trackScreen(recVisible ? 'audio' : pagerOn ? ['day', 'notes', 'reminders', 'team'][pageAt] : String(tab).toLowerCase());
+  const pageAt = page === 'plan' ? 0 : notesView === 'reminders' ? 2 : notesView === 'team' ? 3 : notesView === 'matrix' ? 4 : 1;
+  trackScreen(recVisible ? 'audio' : pagerOn ? ['day', 'notes', 'reminders', 'team', 'matrix'][pageAt] : String(tab).toLowerCase());
   const goPage = i => {
     track('page_swipe');
     setTab('Today');
     setPage(i === 0 ? 'plan' : 'notes');
-    if (i > 0) setNotesView(['notes', 'reminders', 'team'][i - 1]);
+    if (i > 0) setNotesView(['notes', 'reminders', 'team', 'matrix'][i - 1]);
   };
   const hold = i => ({ live: pagerOn && pageAt === i, awake: pagerOn, moving: pagerMoving });
   const ready = i => warm || pageAt === i;
-  const matrixBox = () => (quad ? renderQuadrant() : renderMatrix());
 
   const content = (
     <>
@@ -1931,7 +1943,6 @@ function AppMain() {
   const audioEl = (
     <View style={recVisible ? { flex: 1 } : { display: 'none' }}>
       <ScrollView ref={recScrollRef} refreshControl={refreshEl} style={{ flex: 1 }} contentContainerStyle={[s.inner, { paddingBottom: 96 }]} keyboardShouldPersistTaps='handled' scrollEnabled={!drag}>
-        {(warm || recVisible) && <View style={{ marginBottom: 4 }}>{matrixBox()}</View>}
         <Recorder events={events} reloadTick={reloadTick} visible={recVisible} supabase={supabase} userId={session.user.id} geminiKey={geminiKey} onChanged={load} startTick={recTick} stopTick={stopTick} onState={onRecState} onDragStart={onDragStart} onDragMove={onDragMove} onDragEnd={onDragEnd} onMakeTask={makeTask} onPage={() => { if (recScrollRef.current) recScrollRef.current.scrollTo({ y: 0, animated: false }); }} />
       </ScrollView>
     </View>
@@ -1940,7 +1951,7 @@ function AppMain() {
     <>
       <View style={[s.inner, { paddingBottom: 0 }]}>
         {titleEl}
-        {pagerOn && <PageTabs value={['plan', 'notes', 'reminders', 'team'][pageAt]} onChange={goTodayView} x={slideX} width={winW} />}
+        {pagerOn && <PageTabs value={['plan', 'notes', 'reminders', 'team', 'matrix'][pageAt]} onChange={goTodayView} x={slideX} width={winW} />}
         {notices}
       </View>
       {!pagerOn && !recVisible && (
@@ -1995,10 +2006,9 @@ function AppMain() {
           <Hold {...hold(1)}>
             <View style={{ flex: 1 }}>
               <ScrollView ref={notesScrollRef} refreshControl={refreshEl} style={{ flex: 1 }} contentContainerStyle={[s.inner, { paddingBottom: 96 }]} keyboardShouldPersistTaps='handled' scrollEnabled={!drag}>
-                {ready(1) && matrixBox()}
-                {ready(1) && !quad && <NotesHub {...notesProps} />}
+                {ready(1) && <NotesHub {...notesProps} />}
               </ScrollView>
-              {!noteEditing && !quad && (
+              {!noteEditing && (
                 <Pressable onPress={() => setNoteTick(n => n + 1)} accessibilityRole='button' accessibilityLabel='New note' style={{ position: 'absolute', right: 16, bottom: 10 }}>
                   <View style={{ width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', backgroundColor: '#78e2c3' }}>
                     <Svg width={26} height={26} viewBox='0 0 24 24' color='#10241f'>
@@ -2017,6 +2027,16 @@ function AppMain() {
           <Hold {...hold(3)}>
             <ScrollView refreshControl={refreshEl} style={{ flex: 1 }} contentContainerStyle={[s.inner, { paddingBottom: 96 }]} keyboardShouldPersistTaps='handled'>
               {(ready(3) || !!teamReq) && <TeamList inline visible={pagerOn && pageAt === 3} req={teamReq} onClose={() => {}} supabase={supabase} userId={session.user.id} geminiKey={geminiKey} />}
+            </ScrollView>
+          </Hold>
+          <Hold {...hold(4)}>
+            <ScrollView refreshControl={refreshEl} style={{ flex: 1 }} contentContainerStyle={[s.inner, { paddingBottom: 96 }]} keyboardShouldPersistTaps='handled' scrollEnabled={!drag}>
+              {ready(4) && (quad ? renderQuadrant() : (
+                <>
+                  <Text style={[s.small, { marginBottom: 10 }]}>What matters most. Tap a box to see all of it. To move a task, press and hold it anywhere and drag it onto a box.</Text>
+                  {renderMatrix(false, true)}
+                </>
+              ))}
             </ScrollView>
           </Hold>
         </Pager>
@@ -2047,10 +2067,11 @@ function AppMain() {
       </KeyboardAvoidingView>
       <TabBar active={recVisible ? 'Audio' : tab === 'Matrix' ? 'Today' : tab} onSelect={tabSelect} record={micEl} order={tabOrder} onArrange={() => setArrangeOpen(true)} />
 
-      {!!drag && (tab === 'Today' || recVisible) && (
-        <View pointerEvents='none' style={{ position: 'absolute', top: 70, left: 12, right: 12, padding: 8, borderRadius: 16, backgroundColor: '#26282df2', borderWidth: 1, borderColor: '#585d66' }}>
+      {!!drag && drag.moved && (tab === 'Today' || recVisible) && (
+        <Animated.View pointerEvents='none' style={{ position: 'absolute', bottom: 150, left: 12, right: 12, padding: 8, borderRadius: 16, backgroundColor: '#26282df2', borderWidth: 1, borderColor: '#585d66', opacity: dragFade }}>
+          <Text style={{ color: '#b4bac3', fontSize: 12, textAlign: 'center', marginBottom: 6 }}>Drop on a box to move it there</Text>
           {renderMatrix(true)}
-        </View>
+        </Animated.View>
       )}
 
       {!!drag && drag.moved && (

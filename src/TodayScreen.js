@@ -262,7 +262,7 @@ export default function TodayScreen({
             <View>
               <Text style={[s.small, { marginTop: 10 }]}>{'No time yet (' + todoOpen.length + ')'}</Text>
               {todoOpen.map(t => (
-                <TaskRow key={t.id} onHold={() => holdTask(t, { onEdit: () => openTaskTime(t, true), onToggle: () => toggle(t), onDelete: () => onDeleteTask(t) })} title={t.title} color={qOf(t.quadrant).color} onPress={() => openTaskTime(t, true)} onToggle={() => toggle(t)}>
+                <TaskRow key={t.id} drag={onDragStart ? { task: t, start: dragStartW, move: dragMoveW, end: dragEndW } : null} onHold={() => holdTask(t, { onEdit: () => openTaskTime(t, true), onToggle: () => toggle(t), onDelete: () => onDeleteTask(t) })} title={t.title} color={qOf(t.quadrant).color} onPress={() => openTaskTime(t, true)} onToggle={() => toggle(t)}>
                     <View style={{ marginTop: 8 }}><Btn label='Set time' a11y={'Set a time for ' + t.title} onPress={() => openTaskTime(t, false)} /></View>
                     {!!onDragStart && <DragGrip text={t.title} task={t} onDragStart={dragStartW} onDragMove={dragMoveW} onDragEnd={dragEndW} />}
                   </TaskRow>
