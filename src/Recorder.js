@@ -4,6 +4,7 @@ import { callAI, AI_OFF } from './ai';
 import { useAudioRecorder, useAudioRecorderState, requestRecordingPermissionsAsync, setAudioModeAsync, createAudioPlayer, IOSOutputFormat, AudioQuality } from 'expo-audio';
 import { s } from './styles';
 import { Btn, Input } from './ui';
+import StopButton from './StopButton';
 import { needRecWarning, ackRecWarning } from './Settings';
 import MenuList, { DotsBtn } from './MenuList';
 import { openMenu, holdMenu } from './HoldMenu';
@@ -1006,9 +1007,7 @@ export default function Recorder({ events, reloadTick, visible, supabase, userId
             <Text style={s.small}>{'Stops by itself at ' + fmt(MAX_SEC) + '.'}</Text>
             <Input style={[s.input, { marginTop: 8 }]} value={recName} onChangeText={v => { recNameRef.current = v; setRecName(v); }} placeholder='Name this recording (optional)' placeholderTextColor='#b2b8c1' maxLength={80} returnKeyType='done' />
             <WhoRow names={who} onChange={setWho} />
-            <View style={s.row}>
-              <Btn solid color='#ff8a8a' label='Stop and process' onPress={stopRec} />
-            </View>
+            <StopButton label='Stop and process' onStop={stopRec} />
           </View>
         ) : (
           <View>

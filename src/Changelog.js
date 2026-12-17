@@ -3,6 +3,10 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.172', d: 'Dec 16, 2026', items: [
+    'A single touch no longer stops a recording. To stop, hold the headphones button or tap it twice quickly. One tap while recording just opens Audio.',
+    'On the Audio page, Stop and process works the same way: hold it (the bar fills up) or tap it twice. One tap shows a reminder.',
+  ] },
   { v: 'v0.0.171', d: 'Dec 16, 2026', items: [
     'The Team page is now a punch list. Make a job (name, address, client), then tap + Add item: take a photo, mark it up, and fill in where, who, priority, due date and status. Save + next item goes straight to the next photo.',
     'Each job shows counts for Open, In progress, Done and Verified. Tap a count to show just those, or filter by person or place. Tap an item\'s status to move it along.',

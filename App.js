@@ -1426,9 +1426,14 @@ function AppMain() {
     micLast.current = now;
     if (now < micQuiet.current) return undefined;
     if (recState.rec) {
+      // A single touch must not stop a recording: tap twice quickly, or hold.
+      if (now - last < 300) {
+        buzzDone();
+        micQuiet.current = now + 800;
+        return setStopTick(n => n + 1);
+      }
       buzzPick();
-      micQuiet.current = now + 400;
-      return setStopTick(n => n + 1);
+      return goTodayView('record');
     }
     if (now - last < 300) {
       buzzLift();
@@ -1439,8 +1444,13 @@ function AppMain() {
     return goTodayView('record');
   };
   const micHold = () => {
+    if (recState.rec) {
+      buzzDone();
+      micQuiet.current = Date.now() + 800;
+      return setStopTick(n => n + 1);
+    }
     buzzLift();
-    if (!recState.rec) setRecTick(n => n + 1);
+    return setRecTick(n => n + 1);
   };
   recNow.current = () => {
     goTodayView('record');
@@ -1945,11 +1955,11 @@ function AppMain() {
   );
 
   // The Audio tab: a gray microphone like the other tabs. Tap opens Audio; a double tap (or hold) starts recording.
-  // While recording it turns green with a small dot, and a tap stops it.
+  // While recording it turns green with a small dot. Holding or a double tap stops it; one tap only opens Audio.
   const micOn = recState.rec || recVisible;
   const micColor = micOn ? '#78e2c3' : '#b3b9c2';
   const micEl = (
-    <Pressable onPress={micTap} onLongPress={micHold} delayLongPress={350} accessibilityRole='tab' accessibilityLabel={recState.rec ? 'Audio, recording. Tap to stop' : 'Audio'} accessibilityHint={recState.rec ? undefined : 'Tap twice quickly to start recording'} accessibilityState={{ selected: recVisible }} hitSlop={4} style={({ pressed }) => ({ alignSelf: 'stretch', minHeight: 52, paddingTop: 7, alignItems: 'center', opacity: pressed ? 0.6 : 1 })}>
+    <Pressable onPress={micTap} onLongPress={micHold} delayLongPress={350} accessibilityRole='tab' accessibilityLabel={recState.rec ? 'Audio, recording' : 'Audio'} accessibilityHint={recState.rec ? 'Hold, or tap twice quickly, to stop recording' : 'Tap twice quickly to start recording'} accessibilityState={{ selected: recVisible }} hitSlop={4} style={({ pressed }) => ({ alignSelf: 'stretch', minHeight: 52, paddingTop: 7, alignItems: 'center', opacity: pressed ? 0.6 : 1 })}>
       <View>
         <Svg width={24} height={24} viewBox='0 0 24 24' color={micColor}>
           <Path d='M4 15v-3a8 8 0 0 1 16 0v3' stroke='currentColor' strokeWidth={2} fill='none' strokeLinecap='round' />
