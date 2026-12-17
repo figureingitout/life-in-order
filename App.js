@@ -14,7 +14,8 @@ import Settings, { mergeHours, dayWin } from './src/Settings';
 import Recorder from './src/Recorder';
 import SwipeSheet from './src/SwipeSheet';
 import MonthSheet from './src/MonthSheet';
-import { MenuHost, menuOpen, holdTask, holdEvent } from './src/HoldMenu';
+import { MenuHost, menuOpen, holdTask, holdEvent, openMenu } from './src/HoldMenu';
+import { WORK_STORE, mergeWork, workWin, setDay, WorkDaySheet } from './src/Work';
 import TaskRow from './src/TaskRow';
 import Toast from './src/Toast';
 import { Group, Row, Fold, SwitchRow } from './src/Group';
@@ -176,6 +177,8 @@ function AppMain() {
   const [drafts, setDrafts] = useState({});
   const [timeEdit, setTimeEdit] = useState(null);
   const [monthOpen, setMonthOpen] = useState(false);
+  const [work, setWorkState] = useState(() => mergeWork(null));
+  const [workEdit, setWorkEdit] = useState(null); // { ds, start, end } while changing one day
 
   const [capBusy, setCapBusy] = useState(false);
   const [placed, setPlaced] = useState(null);
@@ -230,6 +233,12 @@ function AppMain() {
       if (!v) return;
       try {
         setHrsState(mergeHours(JSON.parse(v)));
+      } catch (e) {}
+    });
+    AsyncStorage.getItem(WORK_STORE).then(v => {
+      if (!v) return;
+      try {
+        setWorkState(mergeWork(JSON.parse(v)));
       } catch (e) {}
     });
     AsyncStorage.getItem(THEME_STORE).then(v => {
@@ -889,6 +898,20 @@ function AppMain() {
   const saveCap = v => {
     setCap(v);
     AsyncStorage.setItem(CAP_STORE, String(v));
+  };
+  const setWork = v => {
+    setWorkState(v);
+    AsyncStorage.setItem(WORK_STORE, JSON.stringify(v));
+  };
+  // Tapping Work above the hours of a day.
+  const workMenu = ds => {
+    const w = workWin(work, ds);
+    const usual = work.days[fromStr(ds).getDay()];
+    openMenu('Work on ' + WEEKDAYS[fromStr(ds).getDay()].slice(0, 3) + ', ' + niceDate(ds), [
+      { label: w ? 'Change the hours for this day' : 'I am working this day', onPress: () => setWorkEdit({ ds, start: w ? w.start : usual.start, end: w ? w.end : usual.end }) },
+      !!w && { label: 'Not working this day', onPress: () => setWork(setDay(work, ds, { off: true })) },
+      !!work.over[ds] && { label: 'Back to my usual hours', onPress: () => setWork(setDay(work, ds, null)) },
+    ]);
   };
   const setHrs = v => {
     setHrsState(v);
@@ -1663,7 +1686,7 @@ function AppMain() {
 
       {tab === 'Settings' && (
         <View>
-          <Settings hrs={hrs} setHrs={setHrs} themeMode={themeMode} setThemeMode={saveTheme} cap={cap} saveCap={saveCap} />
+          <Settings work={work} setWork={setWork} hrs={hrs} setHrs={setHrs} themeMode={themeMode} setThemeMode={saveTheme} cap={cap} saveCap={saveCap} />
           <Group title='AI' note={aiOk === 'yes' ? 'Google Gemini sorts what you add, answers questions, writes transcripts and reads photos.' : siriToken ? 'Off in the app. Your Siri shortcut may still use AI. To stop that, remove its key under Siri.' : 'Off. Nothing is sent to Google.'}>
             <SwitchRow label='Use AI' value={aiOk === 'yes'} onChange={v => (!v ? answerAi('no') : recState.rec ? setErr('Stop the recording first, then turn AI on.') : setAiOk('ask'))} />
             {aiOk === 'yes' && <Fold label='Gemini key' value={geminiKey ? 'Saved' : ''}><KeyCard {...keyProps} /></Fold>}
@@ -1777,6 +1800,7 @@ function AppMain() {
                 {tab === 'Today' && ready(0) && (
                   <TodayScreen
                     key={visit.current.n}
+                    work={work} onWorkTap={workMenu}
                     tasks={tasks} events={events} hrs={hrs} cap={cap} today={today} winH={winH} winW={winW}
                     page='plan' viewOff={viewOff}
                     overdueOpen={overdueOpen} setOverdueOpen={setOverdueOpen}
@@ -1873,6 +1897,12 @@ function AppMain() {
       )}
 
       <MenuHost />
+
+      <WorkDaySheet edit={workEdit} onClose={() => setWorkEdit(null)} onSave={(ds, win) => {
+          setWorkEdit(null);
+          const u = work.days[fromStr(ds).getDay()];
+          setWork(setDay(work, ds, u.on && u.start === win.start && u.end === win.end ? null : win));
+        }} />
 
       <MonthSheet
         visible={monthOpen}

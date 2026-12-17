@@ -6,11 +6,12 @@ import { holdTask, holdEvent } from './HoldMenu';
 import DragGrip from './DragGrip';
 import { qOf, rangeStr, SLOTS, slotMin, slotText } from './util';
 import { dayWin, isAvail } from './Settings';
+import { WORK_TINT } from './Work';
 
 export default function DayRows({
   ds, head, foot, boxStyle, tasks, events, hrs, today, planRef, scrolledRef,
   onNewEvent, onEditTask, onEditEvent, onToggle, onDeleteTask, onDeleteEvent,
-  onDragStart, onDragMove, onDragEnd, dragging, slotApi, hotSlot, refreshEl,
+  onDragStart, onDragMove, onDragEnd, dragging, slotApi, hotSlot, refreshEl, ww,
 }) {
   const nowD = new Date();
   const nowSlot = Math.floor((nowD.getHours() * 60 + nowD.getMinutes()) / 30) * 30;
@@ -62,10 +63,11 @@ export default function DayRows({
         {rows.map(m => {
           const list = inSlot(m);
           const av = isAvail(hrs, ds, m);
+          const atWork = !!ww && m + 30 > ww.start && m < ww.end;
           return (
             <View
               key={ds + '-' + m}
-              style={[s.hourRow, { height: undefined, minHeight: 56 }, !av && { opacity: 0.4 }, hotSlot === m && { backgroundColor: '#345249' }]}
+              style={[s.hourRow, { height: undefined, minHeight: 56 }, atWork && { backgroundColor: WORK_TINT, borderLeftWidth: 3, borderLeftColor: '#7ab8ff' }, !av && { opacity: 0.4 }, hotSlot === m && { backgroundColor: '#345249' }]}
               onLayout={ev => {
                 if (slotApi) slotApi.current.rows[m] = { y: ev.nativeEvent.layout.y, h: ev.nativeEvent.layout.height };
                 if (m !== tgt || scrolledRef.current || !ev.nativeEvent.layout.height) return;
@@ -74,7 +76,10 @@ export default function DayRows({
                 setTimeout(() => { if (planRef.current) planRef.current.scrollTo({ y, animated: false }); }, 60);
               }}
             >
-              <Text style={[s.hourLabel, ds === today && m === nowSlot && { color: '#78e2c3' }]}>{slotText(m)}</Text>
+              <View style={{ width: 64 }}>
+                <Text style={[s.hourLabel, atWork && { paddingLeft: 6 }, ds === today && m === nowSlot && { color: '#78e2c3' }]}>{slotText(m)}</Text>
+                {atWork && m <= ww.start && <Text style={{ color: '#7ab8ff', fontSize: 11, fontWeight: '700', paddingLeft: 6 }}>Work</Text>}
+              </View>
               <View style={s.hourBody}>
                 {list.length === 0 && (
                   <Pressable style={s.hourEmpty} accessibilityRole='button' accessibilityLabel={'Add at ' + slotText(m)} onPress={() => onNewEvent(Math.floor(m / 60), ds, m % 60)}>

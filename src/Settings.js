@@ -5,6 +5,7 @@ import { s } from './styles';
 import { Btn, Input, Segmented } from './ui';
 import { Group, Row, SwitchRow } from './Group';
 import { TimeWheels } from './Wheel';
+import { WorkSettings } from './Work';
 import { WEEKDAYS, CAPS } from './util';
 
 export const REC_ASK_KEY = 'life_in_order_rec_confirm';
@@ -79,7 +80,7 @@ export function availHours(hrs, ds, cap) {
   return Math.max(0, mins) / 60;
 }
 
-export default function Settings({ hrs, setHrs, themeMode, setThemeMode, cap, saveCap }) {
+export default function Settings({ work, setWork, hrs, setHrs, themeMode, setThemeMode, cap, saveCap }) {
   const [edit, setEdit] = useState(null);
   const [recAsk, setRecAsk] = useState(false);
   const isPreset = CAPS.indexOf(cap) >= 0;
@@ -178,6 +179,8 @@ export default function Settings({ hrs, setHrs, themeMode, setThemeMode, cap, sa
           </View>
         )}
       </Group>
+
+      <WorkSettings work={work} setWork={setWork} />
 
       <Group title='Recording' note={"The reminder to get everyone's OK shows once. Turn this on to see it before every recording."}>
         <SwitchRow label='Ask every time' value={recAsk} onChange={toggleRecAsk} />

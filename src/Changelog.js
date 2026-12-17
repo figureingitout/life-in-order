@@ -3,6 +3,11 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.134', d: 'Dec 16, 2026', items: [
+    'Work hours. Turn them on in Settings, under Work, and set the times for each weekday. Monday to Friday, 8 AM to 5 PM, is filled in to start.',
+    'Each day shows your work hours as a light blue band behind the hours. You can still put tasks and appointments in it.',
+    'Above the hours, tap Work to change the hours for that one day, take the day off, or work on a day you usually have off.',
+  ] },
   { v: 'v0.0.133', d: 'Dec 16, 2026', items: [
     'Calendar is now part of Today. Tap the day at the top (Today, and the date) to see the whole month, then tap a day to open it.',
     'The Calendar button at the bottom is gone. The bottom bar is now Settings, Record, Today and Report.',

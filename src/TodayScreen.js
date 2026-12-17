@@ -9,10 +9,11 @@ import { holdTask, holdEvent } from './HoldMenu';
 import DragGrip from './DragGrip';
 import TaskRow from './TaskRow';
 import { availHours } from './Settings';
+import { workWin, shortT, WORK_TINT } from './Work';
 import { addDays, niceDate, toStr, loadOf, rangeStr, hhmm, qOf } from './util';
 
 export default function TodayScreen({
-  tasks, events, hrs, cap, today, winH, winW,
+  work, onWorkTap, tasks, events, hrs, cap, today, winH, winW,
   page, viewOff, overdueOpen, setOverdueOpen,
   moveTasks, toggle, toggleTop, openTaskTime, openNewEvent, openEditEvent, openAiSheet,
   planRef, scrolledRef, refreshEl, onSetStatus, onDeleteTask, onDeleteEvent, onSetSlot,
@@ -48,6 +49,7 @@ export default function TodayScreen({
   const pct = availH > 0 ? dayLoad.hours / availH : (dayLoad.hours > 0 ? 2 : 0);
   const loadColor = pct > 1 ? '#ff9797' : '#78e2c3';
   const dayOff = hrs.on && availH === 0;
+  const ww = workWin(work, day);
 
   const slotAt = (px, py) => {
     const a = slotApi.current;
@@ -242,6 +244,12 @@ export default function TodayScreen({
           {pct > 1 && !dayOff && (
             <Text style={[s.small, { color: '#ff9797', marginTop: 4 }]}>{'Overbooked by ' + (dayLoad.hours - availH).toFixed(1) + ' h. Move something to another day.'}</Text>
           )}
+          {!!work && work.on && (
+            <Pressable onPress={() => onWorkTap(day)} accessibilityRole='button' accessibilityLabel={(ww ? 'Work ' + shortT(ww.start) + ' to ' + shortT(ww.end) : 'Not working') + '. Change this day'} hitSlop={{ top: 8, bottom: 8 }} style={({ pressed }) => ({ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', marginTop: 6, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 10, backgroundColor: WORK_TINT, opacity: pressed ? 0.6 : 1 })}>
+              <Text style={{ color: '#7ab8ff', fontSize: 13, fontWeight: '700' }}>{ww ? 'Work ' + shortT(ww.start) + ' - ' + shortT(ww.end) + (ww.changed ? ', changed' : '') : 'Not working'}</Text>
+              <Text style={{ color: '#7ab8ff', fontSize: 13, marginLeft: 4 }}>{'\u25BE'}</Text>
+            </Pressable>
+          )}
         </View>
       )}
 
@@ -280,6 +288,7 @@ export default function TodayScreen({
           dragging={dragging}
           slotApi={slotApi}
           hotSlot={hotSlot}
+          ww={ww}
         />
       )}
 
