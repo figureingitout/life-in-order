@@ -3,6 +3,11 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.141', d: 'Dec 16, 2026', items: [
+    'Reminders is now a page next to Day, Notes, Audio and Photos. Tap Reminders at the top, or slide over to it from Photos.',
+    'The bell at the top of Today is gone. The Reminders page shows the same list: what is coming up now at the top, a switch for each reminder, tap one to change its timing, and your alarms with Remove.',
+    'Settings > Reminders > Upcoming reminders and alarms opens this page.',
+  ] },
   { v: 'v0.0.140', d: 'Dec 16, 2026', items: [
     'Settings > AI now shows AI usage today: how many AI requests the app made, by feature, and whether Google said the limit was reached.',
     'Google doesn\'t tell apps how much is left, so this shows what Life In Order used. It also says when the free limit resets on your clock, and links to your limits at Google AI Studio.',

@@ -16,7 +16,7 @@ import SwipeSheet from './src/SwipeSheet';
 import MonthSheet from './src/MonthSheet';
 import TeamList from './src/TeamList';
 import AiUsage from './src/AiUsage';
-import { Bell, ReminderSheet, dueCount } from './src/Reminders';
+import { ReminderList } from './src/Reminders';
 import { MenuHost, menuOpen, holdTask, holdEvent, openMenu } from './src/HoldMenu';
 import { loadAlarms, setAlarmNotice, setAlarm, cancelAlarm, readAlarm, alarmWhen, syncItemAlarms } from './src/Alarms';
 import { WORK_STORE, mergeWork, workWin, setDay, readWork, WorkDaySheet } from './src/Work';
@@ -181,7 +181,6 @@ function AppMain() {
   const [drafts, setDrafts] = useState({});
   const [timeEdit, setTimeEdit] = useState(null);
   const [monthOpen, setMonthOpen] = useState(false);
-  const [remOpen, setRemOpen] = useState(false);
   const [team, setTeam] = useState(null); // { req } while the Team list is open
   const [work, setWorkState] = useState(() => mergeWork(null));
   const [workEdit, setWorkEdit] = useState(null); // { ds, start, end } while changing one day
@@ -1716,7 +1715,6 @@ function AppMain() {
             <Text style={[s.small, { fontSize: 14, marginLeft: 8, flexShrink: 1 }]} numberOfLines={1}>{dayHeading}</Text>
             <Text style={{ color: '#78e2c3', fontSize: 15, marginLeft: 4, marginRight: 8 }}>{'\u25BE'}</Text>
           </Pressable>
-          <Bell count={dueCount(tasks, events)} onPress={() => setRemOpen(true)} />
           </>
         ) : (
           <Text style={[s.title, { marginBottom: 0, flex: 1 }]} numberOfLines={1}>{tab}</Text>
@@ -1739,11 +1737,11 @@ function AppMain() {
   );
 
   const pagerOn = tab === 'Today' || recVisible;
-  const pageAt = recVisible ? 2 : page === 'plan' ? 0 : notesView === 'photos' ? 3 : 1;
+  const pageAt = recVisible ? 2 : page === 'plan' ? 0 : notesView === 'photos' ? 3 : notesView === 'reminders' ? 4 : 1;
   const goPage = i => {
     setTab('Today');
     setPage(i === 0 ? 'plan' : 'notes');
-    if (i > 0) setNotesView(['notes', 'record', 'photos'][i - 1]);
+    if (i > 0) setNotesView(['notes', 'record', 'photos', 'reminders'][i - 1]);
   };
   const hold = i => ({ live: pagerOn && pageAt === i, awake: pagerOn, moving: pagerMoving });
   const ready = i => warm || pageAt === i;
@@ -1757,7 +1755,7 @@ function AppMain() {
 
       {tab === 'Settings' && (
         <View>
-          <Settings openReminders={() => setRemOpen(true)} work={work} setWork={setWork} hrs={hrs} setHrs={setHrs} themeMode={themeMode} setThemeMode={saveTheme} cap={cap} saveCap={saveCap} />
+          <Settings openReminders={() => goTodayView('reminders')} work={work} setWork={setWork} hrs={hrs} setHrs={setHrs} themeMode={themeMode} setThemeMode={saveTheme} cap={cap} saveCap={saveCap} />
           <Group title='AI' note={aiOk === 'yes' ? 'Google Gemini sorts what you add, answers questions, writes transcripts and reads photos.' : siriToken ? 'Off in the app. Your Siri shortcut may still use AI. To stop that, remove its key under Siri.' : 'Off. Nothing is sent to Google.'}>
             <SwitchRow label='Use AI' value={aiOk === 'yes'} onChange={v => (!v ? answerAi('no') : recState.rec ? setErr('Stop the recording first, then turn AI on.') : setAiOk('ask'))} />
             {aiOk === 'yes' && <Fold label='Gemini key' value={geminiKey ? 'Saved' : ''}><KeyCard {...keyProps} /></Fold>}
@@ -1843,7 +1841,7 @@ function AppMain() {
     <>
       <View style={[s.inner, { paddingBottom: 0 }]}>
         {titleEl}
-        {pagerOn && <PageTabs value={['plan', 'notes', 'record', 'photos'][pageAt]} onChange={goTodayView} x={slideX} width={winW} />}
+        {pagerOn && <PageTabs value={['plan', 'notes', 'record', 'photos', 'reminders'][pageAt]} onChange={goTodayView} x={slideX} width={winW} />}
         {notices}
       </View>
       {!pagerOn && (
@@ -1923,6 +1921,11 @@ function AppMain() {
               {ready(3) && <PhotosHost visible={recVisible ? false : pageAt === 3} supabase={supabase} userId={session.user.id} geminiKey={geminiKey} onChanged={load} reloadTick={reloadTick} />}
             </ScrollView>
           </Hold>
+          <Hold {...hold(4)}>
+            <ScrollView refreshControl={refreshEl} style={{ flex: 1 }} contentContainerStyle={[s.inner, { paddingBottom: 96 }]} keyboardShouldPersistTaps='handled'>
+              {ready(4) && <ReminderList visible={pagerOn && pageAt === 4} tasks={tasks} events={events} />}
+            </ScrollView>
+          </Hold>
         </Pager>
 
         {!!pending && (
@@ -1977,8 +1980,6 @@ function AppMain() {
         }} />
 
       <TeamList visible={!!team} req={team && team.req} onClose={() => setTeam(null)} supabase={supabase} userId={session.user.id} geminiKey={geminiKey} />
-
-      <ReminderSheet visible={remOpen} onClose={() => setRemOpen(false)} tasks={tasks} events={events} />
 
       <MonthSheet
         visible={monthOpen}

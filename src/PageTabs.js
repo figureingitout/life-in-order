@@ -8,10 +8,11 @@ const TABS = [
   { id: 'notes', label: 'Notes' },
   { id: 'record', label: 'Audio' },
   { id: 'photos', label: 'Photos' },
+  { id: 'reminders', label: 'Reminders' },
 ];
-const label = { position: 'absolute', left: 0, right: 0, textAlign: 'center', fontSize: font.button };
+const label = { position: 'absolute', left: 2, right: 2, textAlign: 'center', fontSize: Math.min(font.button, 15) };
 
-// The Day / Notes / Audio / Photos row. The green part follows the page as it slides.
+// The Day / Notes / Audio / Photos / Reminders row. The green part follows the page as it slides.
 export default function PageTabs({ value, onChange, x, width }) {
   const [w, setW] = useState(0);
   const one = w / TABS.length;
@@ -35,8 +36,8 @@ export default function PageTabs({ value, onChange, x, width }) {
               accessibilityState={{ selected: t.id === value }}
               style={({ pressed }) => ({ flex: 1, height: 40, justifyContent: 'center', opacity: pressed ? 0.6 : 1 })}
             >
-              <Animated.Text numberOfLines={1} style={[label, { color: '#d2d6dc', fontWeight: '600', opacity: x.interpolate({ inputRange: near, outputRange: [1, 0, 1], extrapolate: 'clamp' }) }]}>{t.label}</Animated.Text>
-              <Animated.Text numberOfLines={1} style={[label, { color: '#10241f', fontWeight: '700', opacity: x.interpolate({ inputRange: near, outputRange: [0, 1, 0], extrapolate: 'clamp' }) }]}>{t.label}</Animated.Text>
+              <Animated.Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={[label, { color: '#d2d6dc', fontWeight: '600', opacity: x.interpolate({ inputRange: near, outputRange: [1, 0, 1], extrapolate: 'clamp' }) }]}>{t.label}</Animated.Text>
+              <Animated.Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={[label, { color: '#10241f', fontWeight: '700', opacity: x.interpolate({ inputRange: near, outputRange: [0, 1, 0], extrapolate: 'clamp' }) }]}>{t.label}</Animated.Text>
             </Pressable>
           );
         })}
