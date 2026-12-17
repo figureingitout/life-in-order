@@ -1,5 +1,6 @@
 import React, { useRef, useState, useEffect, useLayoutEffect } from 'react';
 import { View, Animated, PanResponder } from 'react-native';
+import { InPages } from './SwipeRow';
 
 // Pages side by side. They follow the finger exactly, then settle like an iPhone page.
 // header sits above and stays still, but sliding on it turns the page too.
@@ -87,7 +88,7 @@ export default function Pager({ x, width, index, shown, blocked, onGrab, onIndex
       <View style={shown ? { flex: 1, overflow: 'hidden' } : { display: 'none' }}>
       <Animated.View style={{ flex: 1, flexDirection: 'row', width: width * pages.length, transform: [{ translateX: x }] }}>
         {pages.map((c, i) => (
-          <View key={i} style={{ width }} accessibilityElementsHidden={i !== index} importantForAccessibility={i === index ? 'auto' : 'no-hide-descendants'}>{c}</View>
+          <View key={i} style={{ width }} accessibilityElementsHidden={i !== index} importantForAccessibility={i === index ? 'auto' : 'no-hide-descendants'}><InPages.Provider value>{c}</InPages.Provider></View>
         ))}
       </Animated.View>
       </View>

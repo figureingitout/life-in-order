@@ -1,7 +1,13 @@
-import React, { useRef, useState, useEffect } from 'react';
+import React, { useRef, useState, useEffect, useContext, createContext } from 'react';
 import { View, Text, Pressable, Animated, PanResponder } from 'react-native';
 
+import { buzzPick } from './haptics';
+
 const W = 92;
+// On pages that slide sideways, a quick slide turns the page. Resting a finger on the row this long first opens its buttons.
+const REST = 200;
+export const InPages = createContext(false);
+const timeOf = e => e.nativeEvent.timestamp || Date.now();
 let closeOther = null; // only one row stays open at a time
 
 // Closes the open row, if there is one. Returns true when it did.
@@ -17,7 +23,9 @@ export default function SwipeRow({ children, onDelete, onLead, leadLabel, gap = 
   const openRef = useRef(0);
   const startRef = useRef(0);
   const cbRef = useRef({});
-  cbRef.current = { onDelete, onLead };
+  const inPages = useContext(InPages);
+  const downAt = useRef(0);
+  cbRef.current = { onDelete, onLead, inPages };
   const [h, setH] = useState(0);
 
   const snapRef = useRef(null);
@@ -35,11 +43,16 @@ export default function SwipeRow({ children, onDelete, onLead, leadLabel, gap = 
 
   const pan = useRef(
     PanResponder.create({
-      onMoveShouldSetPanResponder: (_e, g) => Math.abs(g.dx) > 8 && Math.abs(g.dx) > Math.abs(g.dy) * 1.5 && (g.dx < 0 || openRef.current !== 0 || !!cbRef.current.onLead),
+      onStartShouldSetPanResponderCapture: e => {
+        downAt.current = timeOf(e);
+        return false;
+      },
+      onMoveShouldSetPanResponder: (e, g) => (!cbRef.current.inPages || openRef.current !== 0 || timeOf(e) - downAt.current >= REST) && Math.abs(g.dx) > 8 && Math.abs(g.dx) > Math.abs(g.dy) * 1.5 && (g.dx < 0 || openRef.current !== 0 || !!cbRef.current.onLead),
       onPanResponderTerminationRequest: () => false,
       onPanResponderGrant: () => {
         if (closeOther && closeOther !== shut) closeOther();
         startRef.current = openRef.current;
+        if (cbRef.current.inPages && !openRef.current) buzzPick();
       },
       onPanResponderMove: (_e, g) => {
         x.setValue(Math.max(-W - 24, Math.min(cbRef.current.onLead ? W + 24 : 0, startRef.current + g.dx)));

@@ -3,6 +3,11 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.130', d: 'Dec 16, 2026', items: [
+    'Sliding to the next page works on top of notes, tasks and recordings too. Delete no longer gets in the way.',
+    'To delete by sliding on Today: rest your finger on the item for a brief moment, then slide left. Pin on notes works the same way, sliding right. The three dots inside a recording are unchanged.',
+    'On Calendar, sliding to delete works right away, as before.',
+  ] },
   { v: 'v0.0.129', d: 'Dec 16, 2026', items: [
     'Sliding between Day, Notes, Audio and Photos is smoother. The next page moves in right beside the one you are on and follows your finger, with no blank gap.',
     'A short, quick flick is enough to turn the page. Sliding back before you let go cancels it.',
