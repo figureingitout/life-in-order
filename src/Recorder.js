@@ -140,6 +140,8 @@ export default function Recorder({ events, reloadTick, visible, supabase, userId
   const [scrub, setScrub] = useState(null); // 0..1 while dragging the bar
   const barW = useRef(1);
   const [recName, setRecName] = useState('');
+  const upRef = useRef(null); // starts an audio file upload
+  const imRef = useRef(null); // opens the transcript import
   // Names of the people on the call, for the next recording.
   const [who, setWho] = useState([]);
   const whoRef = useRef([]);
@@ -1013,8 +1015,9 @@ export default function Recorder({ events, reloadTick, visible, supabase, userId
             {!!busy ? <Text style={s.small}>{busy}</Text> : (
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center' }}>
                 <Btn solid label='Start recording' onPress={confirmThenStart} />
-                <UploadAudio supabase={supabase} userId={userId} geminiKey={geminiKey} onDone={loadRecs} />
-                <ImportTranscript supabase={supabase} geminiKey={geminiKey} onDone={note => { if (note) setErr(note); loadRecs(); }} />
+                <Btn label='Upload / Import' color='#7ab8ff' onPress={() => openMenu('Upload or import', [{ label: 'Audio file', onPress: () => upRef.current && upRef.current() }, { label: 'Call transcript file (.vtt, .srt, .txt)', onPress: () => imRef.current && imRef.current(true) }, { label: 'Paste a transcript', onPress: () => imRef.current && imRef.current(false) }], 'Bring in a recording or a transcript from Zoom, Teams or Google Meet.')} />
+                <UploadAudio startRef={upRef} supabase={supabase} userId={userId} geminiKey={geminiKey} onDone={loadRecs} />
+                <ImportTranscript openRef={imRef} supabase={supabase} geminiKey={geminiKey} onDone={note => { if (note) setErr(note); loadRecs(); }} />
               </View>
             )}
             {!busy && <WhoRow names={who} onChange={setWho} />}

@@ -39,7 +39,7 @@ export const sendAudio = async ({ supabase, userId, geminiKey, uri, ext, title }
   }
 };
 
-export default function UploadAudio({ supabase, userId, geminiKey, onDone }) {
+export default function UploadAudio({ supabase, userId, geminiKey, onDone, startRef }) {
   const [busy, setBusy] = useState('');
   const [err, setErr] = useState('');
 
@@ -64,9 +64,10 @@ export default function UploadAudio({ supabase, userId, geminiKey, onDone }) {
     if (onDone) onDone();
   };
 
+  if (startRef) startRef.current = run;
   return (
     <View>
-      <Btn label={busy || 'Upload audio'} color='#7ab8ff' onPress={run} />
+      {startRef ? !!busy && <Text style={{ color: '#d2d6dc', fontSize: 13, marginTop: 4 }}>{busy}</Text> : <Btn label={busy || 'Upload audio'} color='#7ab8ff' onPress={run} />}
       {!!err && <Text style={{ color: '#ff9797', fontSize: 13, marginTop: 4 }}>{err}</Text>}
     </View>
   );

@@ -3,6 +3,10 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.159', d: 'Dec 16, 2026', items: [
+    'Team: one Share button instead of two. It makes a PDF and opens the share sheet. If the PDF cannot be made, it shares the text instead.',
+    'Audio page: Upload audio and Import transcript are now one Upload / Import button, with Audio file, Call transcript file and Paste transcript.',
+  ] },
   { v: 'v0.0.158', d: 'Dec 16, 2026', items: [
     'Mark up photos: draw on a photo with Pen, Line, Arrow, Circle, Box and Text, in red, yellow, white or black, thin or thick, with Undo and Clear. Tap Mark up under a photo on the Photos page or under a Team item photo (or tap the Team photo itself). Done saves the marked-up picture; the original is kept.',
     'Text on photos: pick Text, tap where the words go and type. Drag a label to move it, tap it to change or delete it. Labels have an outline so they read on any background.',

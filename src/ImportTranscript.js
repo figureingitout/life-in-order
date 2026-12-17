@@ -18,7 +18,7 @@ const readFile = async uri => {
 
 // Brings in a transcript from a video call (Zoom, Teams, Google Meet), as a file or pasted text.
 // It shows up with the recordings, and the AI writes the summary and suggestions.
-export default function ImportTranscript({ supabase, geminiKey, onDone }) {
+export default function ImportTranscript({ supabase, geminiKey, onDone, openRef }) {
   const [open, setOpen] = useState(false);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState('');
@@ -37,12 +37,14 @@ export default function ImportTranscript({ supabase, geminiKey, onDone }) {
       const r = await DocumentPicker.getDocumentAsync({ type: ['text/vtt', 'text/plain', 'application/x-subrip', 'text/*', 'public.plain-text', '*/*'], copyToCacheDirectory: true, multiple: false });
       if (r.canceled || !r.assets || !r.assets[0]) return;
       const f = r.assets[0];
-      if (!/\.(vtt|srt|txt|text)$/i.test(String(f.name || '')) && !/^text\//.test(String(f.mimeType || ''))) return setErr('Pick a .vtt, .srt or .txt transcript. Word files are not supported yet: open it and paste the text instead.');
+      if (!/\.(vtt|srt|txt|text)$/i.test(String(f.name || '')) && !/^text\//.test(String(f.mimeType || ''))) return (setOpen(true), setErr('Pick a .vtt, .srt or .txt transcript. Word files are not supported yet: open it and paste the text instead.'));
       const body = await readFile(f.uri);
-      if (!String(body).trim()) return setErr('That file is empty.');
+      if (!String(body).trim()) return (setOpen(true), setErr('That file is empty.'));
       setText(String(body).slice(0, MAX));
+      setOpen(true);
     } catch (e) {
       setErr('Could not read that file: ' + String((e && e.message) || e));
+      setOpen(true);
     }
   };
   const save = async () => {
@@ -77,9 +79,14 @@ export default function ImportTranscript({ supabase, geminiKey, onDone }) {
     if (onDone) onDone(note);
   };
 
+  if (openRef) openRef.current = file => {
+    // A file is picked first, then the sheet opens with it (two pop-ups at once do not open on iPhone).
+    if (file) pick();
+    else setOpen(true);
+  };
   return (
     <View>
-      <Btn label='Import transcript' color='#b3b9c2' onPress={() => setOpen(true)} />
+      {openRef ? null : <Btn label='Import transcript' color='#b3b9c2' onPress={() => setOpen(true)} />}
       <Modal visible={open} animationType='slide' transparent onRequestClose={close}>
         <View style={s.backdrop}>
           <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, justifyContent: 'flex-end' }}>

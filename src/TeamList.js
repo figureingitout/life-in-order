@@ -226,10 +226,14 @@ export default function TeamList({ visible, onClose, supabase, userId, geminiKey
     setErr('');
     setBusy('Making the PDF...');
     const day = niceDate(toStr(new Date()));
-    const one = list.length === 1 && ed;
+    const one = list.length === 1;
     const msg = await shareTeamPdf({ supabase, items: list, dayLabel, title: one ? list[0].title || 'Team item' : 'Team list', fileName: (one ? list[0].title || 'Team item' : 'Team list') + ' ' + day });
     setBusy('');
-    if (msg) setErr(msg);
+    if (!msg) return;
+    // No PDF: share it as text instead.
+    track('team_share');
+    const text = list.map(it => [it.title || 'Team item', it.assignee ? 'For: ' + it.assignee : '', it.due_date ? 'Due: ' + dayLabel(it.due_date) : '', it.details || '', ...stepsOf(it).map((x, i) => i + 1 + '. ' + x)].filter(Boolean).join('\n')).join('\n\n');
+    Share.share({ message: text }).catch(() => setErr(msg));
   };
   const pdfOne = async () => {
     const it = (await save()) || ed;
@@ -316,8 +320,7 @@ export default function TeamList({ visible, onClose, supabase, userId, geminiKey
         )) : <Text style={s.muted}>Tap Make it clear and the AI turns your writing and photos into short numbered steps.</Text>}
         <View style={[s.row, { marginTop: 10 }]}>
           <Btn solid label={steps.length ? 'Redo the steps' : 'Make it clear'} disabled={!!busy} onPress={makeClear} />
-          <Btn solid label='Share' disabled={!!busy} a11y='Share with your team, for example by text message' onPress={share} />
-          <Btn label='Share PDF' color='#7ab8ff' disabled={!!busy} a11y='Share as a PDF file' onPress={pdfOne} />
+          <Btn solid label='Share' disabled={!!busy} a11y='Share with your team as a PDF, for example by text message or AirDrop' onPress={pdfOne} />
         </View>
         <Markup visible={!!markP} uri={markP ? urls[markP] || '' : ''} onCancel={() => setMarkP(null)} onDone={u => saveMarked(markP, u)} />
         {!!ed.id && (
@@ -337,7 +340,7 @@ export default function TeamList({ visible, onClose, supabase, userId, geminiKey
         <Pressable onPress={() => toggleDone(it)} accessibilityRole='checkbox' accessibilityState={{ checked: it.status === 'done' }} accessibilityLabel={it.title} hitSlop={6} style={{ width: 44, height: 56, alignItems: 'center', justifyContent: 'center' }}>
           <View style={{ width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: '#ffd180', backgroundColor: it.status === 'done' ? '#ffd180' : 'transparent' }} />
         </Pressable>
-        <Pressable onPress={() => open(it)} onLongPress={() => holdMenu(it.title, [{ label: it.status === 'done' ? 'Reopen' : 'Mark done', onPress: () => toggleDone(it) }, { label: 'Edit', onPress: () => open(it) }, { label: 'Share PDF', onPress: () => pdf([it]) }, { label: 'Delete', danger: true, onPress: () => remove(it) }])} delayLongPress={400} accessibilityRole='button' accessibilityHint='Press and hold for more' style={{ flex: 1, paddingVertical: 10, paddingRight: 14 }}>
+        <Pressable onPress={() => open(it)} onLongPress={() => holdMenu(it.title, [{ label: it.status === 'done' ? 'Reopen' : 'Mark done', onPress: () => toggleDone(it) }, { label: 'Edit', onPress: () => open(it) }, { label: 'Share', onPress: () => pdf([it]) }, { label: 'Delete', danger: true, onPress: () => remove(it) }])} delayLongPress={400} accessibilityRole='button' accessibilityHint='Press and hold for more' style={{ flex: 1, paddingVertical: 10, paddingRight: 14 }}>
           <Text style={[s.body, { fontSize: 17 }, it.status === 'done' && { color: '#b1b7c0', textDecorationLine: 'line-through' }]} numberOfLines={1}>{it.title}</Text>
           <Text style={s.small} numberOfLines={1}>{[it.assignee, it.due_date ? 'Due ' + dayLabel(it.due_date) : '', (it.photo_paths || []).length ? (it.photo_paths.length === 1 ? '1 photo' : it.photo_paths.length + ' photos') : '', it.ai_steps ? stepsOf(it).length + ' steps' : ''].filter(Boolean).join(' \u00b7 ') || 'Tap to add details'}</Text>
         </Pressable>
@@ -347,7 +350,7 @@ export default function TeamList({ visible, onClose, supabase, userId, geminiKey
       <View>
         <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 6 }}>
           <Text style={[s.cardTitle, { flex: 1, marginBottom: 0 }]}>Team list</Text>
-          {openL.length > 0 && <Btn label='Share PDF' color='#7ab8ff' disabled={!!busy} a11y='Share the open list as a PDF file' onPress={() => pdf(openL)} />}
+          {openL.length > 0 && <Btn label='Share' color='#7ab8ff' disabled={!!busy} a11y='Share the open list as a PDF' onPress={() => pdf(openL)} />}
           <Btn solid label={inline ? '+ New work item' : '+ New'} disabled={missing} onPress={() => open(blank(''))} />
         </View>
         {!inline && !!busy && <Text style={[s.small, { marginBottom: 6 }]}>{busy}</Text>}
