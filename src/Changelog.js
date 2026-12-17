@@ -3,6 +3,9 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.145', d: 'Dec 16, 2026', items: [
+    'Find lost recordings: on the Audio page, under your recordings. It lists audio still saved on your phone that is not in your recordings list, such as one you deleted. Play it to check, then tap Restore to put it back and have the AI write it up again.',
+  ] },
   { v: 'v0.0.144', d: 'Dec 16, 2026', items: [
     'The bottom bar is now Settings, Record, Today, Report. Record is a normal gray icon like the others.',
     'While recording, the microphone turns green and shows a small dot. Tap to start or stop, and tap twice quickly to open Audio, as before.',

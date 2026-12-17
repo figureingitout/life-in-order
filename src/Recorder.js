@@ -10,6 +10,7 @@ import { openMenu, holdMenu } from './HoldMenu';
 import { toStr, niceDate, WEEKDAYS, rangeStr, Q } from './util';
 import StorageLine from './StorageLine';
 import UploadAudio from './UploadAudio';
+import LostRecordings from './LostRecordings';
 
 const MAX_SEC = 10800;
 const SPEECH = {
@@ -917,6 +918,9 @@ export default function Recorder({ reloadTick, visible, supabase, userId, gemini
         );
       })}
       {recs.length > 0 && <StorageLine supabase={supabase} tick={recs.length} />}
+      <View style={{ marginTop: 8, alignItems: 'flex-start' }}>
+        <LostRecordings supabase={supabase} userId={userId} geminiKey={geminiKey} onDone={loadRecs} />
+      </View>
     </View>
   );
 }
