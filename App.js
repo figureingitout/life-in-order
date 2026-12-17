@@ -1800,9 +1800,10 @@ function AppMain() {
     </>
   );
 
-  const pagerOn = tab === 'Today' || recVisible;
-  const pageAt = recVisible ? 4 : page === 'plan' ? 0 : notesView === 'reminders' ? 2 : notesView === 'team' ? 3 : 1;
-  trackScreen(pagerOn ? ['day', 'notes', 'reminders', 'team', 'audio'][pageAt] : String(tab).toLowerCase());
+  // The Day / Notes / Reminders / Team pages. Audio is its own screen, outside the pages.
+  const pagerOn = tab === 'Today' && !recVisible;
+  const pageAt = page === 'plan' ? 0 : notesView === 'reminders' ? 2 : notesView === 'team' ? 3 : 1;
+  trackScreen(recVisible ? 'audio' : pagerOn ? ['day', 'notes', 'reminders', 'team'][pageAt] : String(tab).toLowerCase());
   const goPage = i => {
     track('page_swipe');
     setTab('Today');
@@ -1926,14 +1927,23 @@ function AppMain() {
     </Pressable>
   );
 
+  // The Audio screen. It stays in place (hidden) on other tabs, so a recording keeps going.
+  const audioEl = (
+    <View style={recVisible ? { flex: 1 } : { display: 'none' }}>
+      <ScrollView ref={recScrollRef} refreshControl={refreshEl} style={{ flex: 1 }} contentContainerStyle={[s.inner, { paddingBottom: 96 }]} keyboardShouldPersistTaps='handled' scrollEnabled={!drag}>
+        {(warm || recVisible) && <View style={{ marginBottom: 4 }}>{matrixBox()}</View>}
+        <Recorder events={events} reloadTick={reloadTick} visible={recVisible} supabase={supabase} userId={session.user.id} geminiKey={geminiKey} onChanged={load} startTick={recTick} stopTick={stopTick} onState={onRecState} onDragStart={onDragStart} onDragMove={onDragMove} onDragEnd={onDragEnd} onMakeTask={makeTask} onPage={() => { if (recScrollRef.current) recScrollRef.current.scrollTo({ y: 0, animated: false }); }} />
+      </ScrollView>
+    </View>
+  );
   const pagerHead = (
     <>
       <View style={[s.inner, { paddingBottom: 0 }]}>
         {titleEl}
-        {pagerOn && !recVisible && <PageTabs value={['plan', 'notes', 'reminders', 'team'][pageAt]} onChange={goTodayView} x={slideX} width={winW} />}
+        {pagerOn && <PageTabs value={['plan', 'notes', 'reminders', 'team'][pageAt]} onChange={goTodayView} x={slideX} width={winW} />}
         {notices}
       </View>
-      {!pagerOn && (
+      {!pagerOn && !recVisible && (
         <ScrollView
           ref={scrollRef}
           refreshControl={refreshEl}
@@ -1952,7 +1962,7 @@ function AppMain() {
     <SafeAreaView style={s.app}>
       <StatusBar barStyle={barStyle} />
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <Pager x={slideX} width={winW} index={pageAt} shown={pagerOn} moving={pagerMoving} blocked={() => recVisible || dragRef.current || editRef.current || menuOpen()} last={3} onGrab={() => setWarm(true)} onIndex={goPage} header={pagerHead}>
+        <Pager x={slideX} width={winW} index={pageAt} shown={pagerOn} moving={pagerMoving} blocked={() => recVisible || dragRef.current || editRef.current || menuOpen()} onGrab={() => setWarm(true)} onIndex={goPage} header={pagerHead} after={audioEl}>
           <Hold {...hold(0)}>
             <View style={{ flex: 1 }}>
               <View style={[s.inner, { flex: 1 }]}>
@@ -2009,12 +2019,6 @@ function AppMain() {
               {(ready(3) || !!teamReq) && <TeamList inline visible={pagerOn && pageAt === 3} req={teamReq} onClose={() => {}} supabase={supabase} userId={session.user.id} geminiKey={geminiKey} />}
             </ScrollView>
           </Hold>
-          <ScrollView ref={recScrollRef} refreshControl={refreshEl} style={{ flex: 1 }} contentContainerStyle={[s.inner, { paddingBottom: 96 }]} keyboardShouldPersistTaps='handled' scrollEnabled={!drag}>
-            <Hold {...hold(4)}>
-              {ready(4) ? <View style={{ marginBottom: 4 }}>{matrixBox()}</View> : null}
-            </Hold>
-            <Recorder events={events} reloadTick={reloadTick} visible={recVisible} supabase={supabase} userId={session.user.id} geminiKey={geminiKey} onChanged={load} startTick={recTick} stopTick={stopTick} onState={onRecState} onDragStart={onDragStart} onDragMove={onDragMove} onDragEnd={onDragEnd} onMakeTask={makeTask} onPage={() => { if (recScrollRef.current) recScrollRef.current.scrollTo({ y: 0, animated: false }); }} />
-          </ScrollView>
         </Pager>
 
         {!!pending && (

@@ -3,6 +3,10 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.164', d: 'Dec 16, 2026', items: [
+    'Fixed: the Today tab could go blank on the Day page when switching tabs or swiping quickly. Audio is no longer hidden inside the row of pages, so the pages never have to jump to it and back. Going to Audio and back now leaves Day exactly where it was.',
+    'Page slides are now worked out the same way the screen is drawn, so a redraw in the middle of a slide can no longer leave the pages part way across. If they ever do end up off a page, they snap back.',
+  ] },
   { v: 'v0.0.163', d: 'Dec 16, 2026', items: [
     'Mark up: press and hold anything you drew (a line, arrow, circle, box, pen drawing or text) until it lifts, then drag it to move it. Undo puts it back.',
     'Press and hold and let go without dragging to get Delete, Copy or Keep. Holding on an empty part of the photo no longer leaves a dot.',

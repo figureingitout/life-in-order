@@ -4,11 +4,11 @@ import { View, Animated, PanResponder } from 'react-native';
 // Pages side by side. They follow the finger exactly, then settle like an iPhone page.
 // header sits above and stays still, but sliding on it turns the page too.
 // x is how far the row of pages has moved. The buttons on top use the same number, so they move together.
-// last: the last page a swipe can reach (pages after it are opened another way).
-export default function Pager({ x, width, index, shown, blocked, onGrab, onIndex, moving, header, last, children }) {
+// after: shown below the header instead of the pages when shown is false (the Audio screen).
+export default function Pager({ x, width, index, shown, blocked, onGrab, onIndex, moving, header, after, children }) {
   const pages = React.Children.toArray(children);
   const L = useRef({});
-  L.current = { width, index, shown, blocked, onGrab, onIndex, last: last != null ? last : pages.length - 1 };
+  L.current = { width, index, shown, blocked, onGrab, onIndex, last: pages.length - 1 };
   const aim = useRef(index); // the page it is on, or on its way to
   const now = useRef(0);
   const base = useRef(0);
@@ -27,9 +27,14 @@ export default function Pager({ x, width, index, shown, blocked, onGrab, onIndex
       overshootClamping: true,
       restDisplacementThreshold: 0.5,
       restSpeedThreshold: 5,
-      useNativeDriver: true,
+      // Run on the same side that draws the screen. With the native driver the app's copy of the position
+      // could lag behind, and a redraw right then put the pages back at an old spot (a blank screen).
+      useNativeDriver: false,
     }).start(r => {
-      if (r.finished && aim.current === i) moving.current = false;
+      if (aim.current !== i) return;
+      if (r.finished) moving.current = false;
+      // Make sure it really ended on the page.
+      if (!grabbing.current && Math.abs(now.current + i * L.current.width) > 1) jump(i);
     });
   };
   // Goes straight to a page. Any slide still running is stopped first, or it would carry on to the old page
@@ -48,8 +53,13 @@ export default function Pager({ x, width, index, shown, blocked, onGrab, onIndex
     return () => x.removeListener(id);
   }, [x]);
   useLayoutEffect(() => {
-    jump(aim.current);
+    if (width > 0) jump(aim.current);
   }, [width]);
+  // Self-heal: whenever it is shown and not sliding, the row must sit exactly on the current page.
+  useEffect(() => {
+    if (!shown || grabbing.current || moving.current) return;
+    if (aim.current !== index || Math.abs(now.current + index * L.current.width) > 1) jump(index);
+  });
   useLayoutEffect(() => {
     const was = wasShown.current;
     wasShown.current = shown;
@@ -58,9 +68,8 @@ export default function Pager({ x, width, index, shown, blocked, onGrab, onIndex
       if (!grabbing.current && !moving.current && Math.abs(now.current + index * L.current.width) > 1) jump(index);
       return;
     }
-    // Pages past the last swipe page (Audio) are opened from the bottom tabs: switch straight to and from them.
-    const far = index > L.current.last || aim.current > L.current.last;
-    if (was && shown && !far) settle(index);
+    // Slide only when it was already showing; coming back from another tab goes straight there.
+    if (was && shown) settle(index);
     else jump(index);
   }, [index, shown]);
 
@@ -102,10 +111,11 @@ export default function Pager({ x, width, index, shown, blocked, onGrab, onIndex
   return (
     <View style={{ flex: 1 }} {...pan.panHandlers}>
       {header}
+      {after}
       <View style={shown ? { flex: 1, overflow: 'hidden' } : { display: 'none' }}>
       <Animated.View style={{ flex: 1, flexDirection: 'row', width: width * pages.length, transform: [{ translateX: x }] }}>
         {pages.map((c, i) => (
-          <View key={i} style={i > (last != null ? last : pages.length - 1) && i !== index ? { width, opacity: 0 } : { width }} accessibilityElementsHidden={i !== index} importantForAccessibility={i === index ? 'auto' : 'no-hide-descendants'}>{c}</View>
+          <View key={i} style={{ width }} accessibilityElementsHidden={i !== index} importantForAccessibility={i === index ? 'auto' : 'no-hide-descendants'}>{c}</View>
         ))}
       </Animated.View>
       </View>
