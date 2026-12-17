@@ -22,10 +22,8 @@
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#26282c",
-        "foregroundImage": "./assets/android-icon-foreground.png",
-        "backgroundImage": "./assets/android-icon-background.png",
-        "monochromeImage": "./assets/android-icon-monochrome.png"
+        "backgroundColor": "#E6EEF9",
+        "foregroundImage": "./assets/icon.png"
       },
       "permissions": [
         "android.permission.RECORD_AUDIO",
@@ -69,7 +67,7 @@
           "image": "./assets/splash-icon.png",
           "imageWidth": 160,
           "resizeMode": "contain",
-          "backgroundColor": "#26282c"
+          "backgroundColor": "#EEF4FC"
         }
       ]
     ],

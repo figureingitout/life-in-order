@@ -3,6 +3,9 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.166', d: 'Dec 16, 2026', items: [
+    'New app icon: two blue arrows pointing up. It shows on your home screen from the next iPhone build, and on the start-up screen too.',
+  ] },
   { v: 'v0.0.165', d: 'Dec 16, 2026', items: [
     'The matrix has its own page now, after Team: Day, Notes, Reminders, Team, Matrix. It shows Do now, Schedule, Delegate / limit and Reconsider with the first few tasks in each. Tap a box to see all of it.',
     'The matrix is no longer at the top of Notes and Audio, so those pages are cleaner.',
