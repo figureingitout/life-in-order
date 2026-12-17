@@ -5,6 +5,7 @@ import { s } from './styles';
 import { Btn, Input } from './ui';
 import SwipeSheet from './SwipeSheet';
 import { deleteLater, notGone, LaterBar } from './later';
+import { softDelete } from './RecentlyDeleted';
 import { callAI, AI_OFF } from './ai';
 import { toStr, addDays, niceDate, WEEKDAYS } from './util';
 
@@ -35,7 +36,7 @@ export default function TeamList({ visible, onClose, supabase, userId, geminiKey
   const saved = useRef('');
 
   const load = async () => {
-    const r = await supabase.from('life_team_items').select('*').order('created_at', { ascending: false });
+    const r = await supabase.from('life_team_items').select('*').is('deleted_at', null).order('created_at', { ascending: false });
     setReady(true);
     if (r.error) {
       if (isMissing(r.error)) setMissing(true);
@@ -195,9 +196,8 @@ export default function TeamList({ visible, onClose, supabase, userId, geminiKey
       what: 'Team item',
       undo: load,
       run: async () => {
-        const r = await supabase.from('life_team_items').delete().eq('id', it.id);
-        if (r.error) return setErr('Could not delete: ' + r.error.message);
-        if (it.photo_paths.length) supabase.storage.from('photos').remove(it.photo_paths);
+        const r = await softDelete(supabase, 'life_team_items', it.id);
+        if (r.error) setErr('Could not delete: ' + r.error.message);
       },
     });
   };

@@ -12,10 +12,13 @@ const hrsText = h => (h % 1 === 0 ? h : h.toFixed(1)) + ' h';
 const dayText = n => (n === 1 ? '1 day' : n + ' days');
 const pctText = v => (v == null ? '-' : v + '%');
 
+const SOFT = ['life_tasks', 'life_events', 'life_notes', 'life_recordings', 'life_photos', 'life_team_items'];
 const pull = async (supabase, table, cols) => {
   const rows = [];
   for (let i = 0; ; i += 1000) {
-    const r = await supabase.from(table).select(cols).order('created_at').order('id').range(i, i + 999);
+    let q = supabase.from(table).select(cols);
+    if (SOFT.includes(table)) q = q.is('deleted_at', null);
+    const r = await q.order('created_at').order('id').range(i, i + 999);
     if (r.error) throw new Error(r.error.message);
     rows.push(...r.data);
     if (r.data.length < 1000) return rows;

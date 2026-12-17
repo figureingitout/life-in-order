@@ -33,6 +33,7 @@ import NotesHub from './src/NotesHub';
 import PhotosHost from './src/PhotosHost';
 import { useUndo, UndoBar } from './src/undo';
 import { LaterBar } from './src/later';
+import RecentlyDeleted, { softDelete, purgeOld } from './src/RecentlyDeleted';
 import ErrorBoundary from './src/ErrorBoundary';
 import { syncAlerts, endedNoOutcome, loadRemind, shouldOfferRemind, askRemindPerm, markRemindAsked } from './src/Alerts';
 import DatePick from './src/DatePick';
@@ -204,6 +205,9 @@ function AppMain() {
 
   const [sheet, setSheet] = useState(null);
   const [verOpen, setVerOpen] = useState(false);
+  const [binOpen, setBinOpen] = useState(false);
+  const micLast = useRef(0);
+  const micQuiet = useRef(0);
   const [fbKind, setFbKind] = useState('idea');
   const [fbText, setFbText] = useState('');
   const [fbBusy, setFbBusy] = useState(false);
@@ -284,15 +288,15 @@ function AppMain() {
   const load = useCallback(async () => {
     const seq = seqRef.current;
     const [t, n, r, c, f, sr, pn, lg, ev] = await Promise.all([
-      fetchAll(() => supabase.from('life_tasks').select('*').order('created_at').order('id')),
+      fetchAll(() => supabase.from('life_tasks').select('*').is('deleted_at', null).order('created_at').order('id')),
       supabase.from('life_inbox').select('*').order('created_at'),
       supabase.from('life_routines').select('*, life_routine_steps(*)').order('created_at'),
       supabase.from('life_corrections').select('*').order('created_at', { ascending: false }).limit(30),
       supabase.from('life_feed_tokens').select('token').maybeSingle(),
       supabase.from('life_siri_tokens').select('token').maybeSingle(),
-      fetchAll(() => supabase.from('life_notes').select('*').order('created_at').order('id')),
+      fetchAll(() => supabase.from('life_notes').select('*').is('deleted_at', null).order('created_at').order('id')),
       supabase.from('life_routine_log').select('*').order('completed_at', { ascending: false }).limit(1000),
-      fetchAll(() => supabase.from('life_events').select('*').order('event_date').order('id')),
+      fetchAll(() => supabase.from('life_events').select('*').is('deleted_at', null).order('event_date').order('id')),
     ]);
     if (pendRef.current > 0 || seq !== seqRef.current) {
       // Something was changed while this was loading, so these lists are already out of date.
@@ -363,12 +367,13 @@ function AppMain() {
       }))
     );
   };
-  const dropRow = (table, setList, list, id) => {
+  // soft: the user deleted it, so it goes to Recently deleted. Otherwise it was an Undo of an add, and goes for good.
+  const dropRow = (table, setList, list, id, soft) => {
     const old = list.find(x => x.id === id);
     buzzTap();
     return quick(
       () => setList(c => c.filter(x => x.id !== id)),
-      () => supabase.from(table).delete().eq('id', id),
+      () => (soft ? softDelete(supabase, table, id) : supabase.from(table).delete().eq('id', id)),
       () => { if (old) setList(c => (c.some(x => x.id === id) ? c : c.concat(old))); }
     );
   };
@@ -382,6 +387,10 @@ function AppMain() {
   useEffect(() => {
     if (session) load();
   }, [session, load]);
+  // Things deleted more than 30 days ago go for good, once each time the app opens.
+  useEffect(() => {
+    if (session) purgeOld(supabase);
+  }, [session && session.user.id]);
 
   useEffect(() => {
     const sub = AppState.addEventListener('change', st => {
@@ -569,7 +578,7 @@ function AppMain() {
       async () => {
         const u = await supabase.from('life_events').update({ repeat: null }).eq('series_id', e.series_id);
         if (u.error || gone.length === 0) return u;
-        return supabase.from('life_events').delete().in('id', gone);
+        return softDelete(supabase, 'life_events', gone);
       },
       () => setEvents(c => c.filter(x => x.series_id !== e.series_id).concat(before))
     );
@@ -610,7 +619,7 @@ function AppMain() {
   };
   const remove = id => {
     undo.stash('task', tasks.find(t => t.id === id));
-    return dropRow('life_tasks', setTasks, tasks, id);
+    return dropRow('life_tasks', setTasks, tasks, id, true);
   };
   const removeOne = async e => {
     if (e.repeat && e.series_id) {
@@ -623,7 +632,7 @@ function AppMain() {
       }
     }
     undo.stash('event', e);
-    return dropRow('life_events', setEvents, events, e.id);
+    return dropRow('life_events', setEvents, events, e.id, true);
   };
   const removeEvent = id => {
     const e = events.find(x => x.id === id);
@@ -643,7 +652,7 @@ function AppMain() {
   };
   const removeNote = id => {
     undo.stash('note', pins.find(p => p.id === id));
-    return dropRow('life_notes', setPins, pins, id);
+    return dropRow('life_notes', setPins, pins, id, true);
   };
   const saveTheme = v => {
     setThemeModeState(v);
@@ -1345,9 +1354,23 @@ function AppMain() {
     return askAI(kind, text);
   };
   // Tap opens Audio, or stops a recording. Holding starts one from any screen.
+  // One tap opens Audio right away. A second tap within 300 ms starts recording. While recording, a tap stops it.
   const micTap = () => {
+    const now = Date.now();
+    const last = micLast.current;
+    micLast.current = now;
+    if (now < micQuiet.current) return undefined;
+    if (recState.rec) {
+      buzzPick();
+      micQuiet.current = now + 400;
+      return setStopTick(n => n + 1);
+    }
+    if (now - last < 300) {
+      buzzLift();
+      micQuiet.current = now + 800;
+      return setRecTick(n => n + 1);
+    }
     buzzPick();
-    if (recState.rec) return setStopTick(n => n + 1);
     return goTodayView('record');
   };
   const micHold = () => {
@@ -1478,7 +1501,7 @@ function AppMain() {
     if (!te || !te.id) return;
     setTimeEdit(null);
     undo.stash('task', tasks.find(t => t.id === te.id));
-    await dropRow('life_tasks', setTasks, tasks, te.id);
+    await dropRow('life_tasks', setTasks, tasks, te.id, true);
   };
   const setEventStatus = (e, v) => patchEvent(e.id, { status: v, status_at: new Date().toISOString() });
 
@@ -1770,6 +1793,9 @@ function AppMain() {
             <Row label='Sign out' onPress={() => supabase.auth.signOut()} />
             <Row label='Delete account' danger onPress={() => openSheet('delete')} />
           </Group>
+          <Group title='Your data'>
+            <Row label='Recently deleted' value={'\u203a'} onPress={() => setBinOpen(true)} />
+          </Group>
           <Group title='About'>
             <Row label='Version' value={VERSION} />
             <Row label='Privacy policy' value={'\u203a'} onPress={openPrivacy} />
@@ -1826,12 +1852,12 @@ function AppMain() {
     </View>
   );
 
-  // The Audio tab: a gray microphone like the other tabs. Tap opens Audio; hold starts recording right away.
+  // The Audio tab: a gray microphone like the other tabs. Tap opens Audio; a double tap (or hold) starts recording.
   // While recording it turns green with a small dot, and a tap stops it.
   const micOn = recState.rec || recVisible;
   const micColor = micOn ? '#78e2c3' : '#b3b9c2';
   const micEl = (
-    <Pressable onPress={micTap} onLongPress={micHold} delayLongPress={350} accessibilityRole='tab' accessibilityLabel={recState.rec ? 'Audio, recording. Tap to stop' : 'Audio'} accessibilityHint={recState.rec ? undefined : 'Hold to start recording right away'} accessibilityState={{ selected: recVisible }} hitSlop={4} style={({ pressed }) => ({ alignSelf: 'stretch', minHeight: 52, paddingTop: 7, alignItems: 'center', opacity: pressed ? 0.6 : 1 })}>
+    <Pressable onPress={micTap} onLongPress={micHold} delayLongPress={350} accessibilityRole='tab' accessibilityLabel={recState.rec ? 'Audio, recording. Tap to stop' : 'Audio'} accessibilityHint={recState.rec ? undefined : 'Tap twice quickly to start recording'} accessibilityState={{ selected: recVisible }} hitSlop={4} style={({ pressed }) => ({ alignSelf: 'stretch', minHeight: 52, paddingTop: 7, alignItems: 'center', opacity: pressed ? 0.6 : 1 })}>
       <View>
         <Svg width={24} height={24} viewBox='0 0 24 24' color={micColor}>
           <Path d='M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z' stroke='currentColor' strokeWidth={2} fill={recState.rec ? 'currentColor' : 'none'} strokeLinejoin='round' />
@@ -2047,6 +2073,7 @@ function AppMain() {
         </View>
       </Modal>
 
+      <RecentlyDeleted visible={binOpen} onClose={() => setBinOpen(false)} supabase={supabase} onChanged={() => { load(); setReloadTick(n => n + 1); }} />
       <Modal visible={verOpen} animationType='slide' transparent onRequestClose={() => setVerOpen(false)}>
         <View style={s.backdrop}>
           <View style={{ flex: 1, justifyContent: 'flex-end' }}>

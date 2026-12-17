@@ -9,6 +9,7 @@ import { SwitchRow } from './Group';
 import { DotsBtn } from './MenuList';
 import { openMenu, holdMenu } from './HoldMenu';
 import { deleteLater, notGone } from './later';
+import { softDelete } from './RecentlyDeleted';
 
 const COLS = 'id,created_at,title,note,image_path,image_bytes,secret,status,error,extracted_text,summary,suggestions';
 const EXTS = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', heic: 'image/heic', heif: 'image/heif' };
@@ -26,7 +27,7 @@ export default function Photos({ visible, supabase, userId, geminiKey, onChanged
   const [shown, setShown] = useState({});
 
   const load = useCallback(async () => {
-    const r = await supabase.from('life_photos').select(COLS).order('created_at', { ascending: false }).limit(40);
+    const r = await supabase.from('life_photos').select(COLS).is('deleted_at', null).order('created_at', { ascending: false }).limit(40);
     if (r.error) setErr(r.error.message);
     else setPhotos(notGone(r.data));
     if (!r.error) setReady(true);
@@ -147,7 +148,7 @@ export default function Photos({ visible, supabase, userId, geminiKey, onChanged
   };
 
   const remove = p => {
-    Alert.alert('Delete this photo?', 'The picture and the text read from it are deleted. You can tap Undo for a few seconds. Tasks you already approved stay.', [
+    Alert.alert('Delete this photo?', 'It goes to Recently deleted in Settings for 30 days. Tasks you already approved stay.', [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Delete',
@@ -160,8 +161,7 @@ export default function Photos({ visible, supabase, userId, geminiKey, onChanged
             what: 'photo',
             undo: load,
             run: async () => {
-              if (p.image_path) await supabase.storage.from('photos').remove([p.image_path]);
-              const d = await supabase.from('life_photos').delete().eq('id', p.id);
+              const d = await softDelete(supabase, 'life_photos', p.id);
               if (d.error) setErr(d.error.message);
             },
           });

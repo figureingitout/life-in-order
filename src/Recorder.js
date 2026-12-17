@@ -12,6 +12,7 @@ import StorageLine from './StorageLine';
 import UploadAudio from './UploadAudio';
 import LostRecordings from './LostRecordings';
 import { deleteLater, notGone } from './later';
+import { softDelete } from './RecentlyDeleted';
 
 const MAX_SEC = 10800;
 const SPEECH = {
@@ -216,7 +217,7 @@ export default function Recorder({ reloadTick, visible, supabase, userId, gemini
   }, []);
 
   const loadRecs = useCallback(async () => {
-    const r = await supabase.from('life_recordings').select(COLS).order('created_at', { ascending: false }).limit(30);
+    const r = await supabase.from('life_recordings').select(COLS).is('deleted_at', null).order('created_at', { ascending: false }).limit(30);
     if (r.error) setErr(r.error.message);
     else setRecs(notGone(r.data));
     if (!r.error) setReady(true);
@@ -856,7 +857,7 @@ export default function Recorder({ reloadTick, visible, supabase, userId, gemini
   };
 
   const remove = r => {
-    Alert.alert('Delete this recording?', 'The audio, transcript and summary are deleted. You can tap Undo for a few seconds. Tasks you already approved stay.', [
+    Alert.alert('Delete this recording?', 'It goes to Recently deleted in Settings for 30 days. Tasks you already approved stay.', [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Delete',
@@ -870,8 +871,7 @@ export default function Recorder({ reloadTick, visible, supabase, userId, gemini
             what: 'recording',
             undo: loadRecs,
             run: async () => {
-              if (r.audio_path) await supabase.storage.from('recordings').remove([r.audio_path]);
-              const d = await supabase.from('life_recordings').delete().eq('id', r.id);
+              const d = await softDelete(supabase, 'life_recordings', r.id);
               if (d.error) setErr(d.error.message);
               if (failed && failed.id === r.id) setFailed(null);
             },

@@ -28,8 +28,8 @@ export default function Search({ supabase, tasks, events, notes, onPick, initial
       // Every word has to appear somewhere in the item.
       const all = (query, cols) => farWords.split(' ').reduce((x, w) => x.or(cols.map(c => c + '.ilike.*' + w + '*').join(',')), query);
       const [r, p] = await Promise.all([
-        all(supabase.from('life_recordings').select('id,title,created_at'), ['title', 'summary', 'transcript']).order('created_at', { ascending: false }).limit(MAX),
-        all(supabase.from('life_photos').select('id,title,note,created_at').eq('secret', false), ['title', 'note', 'extracted_text', 'summary']).order('created_at', { ascending: false }).limit(MAX),
+        all(supabase.from('life_recordings').select('id,title,created_at').is('deleted_at', null), ['title', 'summary', 'transcript']).order('created_at', { ascending: false }).limit(MAX),
+        all(supabase.from('life_photos').select('id,title,note,created_at').eq('secret', false).is('deleted_at', null), ['title', 'note', 'extracted_text', 'summary']).order('created_at', { ascending: false }).limit(MAX),
       ]);
       if (mine !== turn.current) return;
       setFar({ recs: r.data || [], photos: p.data || [], busy: false, err: r.error || p.error ? 'Recordings and photos could not be searched right now.' : '' });

@@ -34,7 +34,8 @@ export function useUndo({ supabase, load, settle, setErr, setDropMsg, recLive })
     trash.current = trash.current.slice(1);
     dismiss();
     if (settle) await settle();
-    const r = await supabase.from(TABLES[item.kind]).insert(item.row);
+    // Deleting only marked it deleted, so bringing it back clears the mark.
+    const r = await supabase.from(TABLES[item.kind]).update({ deleted_at: null }).eq('id', item.row.id);
     if (r.error) {
       trash.current = [item].concat(trash.current);
       setErr('Could not restore: ' + r.error.message);

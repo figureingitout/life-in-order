@@ -18,6 +18,7 @@ export default function StorageLine({ supabase, tick }) {
     supabase
       .from('life_recordings')
       .select('audio_bytes')
+      .is('deleted_at', null)
       .then(r => {
         if (!live || r.error) return;
         const rows = r.data || [];
