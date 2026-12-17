@@ -5,9 +5,7 @@ Ready in the app since v0.0.127: AI permission screen and off switch, delete acc
 ## 1. Answer these
 - [ ] **Delete account:** say yes to switching on the server part (the delete-account function in Supabase). Until then the button says it is not switched on. Apple requires it to work.
 - [x] **Support email:** builtbycommonsense@gmail.com. It is in Settings and the privacy policy. Put it on the store page too.
-- [ ] **AI for Apple's reviewers:** AI only works on your account right now. Everyone else must paste their own Google key. Pick one:
-  - **A. Reviewer account (suggested first):** one extra account gets AI on your key. Cheapest. Other people still need their own key.
-  - **B. AI for everyone, with a daily limit:** nicer for real users, but you pay for their use.
+- [x] **AI for Apple's reviewers:** decided. One reviewer account uses your Google key. Other new people need their own key.
 
 ## 2. Join Apple
 - [ ] Sign up for the Apple Developer Program: https://developer.apple.com/programs/enroll/ (paid yearly; approval can take a few days).
@@ -21,7 +19,7 @@ Ready in the app since v0.0.127: AI permission screen and off switch, delete acc
 - [ ] Do NOT test Delete account on your own account. Make a second account for that.
 
 ## 5. Make a test account for Apple
-- [ ] Create a new account in the app with an email you can open, and confirm it. Put the email and password in App Store Connect, under App Review.
+- [ ] Create a new account in the app with an email you can open, and confirm it. Put the email and password in App Store Connect, under App Review. Then tell me the email (not the password), so AI can be switched on for that account.
 - [ ] While you do this, tap the link in the confirmation email. If it opens a broken page, tell me. It is a Supabase setting (Authentication, URL Configuration).
 
 ## 6. Supabase setting
