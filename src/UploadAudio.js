@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { View, Text } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
 import { Btn } from './ui';
+import { callAI } from './ai';
 import { toStr, WEEKDAYS } from './util';
 
 const MIME = { m4a: 'audio/mp4', mp4: 'audio/mp4', aac: 'audio/aac', mp3: 'audio/mpeg', wav: 'audio/wav', ogg: 'audio/ogg', webm: 'audio/webm', flac: 'audio/flac', caf: 'audio/x-caf' };
@@ -37,7 +38,7 @@ export default function UploadAudio({ supabase, userId, geminiKey, onDone }) {
       const now = new Date();
       const opts = { body: { recording_id: id, today: toStr(now), weekday: WEEKDAYS[now.getDay()] } };
       if (geminiKey) opts.headers = { 'x-gemini-key': geminiKey };
-      const r = await supabase.functions.invoke('process-recording', opts);
+      const r = await callAI(supabase, 'process-recording', opts);
       if (r.error || (r.data && r.data.error)) {
         const msg = (r.data && (r.data.detail || r.data.error)) || (r.error && r.error.message) || 'Could not start processing.';
         await supabase.from('life_recordings').update({ status: 'error', error: msg }).eq('id', id);

@@ -1,29 +1,27 @@
 {
   "expo": {
-    "name": "LifeInOrder",
+    "name": "Life In Order",
     "slug": "life-in-order",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "supportsTablet": true,
-      "bundleIdentifier": "com.figureingitout.lifeinorder"
+      "supportsTablet": false,
+      "bundleIdentifier": "com.figureingitout.lifeinorder",
+      "buildNumber": "1",
+      "config": {
+        "usesNonExemptEncryption": false
+      }
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
+        "backgroundColor": "#26282c",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "permissions": [
-        "android.permission.RECORD_AUDIO",
-        "android.permission.MODIFY_AUDIO_SETTINGS",
-        "android.permission.POST_NOTIFICATIONS",
-        "android.permission.FOREGROUND_SERVICE",
-        "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK",
-        "android.permission.FOREGROUND_SERVICE_MICROPHONE",
         "android.permission.RECORD_AUDIO",
         "android.permission.MODIFY_AUDIO_SETTINGS",
         "android.permission.POST_NOTIFICATIONS",
@@ -39,8 +37,32 @@
       [
         "expo-audio",
         {
-          "microphonePermission": "Life In Order records only the conversations you choose to record, so the AI can find your to-dos.",
-          "enableBackgroundRecording": true
+          "microphonePermission": "Life In Order records only when you tap record. For example, it can record a meeting so you get a transcript and suggested tasks.",
+          "enableBackgroundRecording": true,
+          "enableBackgroundPlayback": false
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "Life In Order uses the camera to add a picture you take. For example, a photo of a bill, so its text can be read.",
+          "photosPermission": "Life In Order lets you pick a photo to add. For example, a picture of a flyer, so its date can be read.",
+          "microphonePermission": "Life In Order records only when you tap record. For example, it can record a meeting so you get a transcript and suggested tasks."
+        }
+      ],
+      [
+        "expo-sensors",
+        {
+          "motionPermission": "Life In Order notices when you shake the phone, so it can offer to undo your last change."
+        }
+      ],
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 160,
+          "resizeMode": "contain",
+          "backgroundColor": "#26282c"
         }
       ]
     ],

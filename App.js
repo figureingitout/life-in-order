@@ -16,7 +16,7 @@ import SwipeSheet from './src/SwipeSheet';
 import SwipeRow from './src/SwipeRow';
 import TaskRow from './src/TaskRow';
 import Toast from './src/Toast';
-import { Group, Row, Fold } from './src/Group';
+import { Group, Row, Fold, SwitchRow } from './src/Group';
 import TodayScreen from './src/TodayScreen';
 import { TimeWheels, LengthWheel } from './src/Wheel';
 import { AIPanel, KeyCard, PhoneCalendarCard, FeedbackPanel, SiriPanel } from './src/Panels';
@@ -31,6 +31,10 @@ import { guessMode, askKind, readFeedback } from './src/ask';
 import { REPEATS, kindOf, ruleFor, nextDate, nextAfter, copyTo, lastOf, missing } from './src/repeat';
 import { easeLists } from './src/motion';
 import { buzzPick, buzzTap, buzzLift, buzzDone } from './src/haptics';
+import { callAI, readAiChoice, saveAiChoice, forgetAiChoice } from './src/ai';
+import AiConsent from './src/AiConsent';
+import DeleteAccount from './src/DeleteAccount';
+import { SUPPORT_EMAIL, openPrivacy, openSupport } from './src/links';
 import { isOffline, keepForLater, waitingCount, sendWaiting, saveDraft, clearDraft, readDraft } from './src/outbox';
 
 const KEY_STORE = 'life_in_order_gemini_key';
@@ -488,6 +492,42 @@ function AppMain() {
   }, [session, events]);
 
   const uid = session ? session.user.id : null;
+  const [aiOk, setAiOk] = useState(null);
+  useEffect(() => {
+    let live = true;
+    setAiOk(null);
+    if (uid) {
+      readAiChoice(uid).then(v => { if (live) setAiOk(v); });
+      return () => { live = false; };
+    }
+    // Signed out: nothing from the last account stays on screen.
+    forgetAiChoice();
+    legacyRef.current = false;
+    alertedRef.current = false;
+    [setTasks, setNotes, setCorrections, setEvents, setPins, setRoutineLog, setRoutines].forEach(f => f([]));
+    setFeedToken(null);
+    setSiriToken(null);
+    setSheet(null);
+    setPassword('');
+    return () => { live = false; };
+  }, [uid]);
+  const answerAi = v => {
+    saveAiChoice(uid, v);
+    setAiOk(v);
+  };
+  // The account is gone, so nothing of it stays on this phone either.
+  const accountGone = async () => {
+    syncAlerts([], []);
+    try {
+      const keys = await AsyncStorage.getAllKeys();
+      await AsyncStorage.multiRemove(keys.filter(k => k.startsWith('life_in_order_') && k !== THEME_STORE));
+    } catch (e) {}
+    setGeminiKey('');
+    setTab('Today');
+    setAuthMsg('Your account and everything in it was deleted.');
+    await supabase.auth.signOut({ scope: 'local' });
+    setSession(null);
+  };
   const insertTask = row => supabase.from('life_tasks').insert(row).select().single();
   // Adds one task. With no connection it is kept on this phone and sent later.
   const safeAddTask = async row => {
@@ -695,13 +735,13 @@ function AppMain() {
     const now = new Date();
     const opts = { body: { mode: 'sort', text: body, today: toStr(now), weekday: WEEKDAYS[now.getDay()] } };
     if (geminiKey) opts.headers = { 'x-gemini-key': geminiKey };
-    const { data, error } = await supabase.functions.invoke('ai-sort', opts);
+    const { data, error } = await callAI(supabase, 'ai-sort', opts);
     const list = data && Array.isArray(data.suggestions) ? data.suggestions.filter(x => x && x.title && x.quadrant) : [];
     if (error || !data || data.error || list.length === 0) {
       setCapBusy(false);
       if (!silent) {
         setPending(body);
-        setCapMsg((data && data.detail ? data.detail : 'The AI could not sort that list right now.') + ' Pick a box yourself.');
+        setCapMsg((data && (data.aiOff ? data.error : data.detail) ? (data.aiOff ? data.error : data.detail) : 'The AI could not sort that list right now.') + ' Pick a box yourself.');
       }
       return false;
     }
@@ -753,11 +793,11 @@ function AppMain() {
       },
     };
     if (geminiKey) opts.headers = { 'x-gemini-key': geminiKey };
-    const { data, error } = await supabase.functions.invoke('ai-sort', opts);
+    const { data, error } = await callAI(supabase, 'ai-sort', opts);
     if (error || !data || data.error || !data.quadrant) {
       setCapBusy(false);
       let msg = 'The AI could not sort that right now.';
-      if (data && data.detail) msg = data.detail;
+      if (data && (data.aiOff ? data.error : data.detail)) msg = data.aiOff ? data.error : data.detail;
       if (!silent) {
         setPending(body);
         setCapMsg(msg + ' Pick a box yourself.');
@@ -828,7 +868,7 @@ function AppMain() {
   };
 
   useEffect(() => {
-    if (!session || legacyRef.current || notes.length === 0) return;
+    if (!session || aiOk !== 'yes' || legacyRef.current || notes.length === 0) return;
     legacyRef.current = true;
     (async () => {
       for (const n of notes) {
@@ -838,7 +878,7 @@ function AppMain() {
       }
       await load();
     })();
-  }, [session, notes]);
+  }, [session, notes, aiOk]);
 
   const createFeed = async () => {
     const r = await supabase.from('life_feed_tokens').insert({}).select('token').single();
@@ -861,6 +901,11 @@ function AppMain() {
     if (d.error) return setErr(d.error.message);
     setSiriToken(null);
     await createSiri();
+  };
+  const removeSiri = async () => {
+    const d = await supabase.from('life_siri_tokens').delete().not('token', 'is', null);
+    if (d.error) return setErr(d.error.message);
+    return setSiriToken(null);
   };
 
   const addRoutine = () => {
@@ -1002,7 +1047,7 @@ function AppMain() {
     const now = new Date();
     const opts = { body: { text: q, today: toStr(now), weekday: WEEKDAYS[now.getDay()], time: hhmm(now.getHours(), now.getMinutes()), tz: now.getTimezoneOffset() } };
     if (geminiKey) opts.headers = { 'x-gemini-key': geminiKey };
-    const { data, error } = await supabase.functions.invoke('ai-ask', opts);
+    const { data, error } = await callAI(supabase, 'ai-ask', opts);
     setAiBusy(false);
     if (data && data.answer) return setAiAnswer({ q, text: data.answer, items: Array.isArray(data.items) ? data.items : [] });
     let j = data;
@@ -1038,7 +1083,7 @@ function AppMain() {
     body.weekday = WEEKDAYS[now.getDay()];
     const opts = { body };
     if (geminiKey) opts.headers = { 'x-gemini-key': geminiKey };
-    const { data, error } = await supabase.functions.invoke('ai-sort', opts);
+    const { data, error } = await callAI(supabase, 'ai-sort', opts);
     setAiBusy(false);
     if (error) {
       let msg = error.message;
@@ -1133,7 +1178,7 @@ function AppMain() {
 
   const barStyle = 'light-content';
 
-  if (session === undefined) {
+  if (session === undefined || (session && aiOk === null)) {
     return (
       <SafeAreaView style={[s.app, { justifyContent: 'center' }]}>
         <ActivityIndicator color='#78e2c3' />
@@ -1161,12 +1206,17 @@ function AppMain() {
               </View>
               {!!authMsg && <Text style={[s.small, { marginTop: 8 }]}>{authMsg}</Text>}
             </View>
+            <Pressable onPress={openPrivacy} accessibilityRole='link' style={{ minHeight: 44, alignItems: 'center', justifyContent: 'center' }}>
+              <Text style={{ color: '#78e2c3', fontSize: 15, fontWeight: '600' }}>Privacy policy</Text>
+            </Pressable>
             <Text style={s.notice}>{VERSION}</Text>
           </View>
         </KeyboardAvoidingView>
       </SafeAreaView>
     );
   }
+
+  if (aiOk === 'ask') return <AiConsent onAnswer={answerAi} />;
 
   const today = toStr(new Date());
   const quad = sel ? qOf(sel) : null;
@@ -1752,7 +1802,7 @@ function AppMain() {
   const aiProps = { aiAnswer, askAnswer, pickAnswer, aiErr, aiBusy, aiText, setAiText, askAI, openCount, aiSummary, aiOut, approve, reject, aiPlan, setAiPlan, approvePlan, approveAllPlan, aiRoutines, approveRoutine, rejectRoutine };
   const keyProps = { geminiKey, keyDraft, setKeyDraft, saveKey, clearKey };
   const fbProps = { fbKind, setFbKind, fbText, setFbText, fbMsg, fbBusy, sendFeedback };
-  const siriProps = { siriToken, siriUrl, createSiri, resetSiri };
+  const siriProps = { siriToken, siriUrl, createSiri, resetSiri, removeSiri };
   const pq = placed ? qOf(placed.q) : null;
 
   const titleEl = (
@@ -1804,14 +1854,23 @@ function AppMain() {
       {tab === 'Settings' && (
         <View>
           <Settings hrs={hrs} setHrs={setHrs} themeMode={themeMode} setThemeMode={saveTheme} cap={cap} saveCap={saveCap} />
+          <Group title='AI' note={aiOk === 'yes' ? 'Google Gemini sorts what you add, answers questions, writes transcripts and reads photos.' : siriToken ? 'Off in the app. Your Siri shortcut may still use AI. To stop that, remove its key under Siri.' : 'Off. Nothing is sent to Google.'}>
+            <SwitchRow label='Use AI' value={aiOk === 'yes'} onChange={v => (!v ? answerAi('no') : recState.rec ? setErr('Stop the recording first, then turn AI on.') : setAiOk('ask'))} />
+            {aiOk === 'yes' && <Fold label='Gemini key' value={geminiKey ? 'Saved' : ''}><KeyCard {...keyProps} /></Fold>}
+          </Group>
           <Group title='Connections'>
             <Fold label='Phone calendar' value={feedToken ? 'On' : 'Off'}><PhoneCalendarCard feedToken={feedToken} feedUrl={feedUrl} createFeed={createFeed} resetFeed={resetFeed} /></Fold>
-            <Fold label='Gemini key' value={geminiKey ? 'Saved' : ''}><KeyCard {...keyProps} /></Fold>
             <Row label='Siri' value={'\u203a'} onPress={() => openSheet('siri')} />
           </Group>
           <Group title='Account' note={'Signed in as ' + (session.user.email || '')}>
+            <Row label='Sign out' onPress={() => supabase.auth.signOut()} />
+            <Row label='Delete account' danger onPress={() => openSheet('delete')} />
+          </Group>
+          <Group title='About'>
+            <Row label='Version' value={VERSION} />
+            <Row label='Privacy policy' value={'\u203a'} onPress={openPrivacy} />
+            {!!SUPPORT_EMAIL && <Row label='Email support' value={'\u203a'} onPress={openSupport} />}
             <Row label='Send feedback' value={'\u203a'} onPress={() => openSheet('feedback')} />
-            <Row label='Sign out' danger onPress={() => supabase.auth.signOut()} />
           </Group>
           <VersionHistory />
         </View>
@@ -1980,7 +2039,7 @@ function AppMain() {
             <Pressable style={{ flex: 1 }} onPress={() => setSheet(null)} />
             <SwipeSheet onClose={() => setSheet(null)}>
               <ScrollView style={{ flexShrink: 1 }} contentContainerStyle={{ padding: 16 }} keyboardShouldPersistTaps='handled'>
-                {sheet === 'ai' ? <AIPanel {...aiProps} /> : sheet === 'siri' ? <SiriPanel {...siriProps} /> : <FeedbackPanel {...fbProps} />}
+                {sheet === 'ai' ? <AIPanel {...aiProps} /> : sheet === 'siri' ? <SiriPanel {...siriProps} /> : sheet === 'delete' ? <DeleteAccount supabase={supabase} email={session.user.email} recording={recState.rec} onGone={accountGone} /> : <FeedbackPanel {...fbProps} />}
               </ScrollView>
               <View style={s.sheetSwitch}>
                 <Pressable onPress={() => setSheet(null)} style={s.switchBtn}>

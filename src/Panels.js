@@ -104,7 +104,7 @@ export function AIPanel({ aiAnswer, askAnswer, pickAnswer, aiErr, aiBusy, aiText
 export function KeyCard({ geminiKey, keyDraft, setKeyDraft, saveKey, clearKey }) {
   return (
     <View>
-      <Text style={s.small}>{geminiKey ? 'Your own key is saved on this phone.' : 'Optional for the owner, needed for everyone else. Free at aistudio.google.com/apikey. It stays on this phone.'}</Text>
+      <Text style={s.small}>{geminiKey ? 'Your own key is saved on this phone.' : 'Paste your own free key from aistudio.google.com/apikey. You do not need one if AI already works for you. It is kept on this phone and sent only with your AI requests.'}</Text>
       {!geminiKey && <Input style={[s.input, { marginTop: 10 }]} placeholder='Paste your key' placeholderTextColor='#b2b8c1' autoCapitalize='none' autoCorrect={false} secureTextEntry value={keyDraft} onChangeText={setKeyDraft} />}
       <View style={s.row}>
         {!geminiKey && <Btn solid disabled={!keyDraft.trim()} label='Save' onPress={saveKey} />}
@@ -150,7 +150,7 @@ export function FeedbackPanel({ fbKind, setFbKind, fbText, setFbText, fbMsg, fbB
   );
 }
 
-export function SiriPanel({ siriToken, siriUrl, createSiri, resetSiri }) {
+export function SiriPanel({ siriToken, siriUrl, createSiri, resetSiri, removeSiri }) {
   return (
     <View>
       <Text style={s.cardTitle}>Siri and Shortcuts</Text>
@@ -173,6 +173,7 @@ export function SiriPanel({ siriToken, siriUrl, createSiri, resetSiri }) {
             <Btn label='Copy key' color='#78e2c3' onPress={() => Share.share({ message: siriToken })} />
             <Btn label='Open Shortcuts' color='#7ab8ff' onPress={() => Linking.openURL('shortcuts://')} />
             <Btn label='Reset key' color='#ff8a8a' onPress={resetSiri} />
+            <Btn label='Remove key' color='#ff8a8a' onPress={removeSiri} />
           </View>
           <Text style={[s.small, { marginTop: 6 }]}>The key can only add items. It cannot read, edit or delete anything. Keep it private, and reset it if it leaks.</Text>
         </View>

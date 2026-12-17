@@ -3,6 +3,7 @@ import { View, Text, Pressable, Alert, Image } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { s } from './styles';
 import { Btn, Input } from './ui';
+import { callAI, AI_OFF } from './ai';
 import { toStr, niceDate, WEEKDAYS, rangeStr } from './util';
 import { SwitchRow } from './Group';
 import MenuList, { DotsBtn } from './MenuList';
@@ -52,7 +53,7 @@ export default function Photos({ visible, supabase, userId, geminiKey, onChanged
     const now = new Date();
     const opts = { body: { photo_id: id, today: toStr(now), weekday: WEEKDAYS[now.getDay()] } };
     if (geminiKey) opts.headers = { 'x-gemini-key': geminiKey };
-    const { data, error } = await supabase.functions.invoke('read-photo', opts);
+    const { data, error } = await callAI(supabase, 'read-photo', opts);
     if (error || (data && data.error)) {
       let msg = (data && (data.detail || data.error)) || (error && error.message) || 'Could not read the photo.';
       try {
@@ -198,6 +199,7 @@ export default function Photos({ visible, supabase, userId, geminiKey, onChanged
     if (p.status === 'uploading') return 'Not uploaded';
     if (p.status === 'queued') return 'Waiting for AI...';
     if (p.status === 'processing') return 'AI is reading the photo...';
+    if (p.error === AI_OFF) return 'Saved. AI is off, so it was not read.';
     if (p.status === 'error') return 'Failed: ' + (p.error || 'unknown error');
     return 'Ready';
   };
@@ -235,7 +237,7 @@ export default function Photos({ visible, supabase, userId, geminiKey, onChanged
             <Pressable onPress={() => { setMenuFor(null); open(p); }} style={{ flex: 1 }} accessibilityRole='button' accessibilityState={{ expanded: isOpen }}>
               <Text style={s.cardTitle}>{(p.secret ? 'Secret: ' : '') + p.title}</Text>
               <Text style={s.small}>{new Date(p.created_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</Text>
-              {p.status !== 'done' && <Text style={[s.small, p.status === 'error' && { color: '#ff9797' }]}>{statusText(p)}</Text>}
+              {p.status !== 'done' && <Text style={[s.small, p.status === 'error' && p.error !== AI_OFF && { color: '#ff9797' }]}>{statusText(p)}</Text>}
             </Pressable>
             {isOpen && <DotsBtn open={menuFor === p.id} label={'More for ' + p.title} onPress={() => setMenuFor(menuFor === p.id ? null : p.id)} />}
             </View>

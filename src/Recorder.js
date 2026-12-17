@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { View, Text, Pressable, Alert, Linking, PanResponder, Keyboard } from 'react-native';
+import { callAI, AI_OFF } from './ai';
 import { useAudioRecorder, useAudioRecorderState, requestRecordingPermissionsAsync, setAudioModeAsync, createAudioPlayer, IOSOutputFormat, AudioQuality } from 'expo-audio';
 import { s } from './styles';
 import { Btn, Input } from './ui';
@@ -398,7 +399,7 @@ export default function Recorder({ reloadTick, visible, supabase, userId, gemini
     const now = new Date();
     const opts = { body: { recording_id: id, today: toStr(now), weekday: WEEKDAYS[now.getDay()] } };
     if (geminiKey) opts.headers = { 'x-gemini-key': geminiKey };
-    const { data, error } = await supabase.functions.invoke('process-recording', opts);
+    const { data, error } = await callAI(supabase, 'process-recording', opts);
     if (error || (data && data.error)) {
       let msg = (data && (data.detail || data.error)) || (error && error.message) || 'Could not start processing.';
       try {
@@ -772,6 +773,7 @@ export default function Recorder({ reloadTick, visible, supabase, userId, gemini
     if (r.status === 'uploading') return 'Not uploaded';
     if (r.status === 'queued') return 'Waiting for AI...';
     if (r.status === 'processing') return 'AI is listening. This can take a few minutes.';
+    if (r.error === AI_OFF) return 'Saved. AI is off, so there is no transcript.';
     if (r.status === 'error') return 'Failed: ' + (r.error || 'unknown error');
     return 'Ready';
   };
@@ -866,7 +868,7 @@ export default function Recorder({ reloadTick, visible, supabase, userId, gemini
               <Pressable onPress={() => { setMenuFor(null); setOpenId(open ? null : r.id); }} accessibilityRole='button' accessibilityState={{ expanded: open }} style={{ flex: 1 }}>
                 <Text style={[s.cardTitle, { marginBottom: 2 }]} numberOfLines={open ? undefined : 1}>{r.title}</Text>
                 <Text style={s.small}>{new Date(r.created_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) + (r.duration_sec ? ', ' + fmt(r.duration_sec) : '')}</Text>
-                {(r.status !== 'done' || stale) && <Text style={[s.small, { color: r.status === 'error' || stale ? '#ff9797' : '#d2d6dc' }]}>{statusText(r)}</Text>}
+                {(r.status !== 'done' || stale) && <Text style={[s.small, { color: (r.status === 'error' && r.error !== AI_OFF) || stale ? '#ff9797' : '#d2d6dc' }]}>{statusText(r)}</Text>}
               </Pressable>
               {open && <DotsBtn open={menuFor === r.id} label={'More for ' + r.title} onPress={() => setMenuFor(menuFor === r.id ? null : r.id)} />}
             </View>

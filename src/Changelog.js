@@ -3,6 +3,13 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.127', d: 'Dec 16, 2026', items: [
+    'Getting ready for the App Store. The app asks once before anything is sent to Google\'s AI, and says what is sent. Use AI in Settings turns it on or off.',
+    'Delete account is in Settings, under Sign out. It starts working once the server part is switched on.',
+    'Settings has an About section with the privacy policy. It is also on the sign-in screen.',
+    'New app icon and opening screen: your four boxes. They show up in the next full build of the app.',
+    'Signing out clears your items from the screen, and the Siri key can be removed.',
+  ] },
   { v: 'v0.0.126', d: 'Dec 16, 2026', items: [
     'New dark colors: Graphite, a lighter dark gray with no blue. The four box colors and the speaker colors are the same.',
     'Small gray text and red text are easier to read. Light mode has not changed.',
