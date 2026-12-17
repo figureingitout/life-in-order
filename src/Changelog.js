@@ -3,6 +3,9 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.154', d: 'Dec 16, 2026', items: [
+    'The Audio tab at the bottom now has speech bubbles instead of a microphone. Double tap still starts a recording.',
+  ] },
   { v: 'v0.0.153', d: 'Dec 16, 2026', items: [
     'Audio is no longer a swipe page. Pulling past Team no longer shows a glimpse of Audio, and going between the Audio tab and the top pages switches straight over instead of sliding past the other pages.',
   ] },
