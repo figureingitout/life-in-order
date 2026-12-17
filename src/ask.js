@@ -19,6 +19,9 @@ const APP = /\b(the|this) app\b|\b(search bar|version history|record button|(tod
 const CHANGE = /\b(should(n'?t)?|needs? to|doesn'?t|isn'?t|won'?t|can'?t|broken|buggy|clunky|crash\w*|glitch\w*|would be (nice|better)|i('?d| would)? (want|wish|like)|let'?s|can we|could we|instead of|go away|get rid of)\b/i;
 // "alarm 6am", "set an alarm for 7", "wake me up at 5:30"
 const ALARM = /^(?:(?:set|make|add|create) (?:an? |my )?alarm\b|alarm\b|wake me\b)|^(?:can you |please )?(?:set|make) (?:me )?an? alarm\b/i;
+// "for the team: fix the fence"
+const TEAM = /^(?:(?:add )?(?:to |for )(?:the |my )?team(?: list)?\s*[:,\-]?|(?:the |my )?team(?: list)?\s*[:\-]|(?:have|get) (?:the |my )?(?:team|crew|guys)(?: to)?(?=\s))\s*/i;
+export const readTeam = text => String(text || '').trim().replace(POLITE, '').replace(TEAM, '').replace(/^./, c => c.toUpperCase());
 const NOTE = /^(?:(?:take|make|add|save|write) a (?:new )?note(?: to self)?\b|new note\b|note to self\b|(?:write|jot) (?:this )?down\b|note(?=\s*:))\s*[:,\-]?\s*(?:that\s+)?/i;
 const POLITE = /^(?:(?:hey|ok|okay|please)[, ]+)?(?:(?:can|could|would|will) you (?:please )?)?/i;
 const ADD = /^(?:add|remind me|schedule|create|book|put|set up|new (?:task|appointment))\b/i;
@@ -34,6 +37,7 @@ export const guessMode = text => {
   const t = said.replace(POLITE, '');
   if (FEEDBACK.test(said)) return 'feedback';
   if (ALARM.test(t)) return 'alarm';
+  if (TEAM.test(t)) return 'team';
   if (NOTE.test(t) && t.replace(NOTE, '').trim()) return 'note';
   if (!t || t.includes('\n') || ADD.test(t)) return 'add';
   if (ASK.test(t)) return 'ask';

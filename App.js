@@ -14,6 +14,7 @@ import Settings, { mergeHours, dayWin } from './src/Settings';
 import Recorder from './src/Recorder';
 import SwipeSheet from './src/SwipeSheet';
 import MonthSheet from './src/MonthSheet';
+import TeamList from './src/TeamList';
 import { Bell, ReminderSheet, dueCount } from './src/Reminders';
 import { MenuHost, menuOpen, holdTask, holdEvent, openMenu } from './src/HoldMenu';
 import { loadAlarms, setAlarmNotice, setAlarm, cancelAlarm, readAlarm, alarmWhen, syncItemAlarms } from './src/Alarms';
@@ -34,7 +35,7 @@ import ErrorBoundary from './src/ErrorBoundary';
 import { syncAlerts, endedNoOutcome, loadRemind, shouldOfferRemind, askRemindPerm, markRemindAsked } from './src/Alerts';
 import DatePick from './src/DatePick';
 import Search from './src/Search';
-import { guessMode, askKind, readFeedback, readNote, wantsAdd } from './src/ask';
+import { guessMode, askKind, readFeedback, readNote, wantsAdd, readTeam } from './src/ask';
 import { REPEATS, kindOf, ruleFor, nextDate, nextAfter, copyTo, lastOf, missing } from './src/repeat';
 import { easeLists } from './src/motion';
 import { buzzPick, buzzTap, buzzLift, buzzDone } from './src/haptics';
@@ -180,6 +181,7 @@ function AppMain() {
   const [timeEdit, setTimeEdit] = useState(null);
   const [monthOpen, setMonthOpen] = useState(false);
   const [remOpen, setRemOpen] = useState(false);
+  const [team, setTeam] = useState(null); // { req } while the Team list is open
   const [work, setWorkState] = useState(() => mergeWork(null));
   const [workEdit, setWorkEdit] = useState(null); // { ds, start, end } while changing one day
 
@@ -1321,6 +1323,7 @@ function AppMain() {
     if (mode === 'feedback') return barFeedback(text);
     if (mode === 'note') return barNote(text);
     if (mode === 'alarm') return barAlarm(text);
+    if (mode === 'team') return setTeam({ req: { text: readTeam(text) } });
     if (mode === 'find') {
       setSearchQ(text);
       return setSearchOpen(true);
@@ -1666,6 +1669,11 @@ function AppMain() {
         </Pressable>
         <Text style={[s.qTitle, { color: quad.color }]}>{quad.action}</Text>
         <Text style={s.muted}>{quad.label}</Text>
+        {quad.id === 'limit' && (
+          <View style={[s.row, { marginTop: 8 }]}>
+            <Btn solid label='Team list' a11y='Open the Team list: work for your team, with photos' onPress={() => setTeam({ req: null })} />
+          </View>
+        )}
         {openL.length === 0 && <Text style={[s.muted, { marginTop: 12 }]}>{doneL.length > 0 ? 'All done here.' : 'Nothing here yet.'}</Text>}
         {openL.map(t => taskCard(t))}
         {doneL.length > 0 && <Text style={[s.small, { marginTop: 14, marginBottom: 6 }]}>{'Completed (' + doneL.length + ')'}</Text>}
@@ -1965,6 +1973,8 @@ function AppMain() {
           const u = work.days[fromStr(ds).getDay()];
           setWork(setDay(work, ds, u.on && u.start === win.start && u.end === win.end ? null : win));
         }} />
+
+      <TeamList visible={!!team} req={team && team.req} onClose={() => setTeam(null)} supabase={supabase} userId={session.user.id} geminiKey={geminiKey} />
 
       <ReminderSheet visible={remOpen} onClose={() => setRemOpen(false)} tasks={tasks} events={events} />
 

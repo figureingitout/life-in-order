@@ -3,6 +3,12 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.139', d: 'Dec 16, 2026', items: [
+    'Team list. Open the Delegate / limit box and tap Team list, or type "for the team: fix the back fence" in the bar.',
+    'Each item has what needs doing, your notes, who is doing it, a due day and photos. Take a photo or choose one.',
+    'Make it clear: the AI turns your writing and photos into short numbered steps. Share sends it all, steps and photo links, by text message or anything else on your phone.',
+    'Team items are saved to your account, so they stay when you change phones.',
+  ] },
   { v: 'v0.0.138', d: 'Dec 16, 2026', items: [
     'Reminders has its own place. Tap the bell at the top of Today, next to the date. A number on the bell shows what is coming up right now.',
     'It lists everything coming up this week in time order, with what is happening now at the top. Turn a reminder off or on with its switch, or tap it to choose when it reminds you.',
