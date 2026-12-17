@@ -3,6 +3,9 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.168', d: 'Dec 16, 2026', items: [
+    'Set up for the next iPhone build: the app now knows your Apple team, so the Record widget can be built with it.',
+  ] },
   { v: 'v0.0.167', d: 'Dec 16, 2026', items: [
     'Start a recording from anywhere with the link lifeinorder://record. It opens Audio and starts recording. You can use it in a Shortcut or on the Action button.',
     'Ready for the next iPhone build: a Record button for the Lock Screen (round or wide) and for Control Center (iOS 18). Tapping it opens the app and starts recording.',

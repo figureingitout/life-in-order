@@ -10,6 +10,7 @@
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.figureingitout.lifeinorder",
+      "appleTeamId": "X55J25D2P4",
       "buildNumber": "1",
       "entitlements": {
         "com.apple.developer.usernotifications.time-sensitive": true
