@@ -1826,8 +1826,8 @@ function AppMain() {
   );
 
   const micEl = (
-    <Pressable onPress={micTap} accessibilityRole='button' accessibilityLabel={recState.rec ? 'Stop recording' : 'Record'} accessibilityHint='Tap twice quickly to open Audio' hitSlop={8} style={{ alignSelf: 'stretch', alignItems: 'center', marginTop: -5 }}>
-      <View style={{ width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center', backgroundColor: recState.rec ? '#26282c' : '#78e2c3', borderWidth: 3, borderColor: '#78e2c3' }}>
+    <Pressable onPress={micTap} accessibilityRole='button' accessibilityLabel={recState.rec ? 'Stop recording' : 'Record'} accessibilityHint='Tap twice quickly to open Audio' hitSlop={8} style={{ alignSelf: 'stretch', alignItems: 'center', marginTop: -12 }}>
+      <View style={{ width: 60, height: 60, borderRadius: 30, alignItems: 'center', justifyContent: 'center', backgroundColor: recState.rec ? '#26282c' : '#78e2c3', borderWidth: 3, borderColor: '#78e2c3' }}>
         <View style={{ width: 20, height: 24 }}>
           <View style={{ position: 'absolute', top: 0, left: 5, width: 10, height: 15, borderRadius: 5, backgroundColor: micInk }} />
           <View style={{ position: 'absolute', top: 7, left: 1, width: 18, height: 10, borderBottomLeftRadius: 9, borderBottomRightRadius: 9, borderWidth: 2, borderTopWidth: 0, borderColor: micInk }} />

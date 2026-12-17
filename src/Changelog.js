@@ -3,6 +3,10 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.142', d: 'Dec 16, 2026', items: [
+    'New bottom bar for your right thumb: Settings, Report, Today, then a bigger Record button at the far right.',
+    'Record works the same: tap to start or stop, tap twice quickly to open Audio, and it changes color while recording. The day arrows stay at the right end of the bar, just above it.',
+  ] },
   { v: 'v0.0.141', d: 'Dec 16, 2026', items: [
     'Reminders is now a page next to Day, Notes, Audio and Photos. Tap Reminders at the top, or slide over to it from Photos.',
     'The bell at the top of Today is gone. The Reminders page shows the same list: what is coming up now at the top, a switch for each reminder, tap one to change its timing, and your alarms with Remove.',
