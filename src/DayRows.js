@@ -2,7 +2,7 @@ import React from 'react';
 import { View, Text, Pressable, ScrollView } from 'react-native';
 import { s } from './styles';
 import TaskRow from './TaskRow';
-import SwipeRow from './SwipeRow';
+import { holdTask, holdEvent } from './HoldMenu';
 import DragGrip from './DragGrip';
 import { qOf, rangeStr, SLOTS, slotMin, slotText } from './util';
 import { dayWin, isAvail } from './Settings';
@@ -31,22 +31,18 @@ export default function DayRows({
       const t = x.obj;
       const q = qOf(t.quadrant);
       return (
-        <SwipeRow key={'t' + t.id} onDelete={() => onDeleteTask && onDeleteTask(t)}>
-          <TaskRow title={t.title} line={rangeStr(t.start_time, t.duration_min)} color={q.color} done={t.done} onPress={() => onEditTask(t)} onToggle={() => onToggle(t)}>
+          <TaskRow key={'t' + t.id} onHold={() => holdTask(t, { onEdit: () => onEditTask(t), onToggle: () => onToggle(t), onDelete: () => onDeleteTask(t) })} title={t.title} line={rangeStr(t.start_time, t.duration_min)} color={q.color} done={t.done} onPress={() => onEditTask(t)} onToggle={() => onToggle(t)}>
             {!t.done && !!onDragStart && <DragGrip text={t.title} task={t} onDragStart={onDragStart} onDragMove={onDragMove} onDragEnd={onDragEnd} />}
           </TaskRow>
-        </SwipeRow>
       );
     }
     const e = x.obj;
     const st = e.status;
     return (
-      <SwipeRow key={'e' + e.id} onDelete={() => onDeleteEvent && onDeleteEvent(e)}>
-        <Pressable onPress={() => onEditEvent(e)} style={[s.event, { marginBottom: 6 }, st === 'completed' && { opacity: 0.7 }, st === 'missed' && { borderLeftWidth: 4, borderLeftColor: '#ff8a8a' }]}>
+        <Pressable key={'e' + e.id} onLongPress={() => holdEvent(e, { onEdit: () => onEditEvent(e), onDelete: () => onDeleteEvent(e) })} delayLongPress={400} onPress={() => onEditEvent(e)} style={[s.event, { marginBottom: 6 }, st === 'completed' && { opacity: 0.7 }, st === 'missed' && { borderLeftWidth: 4, borderLeftColor: '#ff8a8a' }]}>
           <Text style={[s.body, st === 'completed' && s.done]}>{e.title}</Text>
           <Text style={[s.small, st === 'missed' && { color: '#ff9797' }]}>{rangeStr(e.start_time, e.duration_min) + (st === 'completed' ? ' - Completed' : st === 'missed' ? ' - Missed' : '')}</Text>
         </Pressable>
-      </SwipeRow>
     );
   };
 
@@ -72,7 +68,7 @@ export default function DayRows({
               style={[s.hourRow, { height: undefined, minHeight: 56 }, !av && { opacity: 0.4 }, hotSlot === m && { backgroundColor: '#345249' }]}
               onLayout={ev => {
                 if (slotApi) slotApi.current.rows[m] = { y: ev.nativeEvent.layout.y, h: ev.nativeEvent.layout.height };
-                if (m !== tgt || scrolledRef.current) return;
+                if (m !== tgt || scrolledRef.current || !ev.nativeEvent.layout.height) return;
                 scrolledRef.current = true;
                 const y = Math.max(0, ev.nativeEvent.layout.y - 60);
                 setTimeout(() => { if (planRef.current) planRef.current.scrollTo({ y, animated: false }); }, 60);

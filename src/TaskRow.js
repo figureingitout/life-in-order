@@ -15,11 +15,11 @@ export function Check({ done, onPress, label }) {
   );
 }
 
-// One task: title, one short line, and the round button. Tapping the title opens the rest.
-export default function TaskRow({ title, line, late, color, done, onPress, onToggle, children }) {
+// One task: title, one short line, and the round button. Tapping the title opens the rest, and holding it shows the menu.
+export default function TaskRow({ title, line, late, color, done, onPress, onHold, onToggle, children }) {
   return (
     <View style={[s.task, { flexDirection: 'row', alignItems: 'center', minHeight: 60, paddingVertical: 4, paddingRight: 4, marginBottom: 6, borderLeftWidth: 4, borderLeftColor: color || '#585d66' }, done && { opacity: 0.7 }]}>
-      <Pressable onPress={onPress} accessibilityRole='button' accessibilityLabel={title + (line ? ', ' + line : '')} style={{ flex: 1, minHeight: 48, justifyContent: 'center', paddingVertical: 4 }}>
+      <Pressable onPress={onPress} onLongPress={onHold} delayLongPress={400} accessibilityRole='button' accessibilityLabel={title + (line ? ', ' + line : '')} style={{ flex: 1, minHeight: 48, justifyContent: 'center', paddingVertical: 4 }}>
         <Text style={[s.body, done && s.done]} numberOfLines={2}>{title}</Text>
         {!!line && <Text style={[s.small, late && { color: '#ff9797' }]} numberOfLines={1}>{line}</Text>}
       </Pressable>

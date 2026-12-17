@@ -6,20 +6,21 @@ import { Btn, Input } from './ui';
 import { callAI, AI_OFF } from './ai';
 import { toStr, niceDate, WEEKDAYS, rangeStr } from './util';
 import { SwitchRow } from './Group';
-import MenuList, { DotsBtn } from './MenuList';
+import { DotsBtn } from './MenuList';
+import { openMenu, holdMenu } from './HoldMenu';
 
 const COLS = 'id,created_at,title,note,image_path,image_bytes,secret,status,error,extracted_text,summary,suggestions';
 const EXTS = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', heic: 'image/heic', heif: 'image/heif' };
 
 export default function Photos({ visible, supabase, userId, geminiKey, onChanged, reloadTick }) {
   const [photos, setPhotos] = useState([]);
+  const [ready, setReady] = useState(false);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState('');
   const [secret, setSecret] = useState(false);
   const [note, setNote] = useState('');
   const [openId, setOpenId] = useState(null);
   const [form, setForm] = useState(false);
-  const [menuFor, setMenuFor] = useState(null);
   const [urls, setUrls] = useState({});
   const [shown, setShown] = useState({});
 
@@ -27,6 +28,7 @@ export default function Photos({ visible, supabase, userId, geminiKey, onChanged
     const r = await supabase.from('life_photos').select(COLS).order('created_at', { ascending: false }).limit(40);
     if (r.error) setErr(r.error.message);
     else setPhotos(r.data || []);
+    if (!r.error) setReady(true);
   }, [supabase]);
 
   useEffect(() => {
@@ -225,29 +227,27 @@ export default function Photos({ visible, supabase, userId, geminiKey, onChanged
         )}
       </View>}
 
-      {photos.length === 0 && <Text style={[s.muted, { marginTop: 12 }]}>No photos yet.</Text>}
+      {ready && photos.length === 0 && <Text style={[s.muted, { marginTop: 12 }]}>No photos yet.</Text>}
       {photos.map(p => {
         const isOpen = openId === p.id;
         const hidden = p.secret && !shown[p.id];
         const sugg = p.suggestions || [];
         const url = urls[p.id];
+        const items = [
+          { label: p.secret ? 'Not secret' : 'Make secret', onPress: () => toggleSecret(p) },
+          p.status === 'done' && !!p.image_path && { label: 'Read again', onPress: () => retry(p) },
+          { label: 'Delete', danger: true, onPress: () => remove(p) },
+        ];
         return (
           <View key={p.id} style={s.card}>
             <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-            <Pressable onPress={() => { setMenuFor(null); open(p); }} style={{ flex: 1 }} accessibilityRole='button' accessibilityState={{ expanded: isOpen }}>
+            <Pressable onPress={() => open(p)} onLongPress={() => holdMenu(p.title, items)} delayLongPress={400} style={{ flex: 1 }} accessibilityRole='button' accessibilityState={{ expanded: isOpen }}>
               <Text style={s.cardTitle}>{(p.secret ? 'Secret: ' : '') + p.title}</Text>
               <Text style={s.small}>{new Date(p.created_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</Text>
               {p.status !== 'done' && <Text style={[s.small, p.status === 'error' && p.error !== AI_OFF && { color: '#ff9797' }]}>{statusText(p)}</Text>}
             </Pressable>
-            {isOpen && <DotsBtn open={menuFor === p.id} label={'More for ' + p.title} onPress={() => setMenuFor(menuFor === p.id ? null : p.id)} />}
+            <DotsBtn label={'More for ' + p.title} onPress={() => openMenu(p.title, items)} />
             </View>
-            {isOpen && menuFor === p.id && (
-              <MenuList items={[
-                { label: p.secret ? 'Not secret' : 'Make secret', onPress: () => { setMenuFor(null); toggleSecret(p); } },
-                p.status === 'done' && !!p.image_path && { label: 'Read again', onPress: () => { setMenuFor(null); retry(p); } },
-                { label: 'Delete', danger: true, onPress: () => { setMenuFor(null); remove(p); } },
-              ]} />
-            )}
             {isOpen && (
               <View style={{ marginTop: 8 }}>
                 {p.secret && (

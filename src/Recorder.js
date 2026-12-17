@@ -6,7 +6,7 @@ import { s } from './styles';
 import { Btn, Input } from './ui';
 import { needRecWarning, ackRecWarning } from './Settings';
 import MenuList, { DotsBtn } from './MenuList';
-import SwipeRow from './SwipeRow';
+import { openMenu, holdMenu } from './HoldMenu';
 import { toStr, niceDate, WEEKDAYS, rangeStr, Q } from './util';
 import StorageLine from './StorageLine';
 import UploadAudio from './UploadAudio';
@@ -110,6 +110,7 @@ export default function Recorder({ reloadTick, visible, supabase, userId, gemini
   const recorder = useAudioRecorder(SPEECH);
   const rs = useAudioRecorderState(recorder, 500);
   const [recs, setRecs] = useState([]);
+  const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState('');
   const [err, setErr] = useState('');
   const [openId, setOpenId] = useState(null);
@@ -209,6 +210,7 @@ export default function Recorder({ reloadTick, visible, supabase, userId, gemini
     const r = await supabase.from('life_recordings').select(COLS).order('created_at', { ascending: false }).limit(30);
     if (r.error) setErr(r.error.message);
     else setRecs(r.data || []);
+    if (!r.error) setReady(true);
   }, [supabase]);
 
   useEffect(() => {
@@ -854,23 +856,28 @@ export default function Recorder({ reloadTick, visible, supabase, userId, gemini
         )}
       </View>
 
-      {recs.length === 0 && <Text style={[s.muted, { marginTop: 12 }]}>No recordings yet.</Text>}
+      {ready && recs.length === 0 && <Text style={[s.muted, { marginTop: 12 }]}>No recordings yet.</Text>}
       {recs.map(r => {
         const open = openId === r.id;
         const sugg = r.suggestions || [];
         const stale = isStale(r);
         const editing = !!editT && editT.id === r.id;
         const sz = sizeStr(r.audio_bytes);
+        const items = [
+          { label: 'Rename', onPress: () => { setOpenId(r.id); setEditT({ id: r.id, text: r.title }); } },
+          !!r.audio_path && { label: 'Save audio' + (sz ? ' (' + sz + ')' : ''), onPress: () => saveAudio(r) },
+          !!r.audio_path && r.status === 'done' && { label: 'Redo the transcript', onPress: () => redo(r) },
+          { label: 'Delete', danger: true, onPress: () => remove(r) },
+        ];
         return (
-          <SwipeRow key={r.id} gap={10} radius={18} onDelete={() => remove(r)}>
-          <View style={s.card}>
+          <View key={r.id} style={s.card}>
             <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-              <Pressable onPress={() => { setMenuFor(null); setOpenId(open ? null : r.id); }} accessibilityRole='button' accessibilityState={{ expanded: open }} style={{ flex: 1 }}>
+              <Pressable onPress={() => { setMenuFor(null); setOpenId(open ? null : r.id); }} onLongPress={() => holdMenu(r.title, items)} delayLongPress={400} accessibilityRole='button' accessibilityState={{ expanded: open }} style={{ flex: 1 }}>
                 <Text style={[s.cardTitle, { marginBottom: 2 }]} numberOfLines={open ? undefined : 1}>{r.title}</Text>
                 <Text style={s.small}>{new Date(r.created_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) + (r.duration_sec ? ', ' + fmt(r.duration_sec) : '')}</Text>
                 {(r.status !== 'done' || stale) && <Text style={[s.small, { color: (r.status === 'error' && r.error !== AI_OFF) || stale ? '#ff9797' : '#d2d6dc' }]}>{statusText(r)}</Text>}
               </Pressable>
-              {open && <DotsBtn open={menuFor === r.id} label={'More for ' + r.title} onPress={() => setMenuFor(menuFor === r.id ? null : r.id)} />}
+              <DotsBtn label={'More for ' + r.title} onPress={() => openMenu(r.title, items)} />
             </View>
             {open && (
               <View style={{ marginTop: 8 }}>
@@ -882,14 +889,7 @@ export default function Recorder({ reloadTick, visible, supabase, userId, gemini
                       <Btn label='Cancel' color='#d2d6dc' onPress={() => setEditT(null)} />
                     </View>
                   </View>
-                ) : menuFor === r.id && (
-                  <MenuList items={[
-                    { label: 'Rename', onPress: () => { setMenuFor(null); setEditT({ id: r.id, text: r.title }); } },
-                    !!r.audio_path && { label: 'Save audio' + (sz ? ' (' + sz + ')' : ''), onPress: () => { setMenuFor(null); saveAudio(r); } },
-                    !!r.audio_path && r.status === 'done' && { label: 'Redo the transcript', onPress: () => { setMenuFor(null); redo(r); } },
-                    { label: 'Delete', danger: true, onPress: () => { setMenuFor(null); remove(r); } },
-                  ]} />
-                )}
+                ) : null}
                 {!!r.summary && <Text style={s.body}>{r.summary}</Text>}
                 {sugg.length > 0 && <Text style={[s.small, { marginTop: 10 }]}>{'Suggestions (' + sugg.length + ')'}</Text>}
                 {sugg.map(sg => (
@@ -914,7 +914,6 @@ export default function Recorder({ reloadTick, visible, supabase, userId, gemini
               </View>
             )}
           </View>
-          </SwipeRow>
         );
       })}
       {recs.length > 0 && <StorageLine supabase={supabase} tick={recs.length} />}

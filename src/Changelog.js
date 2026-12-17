@@ -3,6 +3,13 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.131', d: 'Dec 16, 2026', items: [
+    'Slide to delete is gone, so sliding always turns the page.',
+    'Hold a task, appointment, note, recording or photo to open its menu, with Delete, Edit, Pin and more.',
+    'Notes, recordings and photos show three dots on every row. They open the same menu.',
+    'Hold a note and move your finger to drag it to a box, as before. Keep still to get the menu.',
+    'Fixed: the hours in Calendar open at the current time again.',
+  ] },
   { v: 'v0.0.130', d: 'Dec 16, 2026', items: [
     'Sliding to the next page works on top of notes, tasks and recordings too. Delete no longer gets in the way.',
     'To delete by sliding on Today: rest your finger on the item for a brief moment, then slide left. Pin on notes works the same way, sliding right. The three dots inside a recording are unchanged.',

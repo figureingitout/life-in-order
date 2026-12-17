@@ -5,7 +5,7 @@ import { Btn } from './ui';
 import DayCard from './DayCard';
 import DayRows from './DayRows';
 import WeekCard, { weekInfo } from './WeekCard';
-import SwipeRow from './SwipeRow';
+import { holdTask, holdEvent } from './HoldMenu';
 import DragGrip from './DragGrip';
 import TaskRow from './TaskRow';
 import { availHours } from './Settings';
@@ -125,12 +125,10 @@ export default function TodayScreen({
   };
 
   const eventCard = e => (
-    <SwipeRow key={e.id} onDelete={() => onDeleteEvent && onDeleteEvent(e)}>
-      <Pressable onPress={() => openEditEvent(e)} accessibilityRole='button' style={[s.event, e.status === 'completed' && { opacity: 0.7 }, e.status === 'missed' && { borderLeftWidth: 4, borderLeftColor: '#ff8a8a' }]}>
+    <Pressable key={e.id} onLongPress={() => holdEvent(e, { onEdit: () => openEditEvent(e), onDelete: () => onDeleteEvent(e) })} delayLongPress={400} onPress={() => openEditEvent(e)} accessibilityRole='button' style={[s.event, e.status === 'completed' && { opacity: 0.7 }, e.status === 'missed' && { borderLeftWidth: 4, borderLeftColor: '#ff8a8a' }]}>
         <Text style={[s.body, e.status === 'completed' && s.done]}>{e.title}</Text>
         <Text style={[s.small, e.status === 'missed' && { color: '#ff9797' }]}>{'All day' + (e.status === 'completed' ? ' - Completed' : e.status === 'missed' ? ' - Missed' : '')}</Text>
       </Pressable>
-    </SwipeRow>
   );
 
   // Small buttons above the hours. Only one is open at a time.
@@ -171,11 +169,9 @@ export default function TodayScreen({
         <View style={{ marginBottom: 8 }}>
           <ScrollView style={{ maxHeight: Math.round(winH * 0.4) }} nestedScrollEnabled scrollEnabled={!dragging}>
             {overdueAll.map(t => (
-              <SwipeRow key={t.id} onDelete={() => onDeleteTask && onDeleteTask(t)}>
-                <TaskRow title={t.title} line={'Was due ' + niceDate(t.due_date)} late color={qOf(t.quadrant).color} onPress={() => openTaskTime(t, true)} onToggle={() => toggle(t)}>
+              <TaskRow key={t.id} onHold={() => holdTask(t, { onEdit: () => openTaskTime(t, true), onToggle: () => toggle(t), onDelete: () => onDeleteTask(t) })} title={t.title} line={'Was due ' + niceDate(t.due_date)} late color={qOf(t.quadrant).color} onPress={() => openTaskTime(t, true)} onToggle={() => toggle(t)}>
                   <View style={{ marginTop: 8 }}><Btn label='Today' a11y={'Move ' + t.title + ' to today'} color='#d2d6dc' onPress={() => moveTasks([t], today)} /></View>
                 </TaskRow>
-              </SwipeRow>
             ))}
           </ScrollView>
           {overdueAll.length > 1 && (
@@ -192,8 +188,7 @@ export default function TodayScreen({
           {outcomeOpen && (
             <ScrollView style={{ marginTop: 8, maxHeight: Math.round(winH * 0.35) }} nestedScrollEnabled>
               {needOutcome.map(e => (
-                <SwipeRow key={e.id} onDelete={() => onDeleteEvent && onDeleteEvent(e)}>
-                  <View style={s.task}>
+                <Pressable key={e.id} accessible={false} onLongPress={() => holdEvent(e, { onEdit: () => openEditEvent(e), onDelete: () => onDeleteEvent(e) })} delayLongPress={400} style={s.task}>
                     <Text style={s.body}>{e.title}</Text>
                     <Text style={s.small}>{niceDate(e.event_date) + ' - ' + (e.start_time ? rangeStr(e.start_time, e.duration_min) : 'All day')}</Text>
                     <View style={[s.row, { justifyContent: 'flex-end' }]}>
@@ -201,8 +196,7 @@ export default function TodayScreen({
                       <Btn label='Missed' color='#ff8a8a' onPress={() => onSetStatus(e, 'missed')} />
                       <Btn solid label='Completed' color='#78e2c3' onPress={() => onSetStatus(e, 'completed')} />
                     </View>
-                  </View>
-                </SwipeRow>
+                  </Pressable>
               ))}
             </ScrollView>
           )}
@@ -260,12 +254,10 @@ export default function TodayScreen({
             <View>
               <Text style={[s.small, { marginTop: 10 }]}>{'No time yet (' + todoOpen.length + ')'}</Text>
               {todoOpen.map(t => (
-                <SwipeRow key={t.id} onDelete={() => onDeleteTask && onDeleteTask(t)}>
-                  <TaskRow title={t.title} color={qOf(t.quadrant).color} onPress={() => openTaskTime(t, true)} onToggle={() => toggle(t)}>
+                <TaskRow key={t.id} onHold={() => holdTask(t, { onEdit: () => openTaskTime(t, true), onToggle: () => toggle(t), onDelete: () => onDeleteTask(t) })} title={t.title} color={qOf(t.quadrant).color} onPress={() => openTaskTime(t, true)} onToggle={() => toggle(t)}>
                     <View style={{ marginTop: 8 }}><Btn label='Set time' a11y={'Set a time for ' + t.title} onPress={() => openTaskTime(t, false)} /></View>
                     {!!onDragStart && <DragGrip text={t.title} task={t} onDragStart={dragStartW} onDragMove={dragMoveW} onDragEnd={dragEndW} />}
                   </TaskRow>
-                </SwipeRow>
               ))}
             </View>
           ) : null}

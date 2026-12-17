@@ -13,7 +13,7 @@ import TabBar from './src/TabBar';
 import Settings, { mergeHours, dayWin, isAvail } from './src/Settings';
 import Recorder from './src/Recorder';
 import SwipeSheet from './src/SwipeSheet';
-import SwipeRow, { closeOpenRow } from './src/SwipeRow';
+import { MenuHost, menuOpen, holdTask, holdEvent } from './src/HoldMenu';
 import TaskRow from './src/TaskRow';
 import Toast from './src/Toast';
 import { Group, Row, Fold, SwitchRow } from './src/Group';
@@ -141,6 +141,8 @@ function AppMain() {
   const recScrollRef = useRef(null);
   const notesScrollRef = useRef(null);
   const planRef = useRef(null);
+  const calPlanRef = useRef(null);
+  const calJumped = useRef(false); // the Calendar hours went to the current time
   const scrolledRef = useRef(false);
   const legacyRef = useRef(false);
   const { height: winH, width: winW } = useWindowDimensions();
@@ -273,6 +275,9 @@ function AppMain() {
   useEffect(() => {
     scrolledRef.current = false;
   }, [tab, viewOff]);
+  useEffect(() => {
+    calJumped.current = false;
+  }, [tab, calSel]);
   useEffect(() => {
     const t = setTimeout(() => {
       [scrollRef, notesScrollRef, recScrollRef].forEach(r => { if (r.current) r.current.scrollTo({ y: 0, animated: false }); });
@@ -1536,18 +1541,14 @@ function AppMain() {
     return t.due_date ? 'Due ' + (day || 'today') : '';
   };
   const taskCard = t => (
-    <SwipeRow key={t.id} onDelete={() => remove(t.id)}>
-      <TaskRow title={t.title} line={t.done ? (t.completed_at ? 'Done ' + shortDate(new Date(t.completed_at)) : '') : lineOf(t)} late={!t.done && !!t.due_date && t.due_date < today} color={qOf(t.quadrant).color} done={t.done} onPress={() => openTaskTime(t, true)} onToggle={() => toggle(t)} />
-    </SwipeRow>
+    <TaskRow key={t.id} onHold={() => holdTask(t, { onEdit: () => openTaskTime(t, true), onToggle: () => toggle(t), onDelete: () => remove(t.id) })} title={t.title} line={t.done ? (t.completed_at ? 'Done ' + shortDate(new Date(t.completed_at)) : '') : lineOf(t)} late={!t.done && !!t.due_date && t.due_date < today} color={qOf(t.quadrant).color} done={t.done} onPress={() => openTaskTime(t, true)} onToggle={() => toggle(t)} />
   );
 
   const eventCard = e => (
-    <SwipeRow key={e.id} onDelete={() => removeEvent(e.id)}>
-      <Pressable onPress={() => openEditEvent(e)} accessibilityRole='button' style={[s.event, e.status === 'completed' && { opacity: 0.7 }, e.status === 'missed' && { borderLeftWidth: 4, borderLeftColor: '#ff8a8a' }]}>
-        <Text style={[s.body, e.status === 'completed' && s.done]}>{e.title}</Text>
-        <Text style={[s.small, e.status === 'missed' && { color: '#ff9797' }]}>{(e.start_time ? rangeStr(e.start_time, e.duration_min) : 'All day') + statusTag(e.status)}</Text>
-      </Pressable>
-    </SwipeRow>
+    <Pressable key={e.id} onLongPress={() => holdEvent(e, { onEdit: () => openEditEvent(e), onDelete: () => removeEvent(e.id) })} delayLongPress={400} onPress={() => openEditEvent(e)} accessibilityRole='button' style={[s.event, e.status === 'completed' && { opacity: 0.7 }, e.status === 'missed' && { borderLeftWidth: 4, borderLeftColor: '#ff8a8a' }]}>
+      <Text style={[s.body, e.status === 'completed' && s.done]}>{e.title}</Text>
+      <Text style={[s.small, e.status === 'missed' && { color: '#ff9797' }]}>{(e.start_time ? rangeStr(e.start_time, e.duration_min) : 'All day') + statusTag(e.status)}</Text>
+    </Pressable>
   );
 
   const rowEntry = x => {
@@ -1555,19 +1556,15 @@ function AppMain() {
       const t = x.obj;
       const q = qOf(t.quadrant);
       return (
-        <SwipeRow key={'t' + t.id} onDelete={() => remove(t.id)}>
-          <TaskRow title={t.title} line={rangeStr(t.start_time, t.duration_min)} color={q.color} done={t.done} onPress={() => openTaskTime(t, true)} onToggle={() => toggle(t)} />
-        </SwipeRow>
+        <TaskRow key={'t' + t.id} onHold={() => holdTask(t, { onEdit: () => openTaskTime(t, true), onToggle: () => toggle(t), onDelete: () => remove(t.id) })} title={t.title} line={rangeStr(t.start_time, t.duration_min)} color={q.color} done={t.done} onPress={() => openTaskTime(t, true)} onToggle={() => toggle(t)} />
       );
     }
     const e = x.obj;
     return (
-      <SwipeRow key={'e' + e.id} onDelete={() => removeEvent(e.id)}>
-        <Pressable onPress={() => openEditEvent(e)} style={[s.event, { marginBottom: 6 }, e.status === 'completed' && { opacity: 0.7 }, e.status === 'missed' && { borderLeftWidth: 4, borderLeftColor: '#ff8a8a' }]}>
-          <Text style={[s.body, e.status === 'completed' && s.done]}>{e.title}</Text>
-          <Text style={[s.small, e.status === 'missed' && { color: '#ff9797' }]}>{rangeStr(e.start_time, e.duration_min) + statusTag(e.status)}</Text>
-        </Pressable>
-      </SwipeRow>
+      <Pressable key={'e' + e.id} onLongPress={() => holdEvent(e, { onEdit: () => openEditEvent(e), onDelete: () => removeEvent(e.id) })} delayLongPress={400} onPress={() => openEditEvent(e)} style={[s.event, { marginBottom: 6 }, e.status === 'completed' && { opacity: 0.7 }, e.status === 'missed' && { borderLeftWidth: 4, borderLeftColor: '#ff8a8a' }]}>
+        <Text style={[s.body, e.status === 'completed' && s.done]}>{e.title}</Text>
+        <Text style={[s.small, e.status === 'missed' && { color: '#ff9797' }]}>{rangeStr(e.start_time, e.duration_min) + statusTag(e.status)}</Text>
+      </Pressable>
     );
   };
 
@@ -1587,7 +1584,7 @@ function AppMain() {
     const tgt = hit == null ? rows[rows.length - 1] : hit;
     const boxStyle = frac === 'fill' ? { flex: 1 } : { height: Math.round(winH * (frac || 0.56)) };
     return (
-      <ScrollView ref={planRef} style={boxStyle} nestedScrollEnabled showsVerticalScrollIndicator>
+      <ScrollView ref={calPlanRef} style={boxStyle} nestedScrollEnabled showsVerticalScrollIndicator>
         {head}
         {rows.map(m => {
           const list = inSlot(m);
@@ -1597,10 +1594,10 @@ function AppMain() {
               key={ds + '-' + m}
               style={[s.hourRow, !av && { opacity: 0.4 }]}
               onLayout={m === tgt ? ev => {
-                if (scrolledRef.current) return;
-                scrolledRef.current = true;
+                if (calJumped.current) return;
+                calJumped.current = true;
                 const y = Math.max(0, ev.nativeEvent.layout.y - 60);
-                setTimeout(() => { if (planRef.current) planRef.current.scrollTo({ y, animated: false }); }, 60);
+                setTimeout(() => { if (calPlanRef.current) calPlanRef.current.scrollTo({ y, animated: false }); }, 60);
               } : undefined}
             >
               <Text style={[s.hourLabel, ds === today && m === nowSlot && { color: '#78e2c3' }]}>{slotText(m)}</Text>
@@ -1910,7 +1907,7 @@ function AppMain() {
     <SafeAreaView style={s.app}>
       <StatusBar barStyle={barStyle} />
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <Pager x={slideX} width={winW} index={pageAt} shown={pagerOn} moving={pagerMoving} blocked={() => dragRef.current || editRef.current} onGrab={() => { setWarm(true); closeOpenRow(); }} onIndex={goPage} header={pagerHead}>
+        <Pager x={slideX} width={winW} index={pageAt} shown={pagerOn} moving={pagerMoving} blocked={() => dragRef.current || editRef.current || menuOpen()} onGrab={() => setWarm(true)} onIndex={goPage} header={pagerHead}>
           <Hold {...hold(0)}>
             <View style={{ flex: 1 }}>
               <View style={[s.inner, { flex: 1 }]}>
@@ -2009,6 +2006,8 @@ function AppMain() {
           <Text style={{ backgroundColor: '#78e2c3', color: '#10241f', fontWeight: '800', paddingHorizontal: 14, paddingVertical: 8, borderRadius: 14, overflow: 'hidden' }}>{dropMsg}</Text>
         </View>
       )}
+
+      <MenuHost />
 
       <Modal visible={!!timeEdit} animationType='slide' transparent onRequestClose={() => setTimeEdit(null)}>
         <View style={s.backdrop}>
