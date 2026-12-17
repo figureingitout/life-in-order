@@ -19,7 +19,12 @@ struct RecordProvider: TimelineProvider {
   }
 }
 
-// The Lock Screen widget: a round mic button, or a small "Record" bar.
+// Same look as the app's Audio button: headphones, gray at rest, the app's green accent.
+let appGray = Color(red: 0.702, green: 0.725, blue: 0.761)
+let appGreen = Color(red: 0.471, green: 0.886, blue: 0.765)
+let appCard = Color(red: 0.114, green: 0.122, blue: 0.133)
+
+// The Lock Screen widget: a round headphones button, or a small "Record" bar.
 struct RecordLockView: View {
   @Environment(\.widgetFamily) var family
 
@@ -27,13 +32,13 @@ struct RecordLockView: View {
     Group {
       if family == .accessoryRectangular {
         HStack(spacing: 6) {
-          Image(systemName: "mic.fill")
+          Image(systemName: "headphones")
           Text("Record").font(.headline)
         }
       } else {
         ZStack {
           AccessoryWidgetBackground()
-          Image(systemName: "mic.fill").font(.title2)
+          Image(systemName: "headphones").font(.title2)
         }
       }
     }
@@ -53,6 +58,33 @@ struct RecordLockWidget: Widget {
   }
 }
 
+// The Home Screen widget: the app's headphones button on the app's dark card.
+struct RecordHomeView: View {
+  var body: some View {
+    VStack(spacing: 10) {
+      ZStack {
+        Circle().stroke(appGreen, lineWidth: 2.5).frame(width: 64, height: 64)
+        Image(systemName: "headphones").font(.system(size: 28, weight: .semibold)).foregroundStyle(appGray)
+      }
+      Text("Record").font(.system(size: 15, weight: .semibold)).foregroundStyle(appGreen)
+    }
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
+    .widgetURL(recordURL)
+    .containerBackground(appCard, for: .widget)
+  }
+}
+
+struct RecordHomeWidget: Widget {
+  var body: some WidgetConfiguration {
+    StaticConfiguration(kind: "RecordHome", provider: RecordProvider()) { _ in
+      RecordHomeView()
+    }
+    .configurationDisplayName("Record")
+    .description("Start a recording in Life In Order.")
+    .supportedFamilies([.systemSmall])
+  }
+}
+
 // The Control Center / Lock Screen control (iOS 18): opens the app and starts recording.
 struct StartRecordingIntent: AppIntent {
   static var title: LocalizedStringResource = "Start recording"
@@ -68,7 +100,7 @@ struct RecordControl: ControlWidget {
   var body: some ControlWidgetConfiguration {
     StaticControlConfiguration(kind: "RecordControl") {
       ControlWidgetButton(action: StartRecordingIntent()) {
-        Label("Record", systemImage: "mic.fill")
+        Label("Record", systemImage: "headphones")
       }
     }
     .displayName("Record")
@@ -80,6 +112,7 @@ struct RecordControl: ControlWidget {
 struct RecordWidgets: WidgetBundle {
   var body: some Widget {
     RecordLockWidget()
+    RecordHomeWidget()
     RecordControl()
   }
 }

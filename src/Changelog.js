@@ -3,6 +3,10 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.173', d: 'Dec 16, 2026', items: [
+    'The Record buttons on the Lock Screen and in Control Center now use the same headphones icon as the app.',
+    'New Home Screen Record widget, styled like the app: the headphones button on a dark card with the green ring. Tapping it opens the app and starts recording. (Comes with the next iPhone build.)',
+  ] },
   { v: 'v0.0.172', d: 'Dec 16, 2026', items: [
     'A single touch no longer stops a recording. To stop, hold the headphones button or tap it twice quickly. One tap while recording just opens Audio.',
     'On the Audio page, Stop and process works the same way: hold it (the bar fills up) or tap it twice. One tap shows a reminder.',
