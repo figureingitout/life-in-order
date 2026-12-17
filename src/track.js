@@ -24,6 +24,7 @@ export const FEATURES = {
   recording_play_line: 'Play one transcript line',
   lost_recordings: 'Find lost recordings',
   photo_add: 'Add a photo',
+  photo_markup: 'Mark up a photo',
   team_item_add: 'Add a Team item',
   team_make_clear: 'Team: Make it clear',
   team_share: 'Team: Share',

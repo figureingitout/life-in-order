@@ -3,6 +3,12 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.158', d: 'Dec 16, 2026', items: [
+    'Mark up photos: draw on a photo with Pen, Line, Arrow, Circle, Box and Text, in red, yellow, white or black, thin or thick, with Undo and Clear. Tap Mark up under a photo on the Photos page or under a Team item photo (or tap the Team photo itself). Done saves the marked-up picture; the original is kept.',
+    'Text on photos: pick Text, tap where the words go and type. Drag a label to move it, tap it to change or delete it. Labels have an outline so they read on any background.',
+    'Press and hold any mark or label on a photo to delete it.',
+    'Team: press and hold a work item for Mark done, Share PDF or Delete. Removing a photo from a Team item can now be undone.',
+  ] },
   { v: 'v0.0.157', d: 'Dec 16, 2026', items: [
     'Team: share as a PDF. Tap Share PDF at the top of the Team page for the whole open list, or Share PDF on one work item. It makes a clean page with the title, who it is for, the due date, the details, the steps as a checklist and the photos, then opens the share sheet for Messages, Mail, AirDrop or Files. The plain-text Share is still there.',
   ] },

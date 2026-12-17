@@ -10,6 +10,8 @@ import { track } from './track';
 import { callAI, AI_OFF } from './ai';
 import { toStr, addDays, niceDate, WEEKDAYS } from './util';
 import { shareTeamPdf } from './teamPdf';
+import Markup from './Markup';
+import { holdMenu } from './HoldMenu';
 
 const EXTS = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', heic: 'image/heic', heif: 'image/heif' };
 const NEEDS_DB = 'The Team list needs a one-time database update before it can save. It is ready to run; ask for it to be applied.';
@@ -34,6 +36,7 @@ export default function TeamList({ visible, onClose, supabase, userId, geminiKey
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState('');
   const [ed, setEd] = useState(null); // the item being edited
+  const [markP, setMarkP] = useState(null); // the photo being marked up
   const [urls, setUrls] = useState({});
   const saved = useRef('');
 
@@ -140,10 +143,45 @@ export default function TeamList({ visible, onClose, supabase, userId, geminiKey
     setBusy('');
   };
   const dropPhoto = async p => {
+    const itId = ed.id;
     const next = { ...ed, photo_paths: ed.photo_paths.filter(x => x !== p) };
     setEd(next);
     await save(next);
-    supabase.storage.from('photos').remove([p]);
+    deleteLater({
+      id: p,
+      title: ed.title,
+      what: 'photo',
+      run: () => supabase.storage.from('photos').remove([p]),
+      undo: async () => {
+        if (!itId) return;
+        const r = await supabase.from('life_team_items').select('photo_paths').eq('id', itId).single();
+        const paths = ((r.data && r.data.photo_paths) || []).filter(x => x !== p).concat(p);
+        await supabase.from('life_team_items').update({ photo_paths: paths }).eq('id', itId);
+        setEd(c => (c && c.id === itId ? { ...c, photo_paths: paths } : c));
+        load();
+      },
+    });
+  };
+  // A marked-up photo takes the place of the original in this item. The original file is kept.
+  const saveMarked = async (p, uri) => {
+    setMarkP(null);
+    setErr('');
+    setBusy('Saving the marked-up photo...');
+    try {
+      const it = ed;
+      const buf = await (await fetch(uri)).arrayBuffer();
+      const path = userId + '/team/' + it.id + '-' + Date.now() + '-marked.jpg';
+      const up = await supabase.storage.from('photos').upload(path, buf, { contentType: 'image/jpeg', upsert: true });
+      if (up.error) throw new Error(up.error.message);
+      track('photo_markup', { where: 'team' });
+      const next = { ...it, photo_paths: it.photo_paths.map(x => (x === p ? path : x)) };
+      setUrls(u => ({ ...u, [path]: uri }));
+      setEd(next);
+      await save(next);
+    } catch (e) {
+      setErr('Could not save the marked-up photo: ' + String((e && e.message) || e));
+    }
+    setBusy('');
   };
 
   const makeClear = async () => {
@@ -204,9 +242,9 @@ export default function TeamList({ visible, onClose, supabase, userId, geminiKey
     if (r.error) setErr('Could not save: ' + r.error.message);
     if (!ed) load();
   };
-  const remove = async () => {
-    const it = ed;
-    setEd(null);
+  const remove = async row => {
+    const it = row && row.id ? row : ed;
+    if (ed) setEd(null);
     if (!it.id) return;
     setItems(c => c.filter(x => x.id !== it.id));
     deleteLater({
@@ -252,7 +290,12 @@ export default function TeamList({ visible, onClose, supabase, userId, geminiKey
         <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
           {ed.photo_paths.map(p => (
             <View key={p} style={{ marginRight: 8, marginBottom: 8 }}>
-              {urls[p] ? <Image source={{ uri: urls[p] }} style={{ width: 96, height: 96, borderRadius: 10, backgroundColor: '#1d1f22' }} /> : <View style={{ width: 96, height: 96, borderRadius: 10, backgroundColor: '#1d1f22' }} />}
+              <Pressable onPress={() => urls[p] && setMarkP(p)} onLongPress={() => holdMenu('Photo', [urls[p] && { label: 'Mark up', onPress: () => setMarkP(p) }, { label: 'Remove photo', danger: true, onPress: () => dropPhoto(p) }])} delayLongPress={400} accessibilityRole='button' accessibilityLabel='Mark up this photo' accessibilityHint='Press and hold for more'>
+                {urls[p] ? <Image source={{ uri: urls[p] }} style={{ width: 96, height: 96, borderRadius: 10, backgroundColor: '#1d1f22' }} /> : <View style={{ width: 96, height: 96, borderRadius: 10, backgroundColor: '#1d1f22' }} />}
+                <View style={{ position: 'absolute', left: 4, bottom: 4, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6, backgroundColor: '#0000008c' }}>
+                  <Text style={{ color: '#ffffff', fontSize: 11, fontWeight: '700' }}>Mark up</Text>
+                </View>
+              </Pressable>
               <Pressable onPress={() => dropPhoto(p)} accessibilityRole='button' accessibilityLabel='Remove this photo' hitSlop={6} style={{ position: 'absolute', top: 4, right: 4, width: 26, height: 26, borderRadius: 13, backgroundColor: '#0000008c', alignItems: 'center', justifyContent: 'center' }}>
                 <Text style={{ color: '#ffffff', fontSize: 15, fontWeight: '700' }}>{'\u00d7'}</Text>
               </Pressable>
@@ -276,6 +319,7 @@ export default function TeamList({ visible, onClose, supabase, userId, geminiKey
           <Btn solid label='Share' disabled={!!busy} a11y='Share with your team, for example by text message' onPress={share} />
           <Btn label='Share PDF' color='#7ab8ff' disabled={!!busy} a11y='Share as a PDF file' onPress={pdfOne} />
         </View>
+        <Markup visible={!!markP} uri={markP ? urls[markP] || '' : ''} onCancel={() => setMarkP(null)} onDone={u => saveMarked(markP, u)} />
         {!!ed.id && (
           <View style={[s.row, { marginTop: 18 }]}>
             <Btn label='Delete' color='#ff8a8a' onPress={remove} />
@@ -293,7 +337,7 @@ export default function TeamList({ visible, onClose, supabase, userId, geminiKey
         <Pressable onPress={() => toggleDone(it)} accessibilityRole='checkbox' accessibilityState={{ checked: it.status === 'done' }} accessibilityLabel={it.title} hitSlop={6} style={{ width: 44, height: 56, alignItems: 'center', justifyContent: 'center' }}>
           <View style={{ width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: '#ffd180', backgroundColor: it.status === 'done' ? '#ffd180' : 'transparent' }} />
         </Pressable>
-        <Pressable onPress={() => open(it)} accessibilityRole='button' style={{ flex: 1, paddingVertical: 10, paddingRight: 14 }}>
+        <Pressable onPress={() => open(it)} onLongPress={() => holdMenu(it.title, [{ label: it.status === 'done' ? 'Reopen' : 'Mark done', onPress: () => toggleDone(it) }, { label: 'Edit', onPress: () => open(it) }, { label: 'Share PDF', onPress: () => pdf([it]) }, { label: 'Delete', danger: true, onPress: () => remove(it) }])} delayLongPress={400} accessibilityRole='button' accessibilityHint='Press and hold for more' style={{ flex: 1, paddingVertical: 10, paddingRight: 14 }}>
           <Text style={[s.body, { fontSize: 17 }, it.status === 'done' && { color: '#b1b7c0', textDecorationLine: 'line-through' }]} numberOfLines={1}>{it.title}</Text>
           <Text style={s.small} numberOfLines={1}>{[it.assignee, it.due_date ? 'Due ' + dayLabel(it.due_date) : '', (it.photo_paths || []).length ? (it.photo_paths.length === 1 ? '1 photo' : it.photo_paths.length + ' photos') : '', it.ai_steps ? stepsOf(it).length + ' steps' : ''].filter(Boolean).join(' \u00b7 ') || 'Tap to add details'}</Text>
         </Pressable>
@@ -306,8 +350,8 @@ export default function TeamList({ visible, onClose, supabase, userId, geminiKey
           {openL.length > 0 && <Btn label='Share PDF' color='#7ab8ff' disabled={!!busy} a11y='Share the open list as a PDF file' onPress={() => pdf(openL)} />}
           <Btn solid label={inline ? '+ New work item' : '+ New'} disabled={missing} onPress={() => open(blank(''))} />
         </View>
-        {!ed && !!busy && <Text style={[s.small, { marginBottom: 6 }]}>{busy}</Text>}
-        {!ed && !!err && <Text style={[s.small, { color: '#ff9797', marginBottom: 6 }]}>{err}</Text>}
+        {!inline && !!busy && <Text style={[s.small, { marginBottom: 6 }]}>{busy}</Text>}
+        {!inline && !!err && <Text style={[s.small, { color: '#ff9797', marginBottom: 6 }]}>{err}</Text>}
         <Text style={[s.small, { marginBottom: 10 }]}>Work for your team: write it, add photos, let the AI make clear steps, then share it.</Text>
         {missing && <Text style={[s.small, { color: '#ffd180', marginBottom: 10 }]}>{NEEDS_DB}</Text>}
         {ready && !missing && items.length === 0 && <Text style={s.muted}>{'Nothing yet. Tap ' + (inline ? '+ New work item' : '+ New') + ', or type "for the team: ..." in the bar.'}</Text>}

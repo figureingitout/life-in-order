@@ -11,6 +11,7 @@ import { openMenu, holdMenu } from './HoldMenu';
 import { deleteLater, notGone } from './later';
 import { softDelete } from './RecentlyDeleted';
 import { track } from './track';
+import Markup from './Markup';
 
 const COLS = 'id,created_at,title,note,image_path,image_bytes,secret,status,error,extracted_text,summary,suggestions';
 const EXTS = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', heic: 'image/heic', heif: 'image/heif' };
@@ -23,6 +24,7 @@ export default function Photos({ visible, supabase, userId, geminiKey, onChanged
   const [secret, setSecret] = useState(false);
   const [note, setNote] = useState('');
   const [openId, setOpenId] = useState(null);
+  const [mark, setMark] = useState(null); // { p, url } while drawing on a photo
   const [form, setForm] = useState(false);
   const [urls, setUrls] = useState({});
   const [shown, setShown] = useState({});
@@ -105,6 +107,36 @@ export default function Photos({ visible, supabase, userId, geminiKey, onChanged
       await ask(id);
     } catch (e) {
       const msg = 'Upload failed: ' + String((e && e.message) || e);
+      if (id) await patch(id, { status: 'error', error: msg });
+      setErr(msg);
+      await load();
+    }
+    setBusy('');
+  };
+
+  // Saves a marked-up copy as a new photo. The original stays as it was.
+  const saveMarked = async (p, uri) => {
+    setMark(null);
+    setErr('');
+    let id = null;
+    try {
+      setBusy('Saving the marked-up photo...');
+      const ins = await supabase.from('life_photos').insert({ title: (p.title || 'Photo').slice(0, 60) + ' (marked up)', note: p.note || null, secret: !!p.secret, status: 'uploading' }).select('id').single();
+      if (ins.error) throw new Error(ins.error.message);
+      id = ins.data.id;
+      track('photo_markup', { where: 'photos' });
+      const buf = await (await fetch(uri)).arrayBuffer();
+      const path = userId + '/' + id + '.jpg';
+      const up = await supabase.storage.from('photos').upload(path, buf, { contentType: 'image/jpeg', upsert: true });
+      if (up.error) throw new Error(up.error.message);
+      const u = await patch(id, { image_path: path, image_bytes: buf.byteLength, status: 'queued', error: null });
+      if (u.error) throw new Error(u.error.message);
+      setOpenId(id);
+      setUrls(c => ({ ...c, [id]: uri }));
+      setBusy('Reading the photo...');
+      await ask(id);
+    } catch (e) {
+      const msg = 'Could not save the marked-up photo: ' + String((e && e.message) || e);
       if (id) await patch(id, { status: 'error', error: msg });
       setErr(msg);
       await load();
@@ -219,6 +251,7 @@ export default function Photos({ visible, supabase, userId, geminiKey, onChanged
 
   return (
     <View>
+      <Markup visible={!!mark} uri={mark ? mark.url : ''} onCancel={() => setMark(null)} onDone={u => saveMarked(mark.p, u)} />
       <Text style={s.muted}>The AI reads each photo and suggests tasks.</Text>
       {!!err && <Text style={[s.small, { color: '#ff9797', marginTop: 8 }]}>{err}</Text>}
 
@@ -247,6 +280,7 @@ export default function Photos({ visible, supabase, userId, geminiKey, onChanged
         const items = [
           { label: p.secret ? 'Not secret' : 'Make secret', onPress: () => toggleSecret(p) },
           p.status === 'done' && !!p.image_path && { label: 'Read again', onPress: () => retry(p) },
+          !!url && !hidden && { label: 'Mark up', onPress: () => setMark({ p, url }) },
           { label: 'Delete', danger: true, onPress: () => remove(p) },
         ];
         return (
@@ -271,6 +305,7 @@ export default function Photos({ visible, supabase, userId, geminiKey, onChanged
                 ) : (
                   <View>
                     {!!url && <Image source={{ uri: url }} style={{ width: '100%', height: 260, borderRadius: 10, backgroundColor: '#1d1f22' }} resizeMode='contain' />}
+                    {!!url && <View style={s.row}><Btn label='Mark up' color='#7ab8ff' disabled={!!busy} a11y='Draw arrows, circles and text on this photo' onPress={() => setMark({ p, url })} /></View>}
                     {!!p.note && <Text style={[s.small, { marginTop: 8 }]}>{'Note: ' + p.note}</Text>}
                     {!!p.summary && <Text style={s.body}>{p.summary}</Text>}
                     {!!p.extracted_text && (
