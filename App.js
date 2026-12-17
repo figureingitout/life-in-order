@@ -5,14 +5,15 @@ import { SafeAreaView, View, Text, Pressable, ScrollView, StatusBar, ActivityInd
 import Svg, { Path } from 'react-native-svg';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient } from '@supabase/supabase-js';
-import { Q, qOf, WEEKDAYS, MONTHS, toStr, fromStr, addDays, niceDate, shortDate, clamp, hhmm, rangeStr, fmtTime, endOf, durLabel, SLOTS, slotMin, slotText } from './src/util';
+import { Q, qOf, WEEKDAYS, toStr, fromStr, addDays, niceDate, shortDate, clamp, hhmm, rangeStr, fmtTime, endOf, durLabel } from './src/util';
 import { s } from './src/styles';
 import { Input, Btn, Segmented } from './src/ui';
 import Report from './src/Report';
 import TabBar from './src/TabBar';
-import Settings, { mergeHours, dayWin, isAvail } from './src/Settings';
+import Settings, { mergeHours, dayWin } from './src/Settings';
 import Recorder from './src/Recorder';
 import SwipeSheet from './src/SwipeSheet';
+import MonthSheet from './src/MonthSheet';
 import { MenuHost, menuOpen, holdTask, holdEvent } from './src/HoldMenu';
 import TaskRow from './src/TaskRow';
 import Toast from './src/Toast';
@@ -106,8 +107,6 @@ function AppMain() {
   const recScrollRef = useRef(null);
   const notesScrollRef = useRef(null);
   const planRef = useRef(null);
-  const calPlanRef = useRef(null);
-  const calJumped = useRef(false); // the Calendar hours went to the current time
   const scrolledRef = useRef(false);
   const legacyRef = useRef(false);
   const { height: winH, width: winW } = useWindowDimensions();
@@ -176,13 +175,7 @@ function AppMain() {
   const [rText, setRText] = useState('');
   const [drafts, setDrafts] = useState({});
   const [timeEdit, setTimeEdit] = useState(null);
-  const [calText, setCalText] = useState('');
-  const [calAdd, setCalAdd] = useState(false);
-  const [calM, setCalM] = useState(() => {
-    const n = new Date();
-    return { y: n.getFullYear(), m: n.getMonth() };
-  });
-  const [calSel, setCalSel] = useState(() => toStr(new Date()));
+  const [monthOpen, setMonthOpen] = useState(false);
 
   const [capBusy, setCapBusy] = useState(false);
   const [placed, setPlaced] = useState(null);
@@ -248,14 +241,11 @@ function AppMain() {
     scrolledRef.current = false;
   }, [tab, viewOff]);
   useEffect(() => {
-    calJumped.current = false;
-  }, [tab, calSel]);
-  useEffect(() => {
     const t = setTimeout(() => {
       [scrollRef, notesScrollRef, recScrollRef].forEach(r => { if (r.current) r.current.scrollTo({ y: 0, animated: false }); });
     }, 80);
     return () => clearTimeout(t);
-  }, [tab, sel, calSel]);
+  }, [tab, sel]);
 
   // Background saves. A change shows on screen first, then saves in order. A failed save is put back.
   const pendRef = useRef(0);
@@ -655,7 +645,7 @@ function AppMain() {
     }
     return false;
   };
-  const captureList = async (body, count, silent, forcedDate) => {
+  const captureList = async (body, count, silent, forcedDate, dayHint) => {
     setCapBusy(true);
     setPending(null);
     setCapMsg('');
@@ -680,7 +670,7 @@ function AppMain() {
       title: x.title,
       quadrant: x.quadrant,
       area: x.area || 'Personal',
-      due_date: forcedDate || x.due_date || null,
+      due_date: forcedDate || x.due_date || dayHint || null,
       ai_quadrant: x.quadrant,
       ai_area: x.area || 'Personal',
     }));
@@ -706,11 +696,12 @@ function AppMain() {
   };
 
   // With route, the AI may also say it was not a task: then it goes where it belongs.
-  const captureNote = async (raw, silent, forcedDate, route) => {
+  // dayHint is the day being looked at, used when no day was named.
+  const captureNote = async (raw, silent, forcedDate, route, dayHint) => {
     const body = (raw || '').trim();
     if (!body) return false;
     const itemCount = body.split('\n').map(l => l.replace(/^\s*(?:[-*\u2022]|\d+[.)])\s+/, '').trim()).filter(Boolean).length;
-    if (itemCount > 1) return captureList(body, itemCount, silent, forcedDate);
+    if (itemCount > 1) return captureList(body, itemCount, silent, forcedDate, dayHint);
     setCapBusy(true);
     setPending(null);
     setCapMsg('');
@@ -752,7 +743,7 @@ function AppMain() {
       }
       return false;
     }
-    const due = forcedDate || data.due_date || null;
+    const due = forcedDate || data.due_date || dayHint || null;
     if (data.kind === 'appointment' && due) {
       const imp = data.importance === 'critical' || data.importance === 'important' ? data.importance : null;
       const evIns = await supabase.from('life_events').insert({
@@ -790,14 +781,6 @@ function AppMain() {
     addRow(setTasks, ins.data);
     load();
     return true;
-  };
-
-  const submitCalendarAdd = () => {
-    const v = calText;
-    if (!v.trim() || capBusy) return;
-    setCalText('');
-    setCalAdd(false);
-    captureNote(v, false, calSel);
   };
 
   const placePending = async qid => {
@@ -1252,7 +1235,7 @@ function AppMain() {
   const barSubmit = (text, mode) => {
     setPlaced(null);
     setDid(null);
-    if (mode === 'add') return captureNote(text, false, null, true);
+    if (mode === 'add') return captureNote(text, false, null, true, pageLocked && shownDay !== today ? shownDay : null);
     Keyboard.dismiss();
     if (mode === 'feedback') return barFeedback(text);
     if (mode === 'note') return barNote(text);
@@ -1304,7 +1287,7 @@ function AppMain() {
       key: 't' + t.id,
       kind: 'task',
       id: t.id,
-      date: t.due_date || (keepNoTime ? null : tab === 'Calendar' ? calSel : today),
+      date: t.due_date || (keepNoTime ? null : addDays(toStr(new Date()), viewOff)),
       box: t.quadrant,
       area: t.area,
       title: t.title,
@@ -1323,7 +1306,7 @@ function AppMain() {
   };
   const openNewEvent = (h, d, m) => {
     setErr('');
-    setTimeEdit({ key: 'new', kind: 'event', id: null, date: d || calSel, title: '', h: h == null ? nextHour() : h, m: m || 0, dur: 60, allDay: false, hadTime: false, isNew: true, imp: null, prep: 0, status: null, statusAt: null, repeat: 'none', client: '' });
+    setTimeEdit({ key: 'new', kind: 'event', id: null, date: d || addDays(toStr(new Date()), viewOff), title: '', h: h == null ? nextHour() : h, m: m || 0, dur: 60, allDay: false, hadTime: false, isNew: true, imp: null, prep: 0, status: null, statusAt: null, repeat: 'none', client: '' });
   };
   const openEditEvent = e => {
     setErr('');
@@ -1568,73 +1551,6 @@ function AppMain() {
     </Pressable>
   );
 
-  const rowEntry = x => {
-    if (x.kind === 'task') {
-      const t = x.obj;
-      const q = qOf(t.quadrant);
-      return (
-        <TaskRow key={'t' + t.id} onHold={() => holdTask(t, { onEdit: () => openTaskTime(t, true), onToggle: () => toggle(t), onDelete: () => remove(t.id) })} title={t.title} line={rangeStr(t.start_time, t.duration_min)} color={q.color} done={t.done} onPress={() => openTaskTime(t, true)} onToggle={() => toggle(t)} />
-      );
-    }
-    const e = x.obj;
-    return (
-      <Pressable key={'e' + e.id} onLongPress={() => holdEvent(e, { onEdit: () => openEditEvent(e), onDelete: () => removeEvent(e.id) })} delayLongPress={400} onPress={() => openEditEvent(e)} style={[s.event, { marginBottom: 6 }, e.status === 'completed' && { opacity: 0.7 }, e.status === 'missed' && { borderLeftWidth: 4, borderLeftColor: '#ff8a8a' }]}>
-        <Text style={[s.body, e.status === 'completed' && s.done]}>{e.title}</Text>
-        <Text style={[s.small, e.status === 'missed' && { color: '#ff9797' }]}>{rangeStr(e.start_time, e.duration_min) + statusTag(e.status)}</Text>
-      </Pressable>
-    );
-  };
-
-  const renderRows = (ds, head, foot, frac) => {
-    const nowD = new Date();
-    const nowSlot = Math.floor((nowD.getHours() * 60 + nowD.getMinutes()) / 30) * 30;
-    const w = dayWin(hrs, ds);
-    const entries = tasks
-      .filter(t => t.due_date === ds && t.start_time)
-      .map(t => ({ kind: 'task', start: t.start_time, obj: t }))
-      .concat(events.filter(e => e.event_date === ds && e.start_time).map(e => ({ kind: 'event', start: e.start_time, obj: e })));
-    const inSlot = m => entries.filter(x => slotMin(x.start) === m);
-    const hideOn = hrs.on && hrs.hide && w && !w.off;
-    const rows = hideOn ? SLOTS.filter(m => isAvail(hrs, ds, m) || inSlot(m).length > 0) : SLOTS;
-    const want = ds === today ? nowSlot : (w && !w.off ? Math.floor(w.start / 60) * 60 : 480);
-    const hit = rows.find(m => m >= want);
-    const tgt = hit == null ? rows[rows.length - 1] : hit;
-    const boxStyle = frac === 'fill' ? { flex: 1 } : { height: Math.round(winH * (frac || 0.56)) };
-    return (
-      <ScrollView ref={calPlanRef} style={boxStyle} nestedScrollEnabled showsVerticalScrollIndicator>
-        {head}
-        {rows.map(m => {
-          const list = inSlot(m);
-          const av = isAvail(hrs, ds, m);
-          return (
-            <View
-              key={ds + '-' + m}
-              style={[s.hourRow, !av && { opacity: 0.4 }]}
-              onLayout={m === tgt ? ev => {
-                if (calJumped.current) return;
-                calJumped.current = true;
-                const y = Math.max(0, ev.nativeEvent.layout.y - 60);
-                setTimeout(() => { if (calPlanRef.current) calPlanRef.current.scrollTo({ y, animated: false }); }, 60);
-              } : undefined}
-            >
-              <Text style={[s.hourLabel, ds === today && m === nowSlot && { color: '#78e2c3' }]}>{slotText(m)}</Text>
-              <View style={s.hourBody}>
-                {list.length === 0 && (
-                  <Pressable style={s.hourEmpty} accessibilityRole='button' accessibilityLabel={'Add at ' + slotText(m)} onPress={() => openNewEvent(Math.floor(m / 60), ds, m % 60)}>
-                    <Text style={s.hourPlus}>+</Text>
-                  </Pressable>
-                )}
-                {list.map(x => rowEntry(x))}
-              </View>
-            </View>
-          );
-        })}
-        {foot}
-      </ScrollView>
-    );
-  };
-
-  // live is the copy shown while dragging. Only that one is measured for drops.
   const renderMatrix = live => (
     <View style={s.grid}>
       {Q.map(q => {
@@ -1685,88 +1601,6 @@ function AppMain() {
     );
   };
 
-  const renderCalendar = () => {
-    const first = new Date(calM.y, calM.m, 1);
-    const lead = first.getDay();
-    const dim = new Date(calM.y, calM.m + 1, 0).getDate();
-    const cells = [];
-    for (let i = 0; i < lead; i++) cells.push(null);
-    for (let d = 1; d <= dim; d++) cells.push(toStr(new Date(calM.y, calM.m, d)));
-    while (cells.length % 7 !== 0) cells.push(null);
-    const openDue = tasks.filter(t => !t.done && t.due_date);
-    const countOn = ds => openDue.filter(t => t.due_date === ds).length + events.filter(e => e.event_date === ds).length;
-    const dayTasks = tasks.filter(t => t.due_date === calSel);
-    const unsched = dayTasks.filter(t => !t.done && !t.start_time);
-    const dayDone = dayTasks.filter(t => t.done && !t.start_time);
-    const allDayEv = events.filter(e => e.event_date === calSel && !e.start_time);
-    const prev = () => setCalM(c => (c.m === 0 ? { y: c.y - 1, m: 11 } : { y: c.y, m: c.m - 1 }));
-    const next = () => setCalM(c => (c.m === 11 ? { y: c.y + 1, m: 0 } : { y: c.y, m: c.m + 1 }));
-    const goToday = () => {
-      const n = new Date();
-      setCalM({ y: n.getFullYear(), m: n.getMonth() });
-      setCalSel(toStr(n));
-    };
-    return (
-      <View>
-        <View style={s.card}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-            <Btn label='<' a11y='Previous month' onPress={prev} />
-            <Text style={s.cardTitle}>{MONTHS[calM.m] + ' ' + calM.y}</Text>
-            <Btn label='>' a11y='Next month' onPress={next} />
-          </View>
-          <View style={{ flexDirection: 'row' }}>
-            {['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((w, i) => (
-              <Text key={i} style={[s.small, { width: '14.2857%', textAlign: 'center', marginBottom: 6 }]}>{w}</Text>
-            ))}
-          </View>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
-            {cells.map((ds, i) => {
-              if (!ds) return <View key={'e' + i} style={s.dayCell} />;
-              const n = countOn(ds);
-              const isSel = ds === calSel;
-              const isToday = ds === today;
-              return (
-                <Pressable key={ds} onPress={() => setCalSel(ds)} accessibilityRole='button' accessibilityState={{ selected: isSel }} accessibilityLabel={niceDate(ds) + (isToday ? ', today' : '') + (n > 0 ? ', ' + n + (n === 1 ? ' item' : ' items') : '')} style={s.dayCell}>
-                  <View style={[s.dayInner, isSel && { backgroundColor: '#345249', borderColor: '#78e2c3' }, isToday && !isSel && { borderColor: '#78e2c3' }]}>
-                    <Text style={[s.dayNum, isToday && { color: '#78e2c3' }]}>{fromStr(ds).getDate()}</Text>
-                    <Text style={[s.dayDots, ds < today && n > 0 && { color: '#ff9797' }]}>{n > 0 ? (n > 3 ? '...' : '\u2022'.repeat(n)) : ' '}</Text>
-                  </View>
-                </Pressable>
-              );
-            })}
-          </View>
-          {(calSel !== today || calM.m !== new Date().getMonth() || calM.y !== new Date().getFullYear()) && (
-            <View style={[s.row, { justifyContent: 'flex-end' }]}>
-              <Btn label='Today' color='#d2d6dc' onPress={goToday} />
-            </View>
-          )}
-        </View>
-
-        <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 4, marginBottom: 4 }}>
-          <Text style={[s.cardTitle, { flex: 1, marginBottom: 8 }]} numberOfLines={1}>{calSel === today ? 'Today' : WEEKDAYS[fromStr(calSel).getDay()].slice(0, 3) + ', ' + niceDate(calSel)}</Text>
-          <Btn label='+ Task' a11y={'Add a task for ' + niceDate(calSel)} color='#d2d6dc' solid={calAdd} onPress={() => setCalAdd(v => !v)} />
-          <Btn label='+ Appointment' a11y={'Add an appointment for ' + niceDate(calSel)} color='#d2d6dc' onPress={() => openNewEvent(null)} />
-        </View>
-        {calAdd && (
-          <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8 }}>
-            <Input autoFocus style={[s.input, { flex: 1, minWidth: 0, marginBottom: 0, marginRight: 8 }]} placeholder={'Task for ' + niceDate(calSel)} placeholderTextColor='#b2b8c1' value={calText} onChangeText={setCalText} onSubmitEditing={submitCalendarAdd} returnKeyType='done' editable={!capBusy} />
-            <Btn solid disabled={!calText.trim() || capBusy} label='Add' onPress={submitCalendarAdd} />
-          </View>
-        )}
-
-        {allDayEv.map(e => eventCard(e))}
-        {renderRows(calSel)}
-
-        {unsched.length > 0 && <Text style={[s.small, { marginTop: 10 }]}>Unscheduled</Text>}
-        {unsched.map(t => taskCard(t))}
-
-        {dayDone.length > 0 && <Text style={[s.small, { marginTop: 10 }]}>{'Done (' + dayDone.length + ')'}</Text>}
-        {dayDone.map(t => taskCard(t))}
-
-      </View>
-    );
-  };
-
   const notesProps = { notes: pins, supabase, reload: load, userId: session.user.id, onSaved: noteSaved, onDelete: removeNote, onMakeTask: makeTask, newTick: noteTick, openReq: noteReq, onEditing: setNoteEditing, onDragStart, onDragMove, onDragEnd };
   // Typed under an answer: usually another question, but it can also be something to add.
   const askOrAdd = text => {
@@ -1784,8 +1618,15 @@ function AppMain() {
   const titleEl = (
     <View style={s.titleRow}>
       <View style={{ flexDirection: 'row', alignItems: 'center', height: 46 }}>
-        <Text style={[s.title, { marginBottom: 0 }]} numberOfLines={1}>{tab === 'Today' ? dayTitle : tab}</Text>
-        <Text style={[s.small, { fontSize: 14, flex: 1, marginLeft: 8 }]} numberOfLines={1}>{tab === 'Today' ? dayHeading : ''}</Text>
+        {tab === 'Today' ? (
+          <Pressable onPress={() => setMonthOpen(true)} accessibilityRole='button' accessibilityLabel={dayTitle + ', ' + dayHeading + '. Show the month'} hitSlop={6} style={({ pressed }) => ({ flex: 1, flexDirection: 'row', alignItems: 'center', opacity: pressed ? 0.6 : 1 })}>
+            <Text style={[s.title, { marginBottom: 0 }]} numberOfLines={1}>{dayTitle}</Text>
+            <Text style={[s.small, { fontSize: 14, marginLeft: 8, flexShrink: 1 }]} numberOfLines={1}>{dayHeading}</Text>
+            <Text style={{ color: '#78e2c3', fontSize: 15, marginLeft: 4, marginRight: 8 }}>{'\u25BE'}</Text>
+          </Pressable>
+        ) : (
+          <Text style={[s.title, { marginBottom: 0, flex: 1 }]} numberOfLines={1}>{tab}</Text>
+        )}
         <Pressable onPress={() => setVerOpen(true)} hitSlop={10} accessibilityRole='button' accessibilityLabel={'Life In Order. Version history. This is ' + VERSION} style={{ alignItems: 'flex-end' }}>
           <Text style={{ color: '#78e2c3', fontSize: 10, fontWeight: '800', letterSpacing: 1 }}>LIFE / IN ORDER</Text>
           <Text style={{ color: '#78e2c3', fontSize: 12, fontWeight: '700' }}>{VERSION}</Text>
@@ -1817,8 +1658,6 @@ function AppMain() {
   const content = (
     <>
       {tab === 'Matrix' && (quad ? renderQuadrant() : renderMatrix())}
-
-      {tab === 'Calendar' && renderCalendar()}
 
       {tab === 'Report' && <Report tasks={tasks} openCount={openCount} advanced={{ events, notes: pins, hrs, cap, supabase, reloadTick, onOpenTask: t => openTaskTime(t, true) }} />}
 
@@ -2034,6 +1873,19 @@ function AppMain() {
       )}
 
       <MenuHost />
+
+      <MonthSheet
+        visible={monthOpen}
+        onClose={() => setMonthOpen(false)}
+        today={today}
+        selected={addDays(today, viewOff)}
+        countOn={ds => tasks.filter(t => !t.done && t.due_date === ds).length + events.filter(e => e.event_date === ds).length}
+        onPick={ds => {
+          setMonthOpen(false);
+          goToday();
+          setViewOff(Math.round((fromStr(ds) - fromStr(today)) / 86400000));
+        }}
+      />
 
       <Modal visible={!!timeEdit} animationType='slide' transparent onRequestClose={() => setTimeEdit(null)}>
         <View style={s.backdrop}>

@@ -3,6 +3,12 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.133', d: 'Dec 16, 2026', items: [
+    'Calendar is now part of Today. Tap the day at the top (Today, and the date) to see the whole month, then tap a day to open it.',
+    'The Calendar button at the bottom is gone. The bottom bar is now Settings, Record, Today and Report.',
+    'While you look at another day, what you type in the bar goes on that day, unless you name a day yourself.',
+    'Tapping + on an hour of another day adds the appointment on that day, and a new task time starts on that day too.',
+  ] },
   { v: 'v0.0.132', d: 'Dec 16, 2026', items: [
     'One bar for everything. The Add, Search, Ask AI and Feedback tabs are gone: type what you want and tap Send.',
     'It works out what you mean: a task, an appointment, a note, a search, a question, or feedback about the app.',
