@@ -46,7 +46,7 @@
         {
           "microphonePermission": "Life In Order records only when you tap record. For example, it can record a meeting so you get a transcript and suggested tasks.",
           "enableBackgroundRecording": true,
-          "enableBackgroundPlayback": false
+          "enableBackgroundPlayback": true
         }
       ],
       [

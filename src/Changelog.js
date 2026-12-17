@@ -3,6 +3,11 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.147', d: 'Dec 16, 2026', items: [
+    'Play a whole recording: open a recording and use the player at the top. Drag or tap the bar to move around, skip back 15 seconds or ahead 30, and change the speed (1x, 1.5x, 2x).',
+    'It keeps playing when you lock the phone or switch apps, and shows on the lock screen. (Playing with the screen locked needs the next build of the app; in Expo Go it may pause.)',
+    'While the whole recording plays, tap Play on any line of the transcript to jump to that spot.',
+  ] },
   { v: 'v0.0.146', d: 'Dec 16, 2026', items: [
     'Undo for deletes: deleting a recording, photo, Team list item or reminder now shows an Undo button for 8 seconds. Nothing is removed for good until it goes away.',
     'Tasks, appointments and notes keep their Undo button too, and it now stays up for 8 seconds.',

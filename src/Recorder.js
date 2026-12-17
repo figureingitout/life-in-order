@@ -37,6 +37,9 @@ const fmt = sec => {
   return (h > 0 ? h + ':' + two(m) : m) + ':' + two(x);
 };
 
+const WHOLE = '__whole';
+const RATES = [1, 1.5, 2];
+
 const sizeStr = b => {
   const n = Number(b) || 0;
   if (n <= 0) return '';
@@ -128,6 +131,10 @@ export default function Recorder({ reloadTick, visible, supabase, userId, gemini
   const [pick, setPick] = useState(null);
   const [lifted, setLifted] = useState(false);
   const [playNow, setPlayNow] = useState(null);
+  const [pos, setPos] = useState({ t: 0, d: 0 });
+  const [rate, setRate] = useState(1);
+  const [scrub, setScrub] = useState(null); // 0..1 while dragging the bar
+  const barW = useRef(1);
   const [recName, setRecName] = useState('');
   const recNameRef = useRef('');
   const consentAt = useRef(null);
@@ -236,6 +243,7 @@ export default function Recorder({ reloadTick, visible, supabase, userId, gemini
     if (p) {
       try {
         p.pause();
+        p.setActiveForLockScreen(false);
       } catch (e) {}
     }
   };
@@ -271,6 +279,7 @@ export default function Recorder({ reloadTick, visible, supabase, userId, gemini
   };
 
   onStatusRef.current = st => {
+    if (st && playNow && playNow.who === WHOLE && (Math.abs(st.currentTime - pos.t) >= 0.25 || (st.duration || 0) !== pos.d)) setPos({ t: st.currentTime || 0, d: st.duration || 0 });
     const cur = qRef.current.q[qRef.current.k];
     if (!cur || advancing.current || !st) return;
     const done = st.didJustFinish || (cur.end != null && st.currentTime >= cur.end - 0.05);
@@ -305,9 +314,14 @@ export default function Recorder({ reloadTick, visible, supabase, userId, gemini
           await new Promise(res => setTimeout(res, 100));
         }
       }
-      await setAudioModeAsync({ playsInSilentMode: true, allowsRecording: false });
+      const whole = who === WHOLE;
+      await setAudioModeAsync({ playsInSilentMode: true, allowsRecording: false, shouldPlayInBackground: whole });
       qRef.current = { q: queue, k: 0 };
       setPlayNow({ id: r.id, i: queue[0].i, who: who || null });
+      try {
+        p.setPlaybackRate(whole ? rate : 1);
+        if (whole) p.setActiveForLockScreen(true, { title: r.title, artist: 'Life In Order' });
+      } catch (e) {}
       await p.seekTo(queue[0].start);
       p.play();
     } catch (e) {
@@ -316,7 +330,96 @@ export default function Recorder({ reloadTick, visible, supabase, userId, gemini
     }
   };
 
+  // The whole recording, start to end, with its own controls.
+  const wholeOn = r => !!playNow && playNow.id === r.id && playNow.who === WHOLE;
+  const playWhole = r => {
+    const p = playerRef.current;
+    if (wholeOn(r) && p) {
+      if (playNow.paused) p.play();
+      else p.pause();
+      setPlayNow(c => ({ ...c, paused: !c.paused }));
+      return;
+    }
+    setPos({ t: 0, d: Number(r.duration_sec) || 0 });
+    startPlay(r, [{ i: -1, start: 0, end: null }], WHOLE);
+  };
+  const seekWhole = t => {
+    const p = playerRef.current;
+    if (!p) return;
+    const to = Math.max(0, Math.min(pos.d || t, t));
+    setPos(c => ({ ...c, t: to }));
+    p.seekTo(to).catch(() => {});
+  };
+  const pickRate = v => {
+    setRate(v);
+    try {
+      if (playerRef.current && playNow && playNow.who === WHOLE) playerRef.current.setPlaybackRate(v);
+    } catch (e) {}
+  };
+  const renderWhole = r => {
+    if (!r.audio_path) return null;
+    const on = wholeOn(r);
+    const playing = on && !playNow.paused;
+    const d = on ? pos.d || Number(r.duration_sec) || 0 : Number(r.duration_sec) || 0;
+    const t = on ? (scrub != null ? scrub * d : pos.t) : 0;
+    const frac = d > 0 ? Math.min(1, t / d) : 0;
+    const at = e => Math.max(0, Math.min(1, e.nativeEvent.locationX / barW.current));
+    const round = (label, a11y, onPress, big) => (
+      <Pressable onPress={onPress} accessibilityRole='button' accessibilityLabel={a11y} hitSlop={6} style={({ pressed }) => ({ width: big ? 56 : 46, height: big ? 56 : 46, borderRadius: 28, alignItems: 'center', justifyContent: 'center', backgroundColor: big ? '#78e2c3' : '#42464d', opacity: pressed ? 0.6 : on || big ? 1 : 0.5, marginHorizontal: 8 })}>
+        <Text style={{ color: big ? '#10241f' : '#edf1f8', fontSize: big ? 15 : 13, fontWeight: '800' }}>{label}</Text>
+      </Pressable>
+    );
+    return (
+      <View style={{ backgroundColor: '#36393f', borderRadius: 14, padding: 14, marginTop: 10 }}>
+        <View
+          onLayout={e => { barW.current = e.nativeEvent.layout.width || 1; }}
+          onStartShouldSetResponder={() => on}
+          onMoveShouldSetResponder={() => on}
+          onResponderGrant={e => setScrub(at(e))}
+          onResponderMove={e => setScrub(at(e))}
+          onResponderRelease={e => { const f = at(e); setScrub(null); seekWhole(f * d); }}
+          onResponderTerminate={() => setScrub(null)}
+          accessibilityRole='adjustable'
+          accessibilityLabel='Position in the recording'
+          accessibilityValue={{ text: fmt(t) + ' of ' + fmt(d) }}
+          accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
+          onAccessibilityAction={e => seekWhole(t + (e.nativeEvent.actionName === 'increment' ? 30 : -15))}
+          style={{ height: 28, justifyContent: 'center' }}
+        >
+          <View pointerEvents='none' style={{ height: 4, borderRadius: 2, backgroundColor: '#595e67' }}>
+            <View style={{ width: frac * 100 + '%', height: 4, borderRadius: 2, backgroundColor: '#78e2c3' }} />
+          </View>
+          <View pointerEvents='none' style={{ position: 'absolute', left: frac * 100 + '%', marginLeft: -8, width: 16, height: 16, borderRadius: 8, backgroundColor: '#edf1f8' }} />
+        </View>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+          <Text style={s.small}>{fmt(t)}</Text>
+          <Text style={s.small}>{'-' + fmt(Math.max(0, d - t))}</Text>
+        </View>
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginTop: 6 }}>
+          {round('-15', 'Back 15 seconds', () => on && seekWhole(t - 15))}
+          {round(playing ? 'Pause' : 'Play', playing ? 'Pause' : 'Play the whole recording', () => playWhole(r), true)}
+          {round('+30', 'Ahead 30 seconds', () => on && seekWhole(t + 30))}
+        </View>
+        <View style={{ flexDirection: 'row', justifyContent: 'center', marginTop: 10 }}>
+          {RATES.map(v => (
+            <Pressable key={v} onPress={() => pickRate(v)} accessibilityRole='button' accessibilityLabel={'Speed ' + v + 'x'} accessibilityState={{ selected: rate === v }} style={{ paddingHorizontal: 14, paddingVertical: 6, borderRadius: 12, marginHorizontal: 4, backgroundColor: rate === v ? '#345249' : 'transparent', borderWidth: 1, borderColor: rate === v ? '#78e2c3' : '#42464d' }}>
+              <Text style={{ color: rate === v ? '#78e2c3' : '#d2d6dc', fontSize: 14, fontWeight: '700' }}>{v + 'x'}</Text>
+            </Pressable>
+          ))}
+        </View>
+      </View>
+    );
+  };
+
   const playTurn = (r, text, i) => {
+    if (wholeOn(r)) {
+      const q = buildQueue(parseTranscript(text), [i]);
+      if (q[0]) {
+        seekWhole(q[0].start);
+        if (playNow.paused) playWhole(r);
+      }
+      return;
+    }
     if (playNow && playNow.id === r.id && playNow.i === i && !playNow.who) return stopPlay();
     startPlay(r, buildQueue(parseTranscript(text), [i]), null);
   };
@@ -818,6 +921,7 @@ export default function Recorder({ reloadTick, visible, supabase, userId, gemini
             !!page.audio_path && { label: 'Redo the transcript', onPress: () => { setMenuFor(null); redo(page); } },
           ]} />
         )}
+        {!editingTr && !selecting && renderWhole(page)}
         {text == null && !err && <Text style={[s.muted, { marginTop: 12 }]}>Loading...</Text>}
         {selecting && !editingTr && renderSelectBar(page.id)}
         {text != null && !editingTr && renderSpeakers(page, text)}
@@ -900,7 +1004,8 @@ export default function Recorder({ reloadTick, visible, supabase, userId, gemini
                     </View>
                   </View>
                 ) : null}
-                {!!r.summary && <Text style={s.body}>{r.summary}</Text>}
+                {renderWhole(r)}
+                {!!r.summary && <Text style={[s.body, { marginTop: 10 }]}>{r.summary}</Text>}
                 {sugg.length > 0 && <Text style={[s.small, { marginTop: 10 }]}>{'Suggestions (' + sugg.length + ')'}</Text>}
                 {sugg.map(sg => (
                   <View key={sg.key} style={{ borderTopWidth: 1, borderTopColor: '#585d66', paddingTop: 10, marginTop: 8 }}>
