@@ -32,6 +32,7 @@ import Pager, { Hold } from './src/Pager';
 import NotesHub from './src/NotesHub';
 import PhotosHost from './src/PhotosHost';
 import CameraButton from './src/CameraButton';
+import ArrangeTabs, { loadTabOrder, saveTabOrder, DEFAULT_TABS } from './src/ArrangeTabs';
 import { useUndo, UndoBar } from './src/undo';
 import { LaterBar } from './src/later';
 import { initTrack, track, trackScreen, trackError } from './src/track';
@@ -129,6 +130,16 @@ function AppMain() {
   const [tab, setTab] = useState('Today');
   const [page, setPage] = useState('plan');
   const [notesView, setNotesView] = useState('notes');
+  const [tabOrder, setTabOrder] = useState(DEFAULT_TABS);
+  const [arrangeOpen, setArrangeOpen] = useState(false);
+  useEffect(() => {
+    loadTabOrder().then(setTabOrder);
+  }, []);
+  const changeTabs = o => {
+    setTabOrder(o);
+    saveTabOrder(o);
+    track('settings_change', { key: 'tab_order' });
+  };
   const [galleryOpen, setGalleryOpen] = useState(false); // your photos, from the camera in the bar
   const [viewOff, setViewOff] = useState(0);
   const [overdueOpen, setOverdueOpen] = useState(false);
@@ -1825,6 +1836,7 @@ function AppMain() {
           </Group>
           <Group title='Your data'>
             <Row label='Recently deleted' value={'\u203a'} onPress={() => setBinOpen(true)} />
+            <Row label='Arrange bottom tabs' value={'\u203a'} onPress={() => setArrangeOpen(true)} />
           </Group>
           <Group title='About'>
             <Row label='Version' value={VERSION} />
@@ -2027,7 +2039,7 @@ function AppMain() {
 
         <CaptureBar key={'bar' + barKey} busy={capBusy} draft={capDraft} onSubmit={barSubmit} nav={pageLocked ? navEl : null} cam={camEl} />
       </KeyboardAvoidingView>
-      <TabBar active={recVisible ? 'Audio' : tab === 'Matrix' ? 'Today' : tab} onSelect={tabSelect} record={micEl} />
+      <TabBar active={recVisible ? 'Audio' : tab === 'Matrix' ? 'Today' : tab} onSelect={tabSelect} record={micEl} order={tabOrder} onArrange={() => setArrangeOpen(true)} />
 
       {!!drag && (tab === 'Today' || recVisible) && (
         <View pointerEvents='none' style={{ position: 'absolute', top: 70, left: 12, right: 12, padding: 8, borderRadius: 16, backgroundColor: '#26282df2', borderWidth: 1, borderColor: '#585d66' }}>
@@ -2058,6 +2070,7 @@ function AppMain() {
           </ScrollView>
         </View>
       </Modal>
+      <ArrangeTabs visible={arrangeOpen} order={tabOrder} onChange={changeTabs} onClose={() => setArrangeOpen(false)} />
       <MenuHost />
 
       <WorkDaySheet edit={workEdit} onClose={() => setWorkEdit(null)} onSave={(ds, win) => {

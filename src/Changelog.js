@@ -3,6 +3,9 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.161', d: 'Dec 16, 2026', items: [
+    'Arrange the bottom tabs yourself: press and hold Settings, then move Report, Audio, Today and Settings up or down. It changes right away and is saved on your phone. Reset to default puts them back. Also in Settings > Arrange bottom tabs.',
+  ] },
   { v: 'v0.0.160', d: 'Dec 16, 2026', items: [
     'Camera in the bar: tap the camera next to "Ask or add anything" to take a picture, then pick Ask AI (the AI reads it and suggests tasks) or Just save. You can add a note or a question first.',
     'See your photos: press and hold the camera, or tap it twice quickly. Mark up and everything else works there as before.',

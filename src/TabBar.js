@@ -1,7 +1,8 @@
 import React from 'react';
 import { View, Text, Pressable } from 'react-native';
 import Svg, { Path, Circle } from 'react-native-svg';
-import { buzzPick } from './haptics';
+import { buzzPick, buzzLift } from './haptics';
+import { DEFAULT_TABS } from './ArrangeTabs';
 
 const line = { stroke: 'currentColor', strokeWidth: 2, fill: 'none', strokeLinecap: 'round', strokeLinejoin: 'round' };
 const ICONS = {
@@ -10,9 +11,9 @@ const ICONS = {
   Settings: <><Path d='M4 7h9M19 7h1M4 17h1M11 17h9' {...line} /><Circle cx='16' cy='7' r='2.6' {...line} /><Circle cx='8' cy='17' r='2.6' {...line} /></>,
 };
 // Audio is drawn by the app (it also starts recordings).
-const TABS = ['Report', 'Audio', 'Today', 'Settings'];
-
-export default function TabBar({ active, onSelect, record }) {
+// order: the tabs left to right (you can change it by holding Settings).
+export default function TabBar({ active, onSelect, record, order, onArrange }) {
+  const TABS = order || DEFAULT_TABS;
   return (
     <View accessibilityRole='tablist' style={{ flexDirection: 'row', borderTopWidth: 1, borderTopColor: '#42464d', backgroundColor: '#26282c' }}>
       {TABS.map(k => {
@@ -25,8 +26,11 @@ export default function TabBar({ active, onSelect, record }) {
               buzzPick();
               onSelect(k);
             }}
+            onLongPress={k === 'Settings' && onArrange ? () => { buzzLift(); onArrange(); } : undefined}
+            delayLongPress={400}
             accessibilityRole='tab'
             accessibilityLabel={k}
+            accessibilityHint={k === 'Settings' ? 'Press and hold to arrange the tabs' : undefined}
             accessibilityState={{ selected: active === k }}
             style={({ pressed }) => ({ flex: 1, minHeight: 52, paddingTop: 7, alignItems: 'center', opacity: pressed ? 0.6 : 1 })}
           >
