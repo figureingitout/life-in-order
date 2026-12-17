@@ -2,6 +2,7 @@
   "expo": {
     "name": "Life In Order",
     "slug": "life-in-order",
+    "scheme": "lifeinorder",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -38,6 +39,7 @@
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
+      "@bacons/apple-targets",
       "react-native-ios-alarmkit",
       [
         "expo-audio",

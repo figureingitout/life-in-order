@@ -1,7 +1,7 @@
 import 'react-native-url-polyfill/auto';
 import { setThemeMode as applyMode } from './src/theme';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { SafeAreaView, View, Text, Pressable, ScrollView, StatusBar, ActivityIndicator, KeyboardAvoidingView, RefreshControl, Platform, Modal, AppState, Animated, Alert, Keyboard, Switch, useWindowDimensions, useColorScheme } from 'react-native';
+import { SafeAreaView, View, Text, Pressable, ScrollView, StatusBar, ActivityIndicator, KeyboardAvoidingView, RefreshControl, Platform, Modal, AppState, Animated, Alert, Linking, Keyboard, Switch, useWindowDimensions, useColorScheme } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient } from '@supabase/supabase-js';
@@ -215,6 +215,20 @@ function AppMain() {
   const [placed, setPlaced] = useState(null);
   const [did, setDid] = useState(null); // what the bar just did: { title, sub, color, actions }
   const [barKey, setBarKey] = useState(0); // a new key puts unsaved text back in the bar
+  // lifeinorder://record (the Lock Screen and Control Center Record buttons, Shortcuts, the Action button):
+  // open Audio and start recording. If the app is still starting, it waits until it is ready.
+  const recNow = useRef(null);
+  const recWait = useRef(false);
+  useEffect(() => {
+    const go = url => {
+      if (!url || !/(^|[/:])record$/i.test(String(url).split('?')[0].replace(/\/+$/, ''))) return;
+      if (recNow.current) setTimeout(() => recNow.current && recNow.current(), 300);
+      else recWait.current = true;
+    };
+    Linking.getInitialURL().then(go).catch(() => {});
+    const sub = Linking.addEventListener('url', e => go(e.url));
+    return () => sub.remove();
+  }, []);
   useEffect(() => {
     if (!did) return undefined;
     const t = setTimeout(() => setDid(null), 8000);
@@ -1428,6 +1442,14 @@ function AppMain() {
     buzzLift();
     if (!recState.rec) setRecTick(n => n + 1);
   };
+  recNow.current = () => {
+    goTodayView('record');
+    if (!recState.rec) setRecTick(n => n + 1);
+  };
+  if (recWait.current) {
+    recWait.current = false;
+    setTimeout(() => recNow.current && recNow.current(), 600);
+  }
 
   const topFor = d => tasks.filter(t => t.top_date === d);
   const toggleTop = t => {

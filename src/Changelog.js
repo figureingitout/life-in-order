@@ -3,6 +3,10 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.167', d: 'Dec 16, 2026', items: [
+    'Start a recording from anywhere with the link lifeinorder://record. It opens Audio and starts recording. You can use it in a Shortcut or on the Action button.',
+    'Ready for the next iPhone build: a Record button for the Lock Screen (round or wide) and for Control Center (iOS 18). Tapping it opens the app and starts recording.',
+  ] },
   { v: 'v0.0.166', d: 'Dec 16, 2026', items: [
     'New app icon: two blue arrows pointing up. It shows on your home screen from the next iPhone build, and on the start-up screen too.',
   ] },
