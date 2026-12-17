@@ -3,6 +3,12 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.162', d: 'Dec 16, 2026', items: [
+    'Neater drawings: draw a line, circle, box or arrow with the Pen and keep your finger still for half a second at the end. It snaps into a clean shape, like on iPhone Markup. You can keep dragging to adjust a line or arrow.',
+    'Neaten button on the markup screen: tidies everything you drew with the Pen at once. Clear shapes become clean lines, arrows, circles and boxes, the rest gets smoother, and labels that start nearly in line are lined up. Undo puts it back.',
+    'After you take a picture with the camera, it opens straight into Mark up. Tap Done when you are finished, or Skip, then pick Ask AI or Just save.',
+    'The camera now sits inside the bar, at the right end of "Ask or add anything".',
+  ] },
   { v: 'v0.0.161', d: 'Dec 16, 2026', items: [
     'Arrange the bottom tabs yourself: press and hold Settings, then move Report, Audio, Today and Settings up or down. It changes right away and is saved on your phone. Reset to default puts them back. Also in Settings > Arrange bottom tabs.',
   ] },

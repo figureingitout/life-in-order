@@ -8,6 +8,7 @@ import { callAI } from './ai';
 import { toStr, WEEKDAYS } from './util';
 import { buzzPick, buzzLift } from './haptics';
 import { track } from './track';
+import Markup from './Markup';
 
 // The camera in the bar. Tap: take a picture, then Ask AI or Just save.
 // Hold it, or tap twice quickly: see your photos.
@@ -42,8 +43,28 @@ export const savePhoto = async ({ supabase, userId, geminiKey, uri, note, read }
   }
 };
 
-export default function CameraButton({ supabase, userId, geminiKey, onGallery, onSaved }) {
-  const [shot, setShot] = useState(null); // the picture just taken
+export default function CameraButton({ supabase, userId, geminiKey, onGallery, onSaved, inline }) {
+  const [shot, setShot] = useState(null); // the picture to save (marked up or not)
+  const [raw, setRaw] = useState(null); // the picture just taken, while it is being marked up
+  const [stage, setStage] = useState(null); // 'mark', then 'choose'
+  // One pop-up at a time: the next opens once the last has closed.
+  const toChoose = uri => {
+    setStage(null);
+    setTimeout(() => {
+      setShot(uri);
+      setStage('choose');
+    }, 450);
+  };
+  const gotShot = uri => {
+    setText('');
+    setRaw(uri);
+    setTimeout(() => setStage('mark'), 500);
+  };
+  const close = () => {
+    setStage(null);
+    setShot(null);
+    setRaw(null);
+  };
   const [text, setText] = useState('');
   const [busy, setBusy] = useState('');
   const [err, setErr] = useState('');
@@ -57,15 +78,13 @@ export default function CameraButton({ supabase, userId, geminiKey, onGallery, o
       if (!perm.granted) return onSaved({ err: 'Camera access is off. Turn it on in Settings > Life In Order.' });
       const pick = await ImagePicker.launchCameraAsync({ quality: 0.6 });
       if (pick.canceled || !pick.assets || !pick.assets[0]) return undefined;
-      setText('');
-      setShot(pick.assets[0].uri);
+      gotShot(pick.assets[0].uri);
     } catch (e) {
       // No camera (a simulator or computer): pick from the library instead.
       try {
         const pick = await ImagePicker.launchImageLibraryAsync({ quality: 0.6 });
         if (pick.canceled || !pick.assets || !pick.assets[0]) return undefined;
-        setText('');
-        setShot(pick.assets[0].uri);
+        gotShot(pick.assets[0].uri);
       } catch (e2) {
         onSaved({ err: 'Could not open the camera: ' + String((e && e.message) || e) });
       }
@@ -99,20 +118,21 @@ export default function CameraButton({ supabase, userId, geminiKey, onGallery, o
     const r = await savePhoto({ supabase, userId, geminiKey, uri: shot, note: text, read });
     setBusy('');
     if (r.err) return setErr(r.err);
-    setShot(null);
+    close();
     onSaved({ read });
     return undefined;
   };
 
   return (
     <View>
-      <Pressable onPress={tap} onLongPress={hold} delayLongPress={350} accessibilityRole='button' accessibilityLabel='Camera' accessibilityHint='Tap to take a picture. Press and hold, or tap twice, to see your photos.' hitSlop={4} style={({ pressed }) => ({ width: 44, height: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center', marginLeft: 6, backgroundColor: '#2c2f34', opacity: pressed ? 0.6 : 1 })}>
+      <Pressable onPress={tap} onLongPress={hold} delayLongPress={350} accessibilityRole='button' accessibilityLabel='Camera' accessibilityHint='Tap to take a picture. Press and hold, or tap twice, to see your photos.' hitSlop={4} style={({ pressed }) => (inline ? { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.5 : 1 } : { width: 44, height: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center', marginLeft: 6, backgroundColor: '#2c2f34', opacity: pressed ? 0.6 : 1 })}>
         <Svg width={22} height={22} viewBox='0 0 24 24' color='#b3b9c2'>
           <Path d='M4 8h3l1.5-2.5h7L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z' stroke='currentColor' strokeWidth={2} fill='none' strokeLinejoin='round' />
           <Circle cx={12} cy={13} r={3.5} stroke='currentColor' strokeWidth={2} fill='none' />
         </Svg>
       </Pressable>
-      <Modal visible={!!shot} animationType='slide' transparent onRequestClose={() => !busy && setShot(null)}>
+      <Markup visible={stage === 'mark'} uri={raw || ''} cancelLabel='Skip' onCancel={() => toChoose(raw)} onDone={u => toChoose(u)} />
+      <Modal visible={stage === 'choose' && !!shot} animationType='slide' transparent onRequestClose={() => !busy && close()}>
         <View style={s.backdrop}>
           <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, justifyContent: 'flex-end' }}>
             <View style={{ backgroundColor: '#26282c', borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 16, paddingBottom: 34 }}>
@@ -126,7 +146,7 @@ export default function CameraButton({ supabase, userId, geminiKey, onGallery, o
                 </View>
               ) : (
                 <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 12 }}>
-                  <Btn label='Cancel' color='#d2d6dc' onPress={() => setShot(null)} />
+                  <Btn label='Cancel' color='#d2d6dc' onPress={close} />
                   <View style={{ flex: 1 }} />
                   <Btn label='Just save' color='#b3b9c2' onPress={() => finish(false)} />
                   <Btn solid label='Ask AI' a11y='Save it and have the AI read it' onPress={() => finish(true)} />

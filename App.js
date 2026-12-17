@@ -95,8 +95,9 @@ function CaptureBar({ busy, draft, onSubmit, nav, cam }) {
   };
   return (
     <View style={s.capture}>
+      <View style={{ flex: 1, minWidth: 0, marginRight: busy || has || nav ? 8 : 0, justifyContent: 'center' }}>
       <Input
-        style={[s.input, { flex: 1, minWidth: 0, marginBottom: 0, marginRight: busy || has || nav ? 8 : 0 }]}
+        style={[s.input, { marginBottom: 0, paddingRight: cam && !busy && !has ? 46 : undefined }]}
         placeholder={busy ? 'Working on it...' : 'Ask or add anything'}
         placeholderTextColor='#b2b8c1'
         accessibilityLabel='Ask, add, search or send feedback'
@@ -106,9 +107,9 @@ function CaptureBar({ busy, draft, onSubmit, nav, cam }) {
         returnKeyType='send'
         editable={!busy}
       />
+      {!busy && !has && !!cam && <View style={{ position: 'absolute', right: 2, top: 0, bottom: 0, justifyContent: 'center' }}>{cam}</View>}
+      </View>
       {busy ? <ActivityIndicator color='#78e2c3' style={{ marginRight: 8 }} /> : has ? <Btn solid label='Send' onPress={submit} /> : null}
-      {!busy && !has && cam}
-      {!busy && !has && !!nav && <View style={{ width: 8 }} />}
       {!busy && !has && nav}
     </View>
   );
@@ -1887,6 +1888,7 @@ function AppMain() {
       supabase={supabase}
       userId={session.user.id}
       geminiKey={geminiKey}
+      inline
       onGallery={() => setGalleryOpen(true)}
       onSaved={r => {
         if (r.err) return setErr(r.err);

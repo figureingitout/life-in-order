@@ -4,6 +4,7 @@ import Svg, { Path, Line, Ellipse, Rect } from 'react-native-svg';
 import { captureRef } from 'react-native-view-shot';
 import { Input } from './ui';
 import { buzzLift, buzzPick } from './haptics';
+import { recognize, tidy, alignLabels } from './shapes';
 
 // Draw on a photo: pen, lines, arrows, circles, boxes and text. Press and hold a mark to delete it.
 // Done flattens the photo and the drawing into one new picture; the original is kept.
@@ -55,7 +56,7 @@ function Shape({ m }) {
   return null;
 }
 
-export default function Markup({ uri, visible, onCancel, onDone }) {
+export default function Markup({ uri, visible, onCancel, onDone, cancelLabel }) {
   const win = useWindowDimensions();
   const [size, setSize] = useState(null); // the photo's own width and height
   const [marks, setMarks] = useState([]);
@@ -106,6 +107,11 @@ export default function Markup({ uri, visible, onCancel, onDone }) {
   const clear = () => {
     if (!marks.length) return;
     commit([]);
+  };
+  // Tidy all hand drawing at once. Undo puts it back.
+  const neaten = () => {
+    buzzPick();
+    commit(alignLabels(marks.map(m => (m.kind === 'pen' ? tidy(m) : m))));
   };
   const removeMark = id => {
     commit(L.current.marks.filter(m => m.id !== id));
@@ -179,8 +185,24 @@ export default function Markup({ uri, visible, onCancel, onDone }) {
           const m = g.mark;
           if (m.kind === 'pen') {
             const last = m.pts[m.pts.length - 1];
-            if (Math.hypot(p.x - last.x, p.y - last.y) > 2) m.pts = m.pts.concat(p);
+            if (Math.hypot(p.x - last.x, p.y - last.y) > 2) {
+              m.pts = m.pts.concat(p);
+              // Held still for a moment at the end: snap to a clean shape if it clearly is one.
+              clearTimeout(g.still);
+              g.still = setTimeout(() => {
+                const cm = G.current.mark;
+                if (G.current !== g || !cm || cm.kind !== 'pen') return;
+                const sh = recognize(cm.pts);
+                if (!sh) return;
+                g.mark = { id: cm.id, color: cm.color, w: cm.w, ...sh };
+                g.snapped = true;
+                buzzPick();
+                setCur(g.mark);
+              }, 500);
+            }
             g.mark = { ...m };
+          } else if (g.snapped && (m.kind === 'oval' || m.kind === 'box')) {
+            return;
           } else g.mark = { ...m, x2: p.x, y2: p.y };
           setCur(g.mark);
         }
@@ -188,6 +210,7 @@ export default function Markup({ uri, visible, onCancel, onDone }) {
       onPanResponderRelease: () => {
         const g = G.current;
         clearTimeout(g.timer);
+        clearTimeout(g.still);
         if (g.held) return;
         if (g.mode === 'drag') {
           if (!g.moved) setEdit({ id: g.hit.id, x: g.hit.x, y: g.hit.y, text: g.hit.text });
@@ -248,8 +271,10 @@ export default function Markup({ uri, visible, onCancel, onDone }) {
     <Modal visible={visible} animationType='slide' onRequestClose={onCancel} presentationStyle='fullScreen'>
       <View style={{ flex: 1, backgroundColor: '#111214', paddingTop: Platform.OS === 'ios' ? 50 : 16 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingBottom: 10 }}>
-          {pill('Cancel', false, onCancel)}
-          <Text style={{ flex: 1, color: '#edf1f8', fontSize: 17, fontWeight: '700', textAlign: 'center' }}>Mark up</Text>
+          {pill(cancelLabel || 'Cancel', false, onCancel, cancelLabel === 'Skip' ? 'Skip marking up' : 'Cancel')}
+          <View style={{ flex: 1, alignItems: 'center' }}>
+            {marks.some(m => m.kind === 'pen' || m.kind === 'text') ? pill('\u2728 Neaten', false, neaten, 'Neaten: turn rough drawing into clean shapes') : <Text style={{ color: '#edf1f8', fontSize: 17, fontWeight: '700' }}>Mark up</Text>}
+          </View>
           {pill(saving ? 'Saving...' : 'Done', true, done, 'Done, save the marked up photo')}
         </View>
 
