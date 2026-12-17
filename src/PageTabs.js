@@ -6,13 +6,13 @@ import { radius, font } from './tokens';
 const TABS = [
   { id: 'plan', label: 'Day' },
   { id: 'notes', label: 'Notes' },
-  { id: 'record', label: 'Audio' },
   { id: 'photos', label: 'Photos' },
   { id: 'reminders', label: 'Reminders' },
+  { id: 'team', label: 'Team' },
 ];
 const label = { position: 'absolute', left: 2, right: 2, textAlign: 'center', fontSize: Math.min(font.button, 15) };
 
-// The Day / Notes / Audio / Photos / Reminders row. The green part follows the page as it slides.
+// The Day / Notes / Photos / Reminders / Team row. The green part follows the page as it slides.
 export default function PageTabs({ value, onChange, x, width }) {
   const [w, setW] = useState(0);
   const one = w / TABS.length;

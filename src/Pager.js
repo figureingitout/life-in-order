@@ -4,10 +4,11 @@ import { View, Animated, PanResponder } from 'react-native';
 // Pages side by side. They follow the finger exactly, then settle like an iPhone page.
 // header sits above and stays still, but sliding on it turns the page too.
 // x is how far the row of pages has moved. The buttons on top use the same number, so they move together.
-export default function Pager({ x, width, index, shown, blocked, onGrab, onIndex, moving, header, children }) {
+// last: the last page a swipe can reach (pages after it are opened another way).
+export default function Pager({ x, width, index, shown, blocked, onGrab, onIndex, moving, header, last, children }) {
   const pages = React.Children.toArray(children);
   const L = useRef({});
-  L.current = { width, index, shown, blocked, onGrab, onIndex, last: pages.length - 1 };
+  L.current = { width, index, shown, blocked, onGrab, onIndex, last: last != null ? last : pages.length - 1 };
   const aim = useRef(index); // the page it is on, or on its way to
   const now = useRef(0);
   const base = useRef(0);

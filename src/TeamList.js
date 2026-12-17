@@ -23,7 +23,8 @@ const dayLabel = ds => {
 const stepsOf = it => String(it.ai_steps || '').split('\n').map(x => x.trim()).filter(Boolean);
 
 // Work you want your team to do: a title, what to do, who, when, photos, and AI steps. Shared by text message.
-export default function TeamList({ visible, onClose, supabase, userId, geminiKey, req }) {
+// inline: shown as a page of Today instead of a sheet.
+export default function TeamList({ visible, onClose, supabase, userId, geminiKey, req, inline }) {
   const [items, setItems] = useState([]);
   const [ready, setReady] = useState(false);
   const [missing, setMissing] = useState(false);
@@ -45,12 +46,19 @@ export default function TeamList({ visible, onClose, supabase, userId, geminiKey
     setItems(notGone(r.data));
   };
   useEffect(() => {
-    if (!visible) return;
+    if (!visible) {
+      if (inline && ed) save();
+      return;
+    }
     setErr('');
     load();
+    if (inline) return;
     if (req) open(blank(req.text));
     else setEd(null);
   }, [visible, req]);
+  useEffect(() => {
+    if (inline && req) open(blank(req.text));
+  }, [req]);
 
   const sign = async paths => {
     const need = (paths || []).filter(p => !urls[p]);
@@ -275,11 +283,11 @@ export default function TeamList({ visible, onClose, supabase, userId, geminiKey
       <View>
         <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 6 }}>
           <Text style={[s.cardTitle, { flex: 1, marginBottom: 0 }]}>Team list</Text>
-          <Btn solid label='+ New' disabled={missing} onPress={() => open(blank(''))} />
+          <Btn solid label={inline ? '+ New work item' : '+ New'} disabled={missing} onPress={() => open(blank(''))} />
         </View>
         <Text style={[s.small, { marginBottom: 10 }]}>Work for your team: write it, add photos, let the AI make clear steps, then share it.</Text>
         {missing && <Text style={[s.small, { color: '#ffd180', marginBottom: 10 }]}>{NEEDS_DB}</Text>}
-        {ready && !missing && items.length === 0 && <Text style={s.muted}>Nothing yet. Tap + New, or type "for the team: ..." in the bar.</Text>}
+        {ready && !missing && items.length === 0 && <Text style={s.muted}>{'Nothing yet. Tap ' + (inline ? '+ New work item' : '+ New') + ', or type "for the team: ..." in the bar.'}</Text>}
         {openL.map(row)}
         {doneL.length > 0 && <Text style={[s.small, { marginTop: 10, marginBottom: 6 }]}>{'Done (' + doneL.length + ')'}</Text>}
         {doneL.map(row)}
@@ -287,6 +295,15 @@ export default function TeamList({ visible, onClose, supabase, userId, geminiKey
     );
   };
 
+  if (inline) {
+    return (
+      <View>
+        {!!err && <Text style={[s.small, { color: '#ff9797', marginBottom: 8 }]}>{err}</Text>}
+        {!!busy && <Text style={[s.small, { color: '#78e2c3', marginBottom: 8 }]}>{busy}</Text>}
+        {ed ? (missing ? <View><Text style={[s.small, { color: '#ffd180', marginBottom: 10 }]}>{NEEDS_DB}</Text>{editor()}</View> : editor()) : listView()}
+      </View>
+    );
+  }
   return (
     <Modal visible={visible} animationType='slide' transparent onRequestClose={close}>
       <View style={s.backdrop}>

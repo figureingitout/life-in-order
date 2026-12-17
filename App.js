@@ -150,7 +150,6 @@ function AppMain() {
   const [noteEditing, setNoteEditing] = useState(false);
   const [recTick, setRecTick] = useState(0);
   const [stopTick, setStopTick] = useState(0);
-  const micWait = useRef(null);
   const [recState, setRecState] = useState({ rec: false });
   const onRecState = useCallback(({ rec }) => {
     setRecState(c => (c.rec === rec ? c : { rec }));
@@ -182,7 +181,7 @@ function AppMain() {
   const [drafts, setDrafts] = useState({});
   const [timeEdit, setTimeEdit] = useState(null);
   const [monthOpen, setMonthOpen] = useState(false);
-  const [team, setTeam] = useState(null); // { req } while the Team list is open
+  const [teamReq, setTeamReq] = useState(null); // { text } from the bar, opens a new Team item
   const [work, setWorkState] = useState(() => mergeWork(null));
   const [workEdit, setWorkEdit] = useState(null); // { ds, start, end } while changing one day
 
@@ -1211,7 +1210,7 @@ function AppMain() {
   const siriUrl = SUPABASE_URL + '/functions/v1/siri-capture';
   const nextHour = () => clamp(new Date().getHours() + 1, 0, 23);
   const pageLocked = tab === 'Today' && page === 'plan';
-  const recVisible = tab === 'Recordings' || (tab === 'Today' && page === 'notes' && notesView === 'record');
+  const recVisible = tab === 'Audio' || tab === 'Recordings' || (tab === 'Today' && page === 'notes' && notesView === 'record');
 
   const shownDay = page === 'plan' ? addDays(today, viewOff) : today;
   const weekday = WEEKDAYS[fromStr(shownDay).getDay()];
@@ -1220,6 +1219,11 @@ function AppMain() {
 
   // Day / Notes / Audio / Photos row under the title
   const goTodayView = v => {
+    if (v === 'record') {
+      setTab('Audio');
+      setSel(null);
+      return;
+    }
     setTab('Today');
     setSel(null);
     if (v === 'plan') {
@@ -1324,7 +1328,10 @@ function AppMain() {
     if (mode === 'feedback') return barFeedback(text);
     if (mode === 'note') return barNote(text);
     if (mode === 'alarm') return barAlarm(text);
-    if (mode === 'team') return setTeam({ req: { text: readTeam(text) } });
+    if (mode === 'team') {
+      setTeamReq({ text: readTeam(text) });
+      return goTodayView('team');
+    }
     if (mode === 'find') {
       setSearchQ(text);
       return setSearchOpen(true);
@@ -1337,21 +1344,15 @@ function AppMain() {
     if (openCount === 0) return setAiErr('You have no open tasks to plan or review yet.');
     return askAI(kind, text);
   };
-  // One tap starts or stops. A second tap right after opens Audio and leaves recording alone.
+  // Tap opens Audio, or stops a recording. Holding starts one from any screen.
   const micTap = () => {
+    buzzPick();
+    if (recState.rec) return setStopTick(n => n + 1);
+    return goTodayView('record');
+  };
+  const micHold = () => {
     buzzLift();
-    if (micWait.current) {
-      clearTimeout(micWait.current);
-      micWait.current = null;
-      return goTodayView('record');
-    }
-    const wasOn = recState.rec;
-    micWait.current = setTimeout(() => {
-      micWait.current = null;
-      if (wasOn) setStopTick(n => n + 1);
-      else setRecTick(n => n + 1);
-    }, 300);
-    return undefined;
+    if (!recState.rec) setRecTick(n => n + 1);
   };
 
   const topFor = d => tasks.filter(t => t.top_date === d);
@@ -1671,7 +1672,7 @@ function AppMain() {
         <Text style={s.muted}>{quad.label}</Text>
         {quad.id === 'limit' && (
           <View style={[s.row, { marginTop: 8 }]}>
-            <Btn solid label='Team list' a11y='Open the Team list: work for your team, with photos' onPress={() => setTeam({ req: null })} />
+            <Btn solid label='Team list' a11y='Open the Team list: work for your team, with photos' onPress={() => goTodayView('team')} />
           </View>
         )}
         {openL.length === 0 && <Text style={[s.muted, { marginTop: 12 }]}>{doneL.length > 0 ? 'All done here.' : 'Nothing here yet.'}</Text>}
@@ -1737,11 +1738,11 @@ function AppMain() {
   );
 
   const pagerOn = tab === 'Today' || recVisible;
-  const pageAt = recVisible ? 2 : page === 'plan' ? 0 : notesView === 'photos' ? 3 : notesView === 'reminders' ? 4 : 1;
+  const pageAt = recVisible ? 5 : page === 'plan' ? 0 : notesView === 'photos' ? 2 : notesView === 'reminders' ? 3 : notesView === 'team' ? 4 : 1;
   const goPage = i => {
     setTab('Today');
     setPage(i === 0 ? 'plan' : 'notes');
-    if (i > 0) setNotesView(['notes', 'record', 'photos', 'reminders'][i - 1]);
+    if (i > 0) setNotesView(['notes', 'photos', 'reminders', 'team'][i - 1]);
   };
   const hold = i => ({ live: pagerOn && pageAt === i, awake: pagerOn, moving: pagerMoving });
   const ready = i => warm || pageAt === i;
@@ -1825,16 +1826,20 @@ function AppMain() {
     </View>
   );
 
-  // Record looks like the other tabs: a gray icon. While recording it turns green with a small dot.
+  // The Audio tab: a gray microphone like the other tabs. Tap opens Audio; hold starts recording right away.
+  // While recording it turns green with a small dot, and a tap stops it.
+  const micOn = recState.rec || recVisible;
+  const micColor = micOn ? '#78e2c3' : '#b3b9c2';
   const micEl = (
-    <Pressable onPress={micTap} accessibilityRole='button' accessibilityLabel={recState.rec ? 'Stop recording' : 'Record'} accessibilityHint='Tap twice quickly to open Audio' hitSlop={8} style={({ pressed }) => ({ alignSelf: 'stretch', minHeight: 52, paddingTop: 7, alignItems: 'center', opacity: pressed ? 0.6 : 1 })}>
+    <Pressable onPress={micTap} onLongPress={micHold} delayLongPress={350} accessibilityRole='tab' accessibilityLabel={recState.rec ? 'Audio, recording. Tap to stop' : 'Audio'} accessibilityHint={recState.rec ? undefined : 'Hold to start recording right away'} accessibilityState={{ selected: recVisible }} hitSlop={4} style={({ pressed }) => ({ alignSelf: 'stretch', minHeight: 52, paddingTop: 7, alignItems: 'center', opacity: pressed ? 0.6 : 1 })}>
       <View>
-        <Svg width={26} height={26} viewBox='0 0 24 24' color={recState.rec ? '#78e2c3' : '#b3b9c2'}>
+        <Svg width={24} height={24} viewBox='0 0 24 24' color={micColor}>
           <Path d='M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z' stroke='currentColor' strokeWidth={2} fill={recState.rec ? 'currentColor' : 'none'} strokeLinejoin='round' />
           <Path d='M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21' stroke='currentColor' strokeWidth={2} fill='none' strokeLinecap='round' />
         </Svg>
         {recState.rec && <View style={{ position: 'absolute', top: -1, right: -5, width: 8, height: 8, borderRadius: 4, backgroundColor: '#78e2c3' }} />}
       </View>
+      <Text style={{ color: micColor, fontSize: 11, fontWeight: '600', marginTop: 2 }}>{recState.rec ? 'Recording' : 'Audio'}</Text>
     </Pressable>
   );
 
@@ -1842,7 +1847,7 @@ function AppMain() {
     <>
       <View style={[s.inner, { paddingBottom: 0 }]}>
         {titleEl}
-        {pagerOn && <PageTabs value={['plan', 'notes', 'record', 'photos', 'reminders'][pageAt]} onChange={goTodayView} x={slideX} width={winW} />}
+        {pagerOn && !recVisible && <PageTabs value={['plan', 'notes', 'photos', 'reminders', 'team'][pageAt]} onChange={goTodayView} x={slideX} width={winW} />}
         {notices}
       </View>
       {!pagerOn && (
@@ -1864,7 +1869,7 @@ function AppMain() {
     <SafeAreaView style={s.app}>
       <StatusBar barStyle={barStyle} />
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <Pager x={slideX} width={winW} index={pageAt} shown={pagerOn} moving={pagerMoving} blocked={() => dragRef.current || editRef.current || menuOpen()} onGrab={() => setWarm(true)} onIndex={goPage} header={pagerHead}>
+        <Pager x={slideX} width={winW} index={pageAt} shown={pagerOn} moving={pagerMoving} blocked={() => recVisible || dragRef.current || editRef.current || menuOpen()} last={4} onGrab={() => setWarm(true)} onIndex={goPage} header={pagerHead}>
           <Hold {...hold(0)}>
             <View style={{ flex: 1 }}>
               <View style={[s.inner, { flex: 1 }]}>
@@ -1911,22 +1916,27 @@ function AppMain() {
               )}
             </View>
           </Hold>
-          <ScrollView ref={recScrollRef} refreshControl={refreshEl} style={{ flex: 1 }} contentContainerStyle={[s.inner, { paddingBottom: 96 }]} keyboardShouldPersistTaps='handled' scrollEnabled={!drag}>
-            <Hold {...hold(2)}>
-              {ready(2) ? <View style={{ marginBottom: 4 }}>{matrixBox()}</View> : null}
-            </Hold>
-            <Recorder reloadTick={reloadTick} visible={recVisible} supabase={supabase} userId={session.user.id} geminiKey={geminiKey} onChanged={load} startTick={recTick} stopTick={stopTick} onState={onRecState} onDragStart={onDragStart} onDragMove={onDragMove} onDragEnd={onDragEnd} onMakeTask={makeTask} onPage={() => { if (recScrollRef.current) recScrollRef.current.scrollTo({ y: 0, animated: false }); }} />
-          </ScrollView>
-          <Hold {...hold(3)}>
+          <Hold {...hold(2)}>
             <ScrollView refreshControl={refreshEl} style={{ flex: 1 }} contentContainerStyle={[s.inner, { flexGrow: 1, justifyContent: 'flex-end', paddingBottom: 96 }]} keyboardShouldPersistTaps='handled'>
-              {ready(3) && <PhotosHost visible={recVisible ? false : pageAt === 3} supabase={supabase} userId={session.user.id} geminiKey={geminiKey} onChanged={load} reloadTick={reloadTick} />}
+              {ready(2) && <PhotosHost visible={recVisible ? false : pageAt === 2} supabase={supabase} userId={session.user.id} geminiKey={geminiKey} onChanged={load} reloadTick={reloadTick} />}
+            </ScrollView>
+          </Hold>
+          <Hold {...hold(3)}>
+            <ScrollView refreshControl={refreshEl} style={{ flex: 1 }} contentContainerStyle={[s.inner, { paddingBottom: 96 }]} keyboardShouldPersistTaps='handled'>
+              {ready(3) && <ReminderList visible={pagerOn && pageAt === 3} tasks={tasks} events={events} />}
             </ScrollView>
           </Hold>
           <Hold {...hold(4)}>
             <ScrollView refreshControl={refreshEl} style={{ flex: 1 }} contentContainerStyle={[s.inner, { paddingBottom: 96 }]} keyboardShouldPersistTaps='handled'>
-              {ready(4) && <ReminderList visible={pagerOn && pageAt === 4} tasks={tasks} events={events} />}
+              {(ready(4) || !!teamReq) && <TeamList inline visible={pagerOn && pageAt === 4} req={teamReq} onClose={() => {}} supabase={supabase} userId={session.user.id} geminiKey={geminiKey} />}
             </ScrollView>
           </Hold>
+          <ScrollView ref={recScrollRef} refreshControl={refreshEl} style={{ flex: 1 }} contentContainerStyle={[s.inner, { paddingBottom: 96 }]} keyboardShouldPersistTaps='handled' scrollEnabled={!drag}>
+            <Hold {...hold(5)}>
+              {ready(5) ? <View style={{ marginBottom: 4 }}>{matrixBox()}</View> : null}
+            </Hold>
+            <Recorder reloadTick={reloadTick} visible={recVisible} supabase={supabase} userId={session.user.id} geminiKey={geminiKey} onChanged={load} startTick={recTick} stopTick={stopTick} onState={onRecState} onDragStart={onDragStart} onDragMove={onDragMove} onDragEnd={onDragEnd} onMakeTask={makeTask} onPage={() => { if (recScrollRef.current) recScrollRef.current.scrollTo({ y: 0, animated: false }); }} />
+          </ScrollView>
         </Pager>
 
         {!!pending && (
@@ -1953,7 +1963,7 @@ function AppMain() {
 
         <CaptureBar key={'bar' + barKey} busy={capBusy} draft={capDraft} onSubmit={barSubmit} nav={pageLocked ? navEl : null} />
       </KeyboardAvoidingView>
-      <TabBar active={tab === 'Matrix' || tab === 'Recordings' ? 'Today' : tab} onSelect={tabSelect} record={micEl} />
+      <TabBar active={recVisible ? 'Audio' : tab === 'Matrix' ? 'Today' : tab} onSelect={tabSelect} record={micEl} />
 
       {!!drag && (tab === 'Today' || recVisible) && (
         <View pointerEvents='none' style={{ position: 'absolute', top: 70, left: 12, right: 12, padding: 8, borderRadius: 16, backgroundColor: '#26282df2', borderWidth: 1, borderColor: '#585d66' }}>
@@ -1981,7 +1991,6 @@ function AppMain() {
           setWork(setDay(work, ds, u.on && u.start === win.start && u.end === win.end ? null : win));
         }} />
 
-      <TeamList visible={!!team} req={team && team.req} onClose={() => setTeam(null)} supabase={supabase} userId={session.user.id} geminiKey={geminiKey} />
 
       <MonthSheet
         visible={monthOpen}

@@ -3,6 +3,11 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.148', d: 'Dec 16, 2026', items: [
+    'Audio moved to the bottom bar: Settings, Audio, Today, Report. Tap Audio to see your recordings. Hold it to start recording right away from any screen, and tap it again to stop. It turns green with a dot while recording.',
+    'Audio is no longer in the row at the top of Today. That row is now Day, Notes, Photos, Reminders and Team.',
+    'Team is its own page now, with a + New work item button at the top. The Team list button in the Delegate box and "for the team:" in the bar open it too.',
+  ] },
   { v: 'v0.0.147', d: 'Dec 16, 2026', items: [
     'Play a whole recording: open a recording and use the player at the top. Drag or tap the bar to move around, skip back 15 seconds or ahead 30, and change the speed (1x, 1.5x, 2x).',
     'It keeps playing when you lock the phone or switch apps, and shows on the lock screen. (Playing with the screen locked needs the next build of the app; in Expo Go it may pause.)',
