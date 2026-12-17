@@ -10,7 +10,7 @@ const ICONS = {
   Settings: <><Path d='M4 7h9M19 7h1M4 17h1M11 17h9' {...line} /><Circle cx='16' cy='7' r='2.6' {...line} /><Circle cx='8' cy='17' r='2.6' {...line} /></>,
 };
 // Audio is drawn by the app (it also starts recordings).
-const TABS = ['Settings', 'Audio', 'Today', 'Report'];
+const TABS = ['Report', 'Audio', 'Today', 'Settings'];
 
 export default function TabBar({ active, onSelect, record }) {
   return (

@@ -3,6 +3,9 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.155', d: 'Dec 16, 2026', items: [
+    'Bottom bar order is now Report, Audio, Today, Settings.',
+  ] },
   { v: 'v0.0.154', d: 'Dec 16, 2026', items: [
     'The Audio tab at the bottom now has speech bubbles instead of a microphone. Double tap still starts a recording.',
   ] },
