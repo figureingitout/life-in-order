@@ -3,6 +3,11 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.151', d: 'Dec 16, 2026', items: [
+    'Who\'s on the call: on the Audio page, add the names of the people on a call before or while you record. If an appointment with "with ..." in its name (like "Call with Baker") or a client is happening now, its names fill in by themselves. The AI uses the names in the transcript instead of Speaker 1, Speaker 2.',
+    'If a speaker still shows as Speaker 1, open the transcript and tap the right name under it to fix it everywhere in one tap. You can also add or change the names there for the next Redo.',
+    'Tip for video calls: put the call on speaker, or set the phone near the computer, so everyone is heard.',
+  ] },
   { v: 'v0.0.150', d: 'Dec 16, 2026', items: [
     'Admin report (only for the app owner): Report > Admin shows app health and errors, which versions are in use, active days, every feature ranked by how much it is used, features nobody used, screens, AI requests and limit hits, what was made, and the latest feedback. Pick 7, 30 or 90 days.',
     'The app now counts which screens and features are used, and any errors, to guide updates. Only names like "Add a task" are counted, never what you write. It is not shared and not used for ads.',

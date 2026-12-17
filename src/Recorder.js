@@ -14,6 +14,7 @@ import LostRecordings from './LostRecordings';
 import { deleteLater, notGone } from './later';
 import { softDelete } from './RecentlyDeleted';
 import { track } from './track';
+import { WhoRow, saveNames, namesFor, namesFromEvent, callNow } from './CallNames';
 
 const MAX_SEC = 10800;
 const SPEECH = {
@@ -113,7 +114,7 @@ const renameInTranscript = (text, oldName, newName) => {
     .join('');
 };
 
-export default function Recorder({ reloadTick, visible, supabase, userId, geminiKey, onChanged, startTick, stopTick, onState, onDragStart, onDragMove, onDragEnd, onMakeTask, onPage }) {
+export default function Recorder({ events, reloadTick, visible, supabase, userId, geminiKey, onChanged, startTick, stopTick, onState, onDragStart, onDragMove, onDragEnd, onMakeTask, onPage }) {
   const recorder = useAudioRecorder(SPEECH);
   const rs = useAudioRecorderState(recorder, 500);
   const [recs, setRecs] = useState([]);
@@ -138,6 +139,12 @@ export default function Recorder({ reloadTick, visible, supabase, userId, gemini
   const [scrub, setScrub] = useState(null); // 0..1 while dragging the bar
   const barW = useRef(1);
   const [recName, setRecName] = useState('');
+  // Names of the people on the call, for the next recording.
+  const [who, setWho] = useState([]);
+  const whoRef = useRef([]);
+  whoRef.current = who;
+  const whoFrom = useRef(null); // the appointment the names came from, so clearing them sticks
+  const [recNames, setRecNames] = useState({}); // id -> names, for recordings already made
   const recNameRef = useRef('');
   const consentAt = useRef(null);
   const lastDur = useRef(0);
@@ -228,6 +235,16 @@ export default function Recorder({ reloadTick, visible, supabase, userId, gemini
     if (!visible) return;
     loadRecs();
   }, [visible, loadRecs, reloadTick]);
+
+  // Fill in names from an appointment happening now (once per appointment).
+  useEffect(() => {
+    if (!visible || rs.isRecording) return;
+    const e = callNow(events);
+    if (!e || whoFrom.current === e.id) return;
+    whoFrom.current = e.id;
+    const n = namesFromEvent(e);
+    if (n.length && whoRef.current.length === 0) setWho(n);
+  }, [visible, events]);
 
   const working = recs.some(r => r.status === 'queued' || r.status === 'processing');
   useEffect(() => {
@@ -469,10 +486,10 @@ export default function Recorder({ reloadTick, visible, supabase, userId, gemini
     setEditTr(null);
   };
 
-  const saveSpeaker = async () => {
-    const e = renSp;
-    if (!e) return;
-    const name = e.text.trim();
+  const saveSpeaker = () => (renSp ? renameSpeaker(renSp.id, renSp.old, renSp.text) : undefined);
+  const renameSpeaker = async (rid, old, typed) => {
+    const e = { id: rid, old };
+    const name = String(typed || '').trim();
     if (!name) return setErr('A speaker name cannot be empty.');
     if (name.length > 40) return setErr('Use 40 characters or fewer for a speaker name.');
     if (name.indexOf(':') >= 0) return setErr('A speaker name cannot contain a colon.');
@@ -509,6 +526,9 @@ export default function Recorder({ reloadTick, visible, supabase, userId, gemini
     retriedAt.current[id] = Date.now();
     const now = new Date();
     const opts = { body: { recording_id: id, today: toStr(now), weekday: WEEKDAYS[now.getDay()] } };
+    const rec = recs.find(x => x.id === id);
+    const names = await namesFor(id, rec && rec.speakers);
+    if (names.length) opts.body.names = names;
     if (geminiKey) opts.headers = { 'x-gemini-key': geminiKey };
     const { data, error } = await callAI(supabase, 'process-recording', opts);
     if (error || (data && data.error)) {
@@ -602,8 +622,11 @@ export default function Recorder({ reloadTick, visible, supabase, userId, gemini
       const title = typed || 'Conversation ' + niceDate(toStr(new Date()));
       recNameRef.current = '';
       setRecName('');
-      const ins = await supabase.from('life_recordings').insert({ title, duration_sec: dur, consent_at: consentAt.current || new Date().toISOString() }).select('id').single();
+      const names = whoRef.current;
+      const ins = await supabase.from('life_recordings').insert({ title, duration_sec: dur, consent_at: consentAt.current || new Date().toISOString(), speakers: names.length ? names.map(n => ({ label: n, reason: 'On the call' })) : null }).select('id').single();
       if (ins.error) throw new Error(ins.error.message);
+      if (names.length) await saveNames(ins.data.id, names);
+      setWho([]);
       await uploadAndProcess(ins.data.id, uri);
     } catch (e) {
       setBusy('');
@@ -669,6 +692,8 @@ export default function Recorder({ reloadTick, visible, supabase, userId, gemini
   };
 
   const openTranscript = id => {
+    const rec = recs.find(x => x.id === id);
+    namesFor(id, rec && rec.speakers).then(n => setRecNames(c => ({ ...c, [id]: n })));
     setMenuFor(null);
     setTrPage(id);
     if (onPage) onPage();
@@ -725,6 +750,27 @@ export default function Recorder({ reloadTick, visible, supabase, userId, gemini
         <Pressable onPress={() => setSpkOpen(c => ({ ...c, [r.id]: !c[r.id] }))} style={{ paddingVertical: 8 }}>
           <Text style={{ color: '#78e2c3', fontSize: 14, fontWeight: '700' }}>{open ? 'Hide speaker details' : 'Speakers (' + list.length + ')'}</Text>
         </Pressable>
+        {(() => {
+          // One-tap fixes: a speaker still called "Speaker 1", and names from the call not used yet.
+          const names = recNames[r.id] || [];
+          const labels = list.map(p => p.label);
+          const free = names.filter(n => !labels.includes(n));
+          const generic = list.filter(p => /^speaker\s*\d+$/i.test(p.label));
+          if (!free.length || !generic.length) return null;
+          return generic.map(p => (
+            <View key={'fix' + p.label} style={{ marginBottom: 8 }}>
+              <Text style={s.small}>{'Who is ' + p.label + '? Tap to fix it everywhere.'}</Text>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
+                {free.map(n => (
+                  <Pressable key={n} onPress={() => renameSpeaker(r.id, p.label, n)} accessibilityRole='button' accessibilityLabel={p.label + ' is ' + n} style={{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: 14, marginRight: 6, marginTop: 6, borderWidth: 1, borderColor: colors[p.label] || '#78e2c3' }}>
+                    <Text style={{ color: colors[p.label] || '#78e2c3', fontSize: 14, fontWeight: '700' }}>{n}</Text>
+                  </Pressable>
+                ))}
+              </View>
+            </View>
+          ));
+        })()}
+        {open && <WhoRow names={recNames[r.id] || []} onChange={n => { setRecNames(c => ({ ...c, [r.id]: n })); saveNames(r.id, n); }} hint='Used when you tap Redo the transcript, and for the quick fixes.' />}
         {open && list.map((p, i) => {
           const renaming = !!renSp && renSp.id === r.id && renSp.old === p.label;
           const playingAll = !!playNow && playNow.id === r.id && playNow.who === p.label;
@@ -956,6 +1002,7 @@ export default function Recorder({ reloadTick, visible, supabase, userId, gemini
             <Text style={[s.cardTitle, { color: '#ff9797' }]}>{'Recording  ' + fmt(secs)}</Text>
             <Text style={s.small}>{'Stops by itself at ' + fmt(MAX_SEC) + '.'}</Text>
             <Input style={[s.input, { marginTop: 8 }]} value={recName} onChangeText={v => { recNameRef.current = v; setRecName(v); }} placeholder='Name this recording (optional)' placeholderTextColor='#b2b8c1' maxLength={80} returnKeyType='done' />
+            <WhoRow names={who} onChange={setWho} />
             <View style={s.row}>
               <Btn solid color='#ff8a8a' label='Stop and process' onPress={stopRec} />
             </View>
@@ -968,7 +1015,9 @@ export default function Recorder({ reloadTick, visible, supabase, userId, gemini
                 <UploadAudio supabase={supabase} userId={userId} geminiKey={geminiKey} onDone={loadRecs} />
               </View>
             )}
-            <Text style={s.small}>Make sure everyone agrees to be recorded.</Text>
+            {!busy && <WhoRow names={who} onChange={setWho} />}
+            <Text style={[s.small, { marginTop: 8 }]}>Make sure everyone agrees to be recorded.</Text>
+            <Text style={s.small}>For video calls, put the call on speaker or set the phone near the computer, so everyone is heard.</Text>
           </View>
         )}
       </View>
