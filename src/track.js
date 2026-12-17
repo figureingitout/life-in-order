@@ -27,6 +27,7 @@ export const FEATURES = {
   team_item_add: 'Add a Team item',
   team_make_clear: 'Team: Make it clear',
   team_share: 'Team: Share',
+  team_share_pdf: 'Team: Share PDF',
   reminder_add: 'New reminder',
   alarm_set: 'Set an alarm',
   undo_used: 'Undo a delete',

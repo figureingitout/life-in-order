@@ -9,6 +9,7 @@ import { softDelete } from './RecentlyDeleted';
 import { track } from './track';
 import { callAI, AI_OFF } from './ai';
 import { toStr, addDays, niceDate, WEEKDAYS } from './util';
+import { shareTeamPdf } from './teamPdf';
 
 const EXTS = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', heic: 'image/heic', heif: 'image/heif' };
 const NEEDS_DB = 'The Team list needs a one-time database update before it can save. It is ready to run; ask for it to be applied.';
@@ -182,6 +183,20 @@ export default function TeamList({ visible, onClose, supabase, userId, geminiKey
     if (links.length) lines.push('', links.length === 1 ? 'Photo (link works for 7 days):' : 'Photos (links work for 7 days):', ...links);
     Share.share({ message: lines.join('\n') }).catch(() => {});
   };
+  const pdf = async list => {
+    track('team_share_pdf', { items: list.length });
+    setErr('');
+    setBusy('Making the PDF...');
+    const day = niceDate(toStr(new Date()));
+    const one = list.length === 1 && ed;
+    const msg = await shareTeamPdf({ supabase, items: list, dayLabel, title: one ? list[0].title || 'Team item' : 'Team list', fileName: (one ? list[0].title || 'Team item' : 'Team list') + ' ' + day });
+    setBusy('');
+    if (msg) setErr(msg);
+  };
+  const pdfOne = async () => {
+    const it = (await save()) || ed;
+    pdf([it]);
+  };
   const toggleDone = async it => {
     const next = { ...it, status: it.status === 'done' ? 'open' : 'done' };
     if (ed) setEd(next);
@@ -259,6 +274,7 @@ export default function TeamList({ visible, onClose, supabase, userId, geminiKey
         <View style={[s.row, { marginTop: 10 }]}>
           <Btn solid label={steps.length ? 'Redo the steps' : 'Make it clear'} disabled={!!busy} onPress={makeClear} />
           <Btn solid label='Share' disabled={!!busy} a11y='Share with your team, for example by text message' onPress={share} />
+          <Btn label='Share PDF' color='#7ab8ff' disabled={!!busy} a11y='Share as a PDF file' onPress={pdfOne} />
         </View>
         {!!ed.id && (
           <View style={[s.row, { marginTop: 18 }]}>
@@ -287,8 +303,11 @@ export default function TeamList({ visible, onClose, supabase, userId, geminiKey
       <View>
         <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 6 }}>
           <Text style={[s.cardTitle, { flex: 1, marginBottom: 0 }]}>Team list</Text>
+          {openL.length > 0 && <Btn label='Share PDF' color='#7ab8ff' disabled={!!busy} a11y='Share the open list as a PDF file' onPress={() => pdf(openL)} />}
           <Btn solid label={inline ? '+ New work item' : '+ New'} disabled={missing} onPress={() => open(blank(''))} />
         </View>
+        {!ed && !!busy && <Text style={[s.small, { marginBottom: 6 }]}>{busy}</Text>}
+        {!ed && !!err && <Text style={[s.small, { color: '#ff9797', marginBottom: 6 }]}>{err}</Text>}
         <Text style={[s.small, { marginBottom: 10 }]}>Work for your team: write it, add photos, let the AI make clear steps, then share it.</Text>
         {missing && <Text style={[s.small, { color: '#ffd180', marginBottom: 10 }]}>{NEEDS_DB}</Text>}
         {ready && !missing && items.length === 0 && <Text style={s.muted}>{'Nothing yet. Tap ' + (inline ? '+ New work item' : '+ New') + ', or type "for the team: ..." in the bar.'}</Text>}
