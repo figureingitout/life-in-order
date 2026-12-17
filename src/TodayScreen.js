@@ -4,7 +4,7 @@ import { s } from './styles';
 import { Btn } from './ui';
 import DayCard from './DayCard';
 import DayRows from './DayRows';
-import NotesPage from './NotesPage';
+import NotesHub from './NotesHub';
 import WeekCard, { weekInfo } from './WeekCard';
 import SwipeRow from './SwipeRow';
 import DragGrip from './DragGrip';
@@ -298,7 +298,7 @@ export default function TodayScreen({
         <View>
           {matrixEl}
           {!quadOpen && (
-            <NotesPage
+            <NotesHub
               {...notesProps}
               winW={winW}
             />

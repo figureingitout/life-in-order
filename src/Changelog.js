@@ -3,6 +3,15 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.124', d: 'Dec 16, 2026', items: [
+    'Notes now work much more like Apple Notes. Each note opens on its own full screen, with nothing around the words. The first line is the title, and it saves by itself.',
+    'The list shows a bold title, the date and the next line, grouped by Pinned, Today, Yesterday, Previous 7 days and so on.',
+    'Slide a note left to delete it, with Undo. Slide it right to pin it to the top. Pins are kept on this phone.',
+    'New checklists: tap the circle to check a line off. Bullets, numbers, sketch and Make task sit in one small bar at the bottom.',
+    'Search is at the top of your notes, and folders have their own page.',
+    'Hold a note and drag it to put it in one of the four boxes.',
+    'Opening a note without changing it no longer moves it to the top. Notes found in Search now open right away.',
+  ] },
   { v: 'v0.0.123', d: 'Dec 16, 2026', items: [
     'Slide a recording to the left to delete it. It still asks first, and the three dots are still there.',
     'Sliding one row open now closes any other row that was open.',

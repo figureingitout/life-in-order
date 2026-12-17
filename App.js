@@ -2,6 +2,7 @@ import 'react-native-url-polyfill/auto';
 import { setThemeMode as applyMode } from './src/theme';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { SafeAreaView, View, Text, Pressable, ScrollView, StatusBar, ActivityIndicator, KeyboardAvoidingView, RefreshControl, Platform, Modal, AppState, PanResponder, Animated, Alert, Keyboard, Switch, useWindowDimensions, useColorScheme } from 'react-native';
+import Svg, { Path } from 'react-native-svg';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient } from '@supabase/supabase-js';
 import { Q, qOf, WEEKDAYS, MONTHS, toStr, fromStr, addDays, niceDate, shortDate, clamp, hhmm, rangeStr, fmtTime, endOf, durLabel, SLOTS, slotMin, slotText } from './src/util';
@@ -16,7 +17,6 @@ import SwipeRow from './src/SwipeRow';
 import TaskRow from './src/TaskRow';
 import Toast from './src/Toast';
 import { Group, Row, Fold } from './src/Group';
-import DrawEditor from './src/Draw';
 import TodayScreen from './src/TodayScreen';
 import { TimeWheels, LengthWheel } from './src/Wheel';
 import { AIPanel, KeyCard, PhoneCalendarCard, FeedbackPanel, SiriPanel } from './src/Panels';
@@ -222,11 +222,7 @@ function AppMain() {
   const [events, setEvents] = useState([]);
   const [notes, setNotes] = useState([]);
   const [pins, setPins] = useState([]);
-  const [pinText, setPinText] = useState('');
-  const [pinOpen, setPinOpen] = useState(false);
-  const [editPin, setEditPin] = useState(null);
-  const [drawFor, setDrawFor] = useState(null);
-  const [topPick, setTopPick] = useState(false);
+  const [noteReq, setNoteReq] = useState(null);
   const [noteTick, setNoteTick] = useState(0);
   const [noteEditing, setNoteEditing] = useState(false);
   const [recTick, setRecTick] = useState(0);
@@ -651,32 +647,14 @@ function AppMain() {
     ]);
     return undefined;
   };
-  const addPin = () => {
-    const body = pinText.trim();
-    if (!body) return;
-    setPinText('');
-    setPinOpen(false);
-    run(supabase.from('life_notes').insert({ body }));
+  // A note saved itself while it was open.
+  const noteSaved = row => {
+    seqRef.current += 1;
+    setPins(c => (c.some(x => x.id === row.id) ? c.map(x => (x.id === row.id ? row : x)) : c.concat(row)));
   };
-  const removePin = id => dropRow('life_notes', setPins, pins, id);
-  const savePin = async () => {
-    const ep = editPin;
-    if (!ep) return;
-    const body = ep.text.trim();
-    if (!body) return setErr('A note cannot be empty. Use Clear to remove it.');
-    setEditPin(null);
-    await run(supabase.from('life_notes').update({ body }).eq('id', ep.id));
-  };
-  const saveDrawing = async str => {
-    const d = drawFor;
-    setDrawFor(null);
-    if (!d) return;
-    if (!str) {
-      if (d.id) await removePin(d.id);
-      return;
-    }
-    if (d.id) await run(supabase.from('life_notes').update({ drawing: str }).eq('id', d.id));
-    else await run(supabase.from('life_notes').insert({ body: 'Drawing', drawing: str }));
+  const removeNote = id => {
+    undo.stash('note', pins.find(p => p.id === id));
+    return dropRow('life_notes', setPins, pins, id);
   };
   const saveTheme = v => {
     setThemeModeState(v);
@@ -1218,6 +1196,7 @@ function AppMain() {
   };
   const pickFound = (kind, x) => {
     setSearchOpen(false);
+    if (kind === 'notes' && x) setTimeout(() => setNoteReq({ id: x.id, until: Date.now() + 2000 }), 450);
     if (kind !== 'task' && kind !== 'event') return goTodayView(kind);
     // Let search close first, so the next sheet can open.
     setTimeout(() => (kind === 'task' ? openTaskTime(x, true) : openEditEvent(x)), 450);
@@ -1225,7 +1204,7 @@ function AppMain() {
   };
   // Opens something listed under an Ask AI answer.
   const pickAnswer = it => {
-    const row = it.kind === 'task' ? tasks.find(t => t.id === it.id) : it.kind === 'event' ? events.find(e => e.id === it.id) : null;
+    const row = it.kind === 'task' ? tasks.find(t => t.id === it.id) : it.kind === 'event' ? events.find(e => e.id === it.id) : it.kind === 'note' ? pins.find(p => p.id === it.id) : null;
     if ((it.kind === 'task' || it.kind === 'event') && !row) return setAiErr('That item is no longer in the app.');
     setSheet(null);
     return pickFound({ note: 'notes', recording: 'record', photo: 'photos' }[it.kind] || it.kind, row);
@@ -1812,7 +1791,7 @@ function AppMain() {
           notesView={notesView} matrixEl={quad ? renderQuadrant() : renderMatrix()}
           quadOpen={!!quad}
           dragging={!!drag} onDragStart={onDragStart} onDragMove={onDragMove} onDragEnd={onDragEnd}
-          notesProps={{ pins, pinOpen, setPinOpen, pinText, setPinText, addPin, editPin, setEditPin, savePin, removePin, setDrawFor, topPick, setTopPick, saveCap, supabase, reload: load, userId: session.user.id, geminiKey, onChanged: load, reloadTick, onNoteDeleted: row => undo.stash('note', row), newTick: noteTick, onEditing: setNoteEditing, onDragStart, onDragMove, onDragEnd }}
+          notesProps={{ notes: pins, supabase, reload: load, userId: session.user.id, geminiKey, onChanged: load, reloadTick, onSaved: noteSaved, onDelete: removeNote, onMakeTask: makeTask, newTick: noteTick, openReq: noteReq, onEditing: setNoteEditing, onDragStart, onDragMove, onDragEnd }}
         />
       )}
 
@@ -1913,7 +1892,7 @@ function AppMain() {
               ref={scrollRef}
               refreshControl={refreshEl}
               style={{ flex: 1 }}
-              contentContainerStyle={[s.inner, { flexGrow: 1, justifyContent: 'flex-end', paddingBottom: 96 }]}
+              contentContainerStyle={[s.inner, { flexGrow: 1, justifyContent: tab === 'Today' && notesView === 'notes' ? 'flex-start' : 'flex-end', paddingBottom: 96 }]}
               keyboardShouldPersistTaps='handled'
               scrollEnabled={!drag}
             >
@@ -1932,8 +1911,12 @@ function AppMain() {
             </Pressable>
           )}
           {tab === 'Today' && page === 'notes' && notesView === 'notes' && !noteEditing && !quad && (
-            <Pressable onPress={() => setNoteTick(n => n + 1)} accessibilityRole='button' style={{ position: 'absolute', right: 16, bottom: 10, height: 48, borderRadius: 24, paddingHorizontal: 18, justifyContent: 'center', backgroundColor: '#78e2c3' }}>
-              <Text style={{ color: '#10241f', fontWeight: '800', fontSize: 16 }}>+ New note</Text>
+            <Pressable onPress={() => setNoteTick(n => n + 1)} accessibilityRole='button' accessibilityLabel='New note' style={{ position: 'absolute', right: 16, bottom: 10 }}>
+              <View style={{ width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', backgroundColor: '#78e2c3' }}>
+                <Svg width={26} height={26} viewBox='0 0 24 24' color='#10241f'>
+                  <Path d='M11 5H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-5M18 3l3 3-9 9-4 1 1-4z' stroke='currentColor' strokeWidth={2} fill='none' strokeLinecap='round' strokeLinejoin='round' />
+                </Svg>
+              </View>
             </Pressable>
           )}
         </Animated.View>
@@ -2039,7 +2022,6 @@ function AppMain() {
         </View>
       </Modal>
 
-      <DrawEditor visible={!!drawFor} initial={drawFor ? drawFor.initial : null} onSave={saveDrawing} onCancel={() => setDrawFor(null)} />
     </SafeAreaView>
   );
 }
