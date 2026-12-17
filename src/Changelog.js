@@ -3,6 +3,9 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.125', d: 'Dec 16, 2026', items: [
+    'The word Record is gone from under the record button.',
+  ] },
   { v: 'v0.0.124', d: 'Dec 16, 2026', items: [
     'Notes now work much more like Apple Notes. Each note opens on its own full screen, with nothing around the words. The first line is the title, and it saves by itself.',
     'The list shows a bold title, the date and the next line, grouped by Pinned, Today, Yesterday, Previous 7 days and so on.',
