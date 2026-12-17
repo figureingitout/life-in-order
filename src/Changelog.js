@@ -3,6 +3,12 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.171', d: 'Dec 16, 2026', items: [
+    'The Team page is now a punch list. Make a job (name, address, client), then tap + Add item: take a photo, mark it up, and fill in where, who, priority, due date and status. Save + next item goes straight to the next photo.',
+    'Each job shows counts for Open, In progress, Done and Verified. Tap a count to show just those, or filter by person or place. Tap an item\'s status to move it along.',
+    'Share report makes a PDF of the job: a cover with the address and client, totals, items grouped by location with their photos, and a signature line. You can also share just one person\'s items or only the unfinished ones.',
+    'AI steps are still there as an optional button on each item. Older Team items show under Not in a job.',
+  ] },
   { v: 'v0.0.170', d: 'Dec 16, 2026', items: [
     'The Lock Screen and Control Center Record button is back on for the next iPhone build.',
   ] },
