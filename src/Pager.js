@@ -48,7 +48,9 @@ export default function Pager({ x, width, index, shown, blocked, onGrab, onIndex
     const was = wasShown.current;
     wasShown.current = shown;
     if (aim.current === index) return;
-    if (was && shown) settle(index);
+    // Pages past the last swipe page (Audio) are opened from the bottom tabs: switch straight to and from them.
+    const far = index > L.current.last || aim.current > L.current.last;
+    if (was && shown && !far) settle(index);
     else jump(index);
   }, [index, shown]);
 
@@ -88,7 +90,7 @@ export default function Pager({ x, width, index, shown, blocked, onGrab, onIndex
       <View style={shown ? { flex: 1, overflow: 'hidden' } : { display: 'none' }}>
       <Animated.View style={{ flex: 1, flexDirection: 'row', width: width * pages.length, transform: [{ translateX: x }] }}>
         {pages.map((c, i) => (
-          <View key={i} style={{ width }} accessibilityElementsHidden={i !== index} importantForAccessibility={i === index ? 'auto' : 'no-hide-descendants'}>{c}</View>
+          <View key={i} style={i > (last != null ? last : pages.length - 1) && i !== index ? { width, opacity: 0 } : { width }} accessibilityElementsHidden={i !== index} importantForAccessibility={i === index ? 'auto' : 'no-hide-descendants'}>{c}</View>
         ))}
       </Animated.View>
       </View>

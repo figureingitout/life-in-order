@@ -3,6 +3,9 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.153', d: 'Dec 16, 2026', items: [
+    'Audio is no longer a swipe page. Pulling past Team no longer shows a glimpse of Audio, and going between the Audio tab and the top pages switches straight over instead of sliding past the other pages.',
+  ] },
   { v: 'v0.0.152', d: 'Dec 16, 2026', items: [
     'Import transcript: on the Audio page, bring in a transcript from a Zoom, Teams or Google Meet call. Pick the .vtt, .srt or .txt file the call app saves, or paste the text. Each person\'s name is kept, and the AI writes the title, summary and suggested tasks like it does for recordings.',
     'Imported transcripts show "Imported" under their name, and have no play buttons since there is no audio.',
