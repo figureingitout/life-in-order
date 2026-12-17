@@ -6,7 +6,6 @@ import { Btn, Input, Segmented } from './ui';
 import { Group, Row, SwitchRow } from './Group';
 import { TimeWheels } from './Wheel';
 import { WorkSettings } from './Work';
-import { onAlarms, realAlarms, alarmWhen, cancelAlarm } from './Alarms';
 import { onRemind, remindPrefs, setRemind, remindPerm, askRemindPerm, LEADS } from './Alerts';
 import { WEEKDAYS, CAPS } from './util';
 
@@ -82,7 +81,7 @@ export function availHours(hrs, ds, cap) {
   return Math.max(0, mins) / 60;
 }
 
-function RemindSettings() {
+function RemindSettings({ openReminders }) {
   const [p, setP] = useState(remindPrefs());
   const [perm, setPerm] = useState('granted');
   useEffect(() => onRemind(setP), []);
@@ -103,31 +102,12 @@ function RemindSettings() {
         </View>
       )}
       {p.on && <SwitchRow label='Play a sound' value={!!p.sound} onChange={v => setRemind({ sound: v })} />}
+      <Row label='Upcoming reminders and alarms' value={'\u203a'} onPress={openReminders} />
     </Group>
   );
 }
 
-function AlarmList() {
-  const [list, setList] = useState([]);
-  useEffect(() => onAlarms(setList), []);
-  const real = realAlarms();
-  return (
-    <Group title='Alarms' note={real ? 'These ring like the Clock app, even on silent. To add one, hold a task or appointment with a time, or type "alarm 6 AM tomorrow" in the bar.' : 'To add one, hold a task or appointment with a time, or type "alarm 6 AM tomorrow" in the bar. For now these come as reminders. Real iPhone alarms need iOS 26 and the next build of the app.'}>
-      {list.length === 0 && <Row label='No alarms set' />}
-      {list.map(a => (
-        <View key={a.id} style={{ flexDirection: 'row', alignItems: 'center', minHeight: 56 }}>
-          <View style={{ flex: 1, paddingVertical: 8 }}>
-            <Text style={[s.body, { fontSize: 17 }]} numberOfLines={1}>{alarmWhen(a.at)}</Text>
-            <Text style={s.small} numberOfLines={1}>{a.title + (a.kind === 'alarm' ? '' : ', as a reminder')}</Text>
-          </View>
-          <Btn label='Remove' a11y={'Remove the alarm for ' + alarmWhen(a.at)} color='#ff8a8a' onPress={() => cancelAlarm(a.id)} />
-        </View>
-      ))}
-    </Group>
-  );
-}
-
-export default function Settings({ work, setWork, hrs, setHrs, themeMode, setThemeMode, cap, saveCap }) {
+export default function Settings({ openReminders, work, setWork, hrs, setHrs, themeMode, setThemeMode, cap, saveCap }) {
   const [edit, setEdit] = useState(null);
   const [recAsk, setRecAsk] = useState(false);
   const isPreset = CAPS.indexOf(cap) >= 0;
@@ -229,9 +209,7 @@ export default function Settings({ work, setWork, hrs, setHrs, themeMode, setThe
 
       <WorkSettings work={work} setWork={setWork} />
 
-      <RemindSettings />
-
-      <AlarmList />
+      <RemindSettings openReminders={openReminders} />
 
       <Group title='Recording' note={"The reminder to get everyone's OK shows once. Turn this on to see it before every recording."}>
         <SwitchRow label='Ask every time' value={recAsk} onChange={toggleRecAsk} />

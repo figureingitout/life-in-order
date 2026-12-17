@@ -3,6 +3,11 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.138', d: 'Dec 16, 2026', items: [
+    'Reminders has its own place. Tap the bell at the top of Today, next to the date. A number on the bell shows what is coming up right now.',
+    'It lists everything coming up this week in time order, with what is happening now at the top. Turn a reminder off or on with its switch, or tap it to choose when it reminds you.',
+    'Your alarms are in this list too, with Remove. The Alarms list in Settings moved here. Settings > Reminders has a link to it.',
+  ] },
   { v: 'v0.0.137', d: 'Dec 16, 2026', items: [
     'Reminders before things start. Every appointment and every task with a time sends a banner with a sound 15 minutes before it starts. If you set a getting-ready time, you also get a "Time to get ready" reminder then.',
     'Settings > Reminders lets you turn them on or off, pick how early they come (5, 10, 15, 30 or 60 minutes) and turn the sound off.',

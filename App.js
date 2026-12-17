@@ -14,6 +14,7 @@ import Settings, { mergeHours, dayWin } from './src/Settings';
 import Recorder from './src/Recorder';
 import SwipeSheet from './src/SwipeSheet';
 import MonthSheet from './src/MonthSheet';
+import { Bell, ReminderSheet, dueCount } from './src/Reminders';
 import { MenuHost, menuOpen, holdTask, holdEvent, openMenu } from './src/HoldMenu';
 import { loadAlarms, setAlarmNotice, setAlarm, cancelAlarm, readAlarm, alarmWhen, syncItemAlarms } from './src/Alarms';
 import { WORK_STORE, mergeWork, workWin, setDay, readWork, WorkDaySheet } from './src/Work';
@@ -178,6 +179,7 @@ function AppMain() {
   const [drafts, setDrafts] = useState({});
   const [timeEdit, setTimeEdit] = useState(null);
   const [monthOpen, setMonthOpen] = useState(false);
+  const [remOpen, setRemOpen] = useState(false);
   const [work, setWorkState] = useState(() => mergeWork(null));
   const [workEdit, setWorkEdit] = useState(null); // { ds, start, end } while changing one day
 
@@ -1699,11 +1701,14 @@ function AppMain() {
     <View style={s.titleRow}>
       <View style={{ flexDirection: 'row', alignItems: 'center', height: 46 }}>
         {tab === 'Today' ? (
+          <>
           <Pressable onPress={() => setMonthOpen(true)} accessibilityRole='button' accessibilityLabel={dayTitle + ', ' + dayHeading + '. Show the month'} hitSlop={6} style={({ pressed }) => ({ flex: 1, flexDirection: 'row', alignItems: 'center', opacity: pressed ? 0.6 : 1 })}>
             <Text style={[s.title, { marginBottom: 0 }]} numberOfLines={1}>{dayTitle}</Text>
             <Text style={[s.small, { fontSize: 14, marginLeft: 8, flexShrink: 1 }]} numberOfLines={1}>{dayHeading}</Text>
             <Text style={{ color: '#78e2c3', fontSize: 15, marginLeft: 4, marginRight: 8 }}>{'\u25BE'}</Text>
           </Pressable>
+          <Bell count={dueCount(tasks, events)} onPress={() => setRemOpen(true)} />
+          </>
         ) : (
           <Text style={[s.title, { marginBottom: 0, flex: 1 }]} numberOfLines={1}>{tab}</Text>
         )}
@@ -1743,7 +1748,7 @@ function AppMain() {
 
       {tab === 'Settings' && (
         <View>
-          <Settings work={work} setWork={setWork} hrs={hrs} setHrs={setHrs} themeMode={themeMode} setThemeMode={saveTheme} cap={cap} saveCap={saveCap} />
+          <Settings openReminders={() => setRemOpen(true)} work={work} setWork={setWork} hrs={hrs} setHrs={setHrs} themeMode={themeMode} setThemeMode={saveTheme} cap={cap} saveCap={saveCap} />
           <Group title='AI' note={aiOk === 'yes' ? 'Google Gemini sorts what you add, answers questions, writes transcripts and reads photos.' : siriToken ? 'Off in the app. Your Siri shortcut may still use AI. To stop that, remove its key under Siri.' : 'Off. Nothing is sent to Google.'}>
             <SwitchRow label='Use AI' value={aiOk === 'yes'} onChange={v => (!v ? answerAi('no') : recState.rec ? setErr('Stop the recording first, then turn AI on.') : setAiOk('ask'))} />
             {aiOk === 'yes' && <Fold label='Gemini key' value={geminiKey ? 'Saved' : ''}><KeyCard {...keyProps} /></Fold>}
@@ -1960,6 +1965,8 @@ function AppMain() {
           const u = work.days[fromStr(ds).getDay()];
           setWork(setDay(work, ds, u.on && u.start === win.start && u.end === win.end ? null : win));
         }} />
+
+      <ReminderSheet visible={remOpen} onClose={() => setRemOpen(false)} tasks={tasks} events={events} />
 
       <MonthSheet
         visible={monthOpen}
