@@ -3,6 +3,11 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.156', d: 'Dec 16, 2026', items: [
+    'Fixed a blank screen when tapping the bottom tabs back and forth quickly. The pages now always line up with the tab you are on, even if you tap again before the last switch finishes.',
+    'Tapping Audio, another tab, then Audio again quickly no longer counts as a double tap, so it does not start a recording by accident. Double tap on Audio itself still records.',
+    'The Audio tab now has headphones instead of speech bubbles.',
+  ] },
   { v: 'v0.0.155', d: 'Dec 16, 2026', items: [
     'Bottom bar order is now Report, Audio, Today, Settings.',
   ] },

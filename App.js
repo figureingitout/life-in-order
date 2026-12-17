@@ -1168,6 +1168,7 @@ function AppMain() {
   };
 
   const tabSelect = key => {
+    micLast.current = 0; // a tap on another tab ends a double tap on Audio
     if (key === 'Today') return goToday();
     setTab(key);
     setSel(null);
@@ -1881,8 +1882,8 @@ function AppMain() {
     <Pressable onPress={micTap} onLongPress={micHold} delayLongPress={350} accessibilityRole='tab' accessibilityLabel={recState.rec ? 'Audio, recording. Tap to stop' : 'Audio'} accessibilityHint={recState.rec ? undefined : 'Tap twice quickly to start recording'} accessibilityState={{ selected: recVisible }} hitSlop={4} style={({ pressed }) => ({ alignSelf: 'stretch', minHeight: 52, paddingTop: 7, alignItems: 'center', opacity: pressed ? 0.6 : 1 })}>
       <View>
         <Svg width={24} height={24} viewBox='0 0 24 24' color={micColor}>
-          <Path d='M15 7.5V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h1v3l3-3' stroke='currentColor' strokeWidth={2} fill='none' strokeLinecap='round' strokeLinejoin='round' />
-          <Path d='M11 9.5h8a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-1v3l-3-3h-4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2z' stroke='currentColor' strokeWidth={2} fill={recState.rec || recVisible ? 'currentColor' : 'none'} strokeLinejoin='round' />
+          <Path d='M4 15v-3a8 8 0 0 1 16 0v3' stroke='currentColor' strokeWidth={2} fill='none' strokeLinecap='round' />
+          <Path d='M4 14h2a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a1 1 0 0 1-1-1v-6zM20 14h-2a2 2 0 0 0-2 2v3a2 2 0 0 0 2 2h1a1 1 0 0 0 1-1v-6z' stroke='currentColor' strokeWidth={2} fill={recState.rec || recVisible ? 'currentColor' : 'none'} strokeLinejoin='round' />
         </Svg>
         {recState.rec && <View style={{ position: 'absolute', top: -1, right: -5, width: 8, height: 8, borderRadius: 4, backgroundColor: '#78e2c3' }} />}
       </View>

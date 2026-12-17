@@ -17,6 +17,7 @@ export default function Pager({ x, width, index, shown, blocked, onGrab, onIndex
   const settle = (i, velocity) => {
     aim.current = i;
     moving.current = true;
+    x.stopAnimation();
     Animated.spring(x, {
       toValue: -i * L.current.width,
       velocity: velocity || 0,
@@ -28,14 +29,19 @@ export default function Pager({ x, width, index, shown, blocked, onGrab, onIndex
       restSpeedThreshold: 5,
       useNativeDriver: true,
     }).start(r => {
-      if (r.finished) moving.current = false;
+      if (r.finished && aim.current === i) moving.current = false;
     });
   };
+  // Goes straight to a page. Any slide still running is stopped first, or it would carry on to the old page
+  // (that left the screen blank when the tabs were tapped quickly).
   const jump = i => {
     aim.current = i;
     moving.current = false;
+    x.stopAnimation();
     x.setValue(-i * L.current.width);
+    now.current = -i * L.current.width;
   };
+  const grabbing = useRef(false);
 
   useLayoutEffect(() => {
     const id = x.addListener(v => { now.current = v.value; });
@@ -47,7 +53,11 @@ export default function Pager({ x, width, index, shown, blocked, onGrab, onIndex
   useLayoutEffect(() => {
     const was = wasShown.current;
     wasShown.current = shown;
-    if (aim.current === index) return;
+    if (aim.current === index) {
+      // Already aimed here: make sure the row really is there (a stopped slide can leave it between pages).
+      if (!grabbing.current && !moving.current && Math.abs(now.current + index * L.current.width) > 1) jump(index);
+      return;
+    }
     // Pages past the last swipe page (Audio) are opened from the bottom tabs: switch straight to and from them.
     const far = index > L.current.last || aim.current > L.current.last;
     if (was && shown && !far) settle(index);
@@ -59,6 +69,7 @@ export default function Pager({ x, width, index, shown, blocked, onGrab, onIndex
       onMoveShouldSetPanResponder: (_e, g) => L.current.shown && g.numberActiveTouches < 2 && Math.abs(g.dx) > 10 && Math.abs(g.dx) > Math.abs(g.dy) * 1.5 && !L.current.blocked(),
       onPanResponderTerminationRequest: () => false,
       onPanResponderGrant: () => {
+        grabbing.current = true;
         moving.current = true;
         x.stopAnimation();
         base.current = now.current;
@@ -71,6 +82,7 @@ export default function Pager({ x, width, index, shown, blocked, onGrab, onIndex
         x.setValue(to > 0 ? to * 0.3 : to < min ? min + (to - min) * 0.3 : to);
       },
       onPanResponderRelease: (_e, g) => {
+        grabbing.current = false;
         const from = aim.current;
         const at = -now.current / L.current.width;
         let i = Math.abs(at - from) > 0.35 ? from + Math.sign(at - from) : from;
@@ -80,7 +92,10 @@ export default function Pager({ x, width, index, shown, blocked, onGrab, onIndex
         settle(i, Math.max(-5, Math.min(5, g.vx)) * 1000);
         if (i !== L.current.index) requestAnimationFrame(() => L.current.onIndex(i));
       },
-      onPanResponderTerminate: () => settle(aim.current),
+      onPanResponderTerminate: () => {
+        grabbing.current = false;
+        settle(aim.current);
+      },
     })
   ).current;
 
