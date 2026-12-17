@@ -30,7 +30,7 @@ import ErrorBoundary from './src/ErrorBoundary';
 import { syncAlerts, endedNoOutcome } from './src/Alerts';
 import DatePick from './src/DatePick';
 import Search from './src/Search';
-import { guessMode, askKind, readFeedback } from './src/ask';
+import { guessMode, askKind, readFeedback, readNote, wantsAdd } from './src/ask';
 import { REPEATS, kindOf, ruleFor, nextDate, nextAfter, copyTo, lastOf, missing } from './src/repeat';
 import { easeLists } from './src/motion';
 import { buzzPick, buzzTap, buzzLift, buzzDone } from './src/haptics';
@@ -67,71 +67,36 @@ const fetchAll = async query => {
   }
 };
 
-const BAR_MODES = [
-  { id: 'add', label: 'Add', go: 'Add' },
-  { id: 'find', label: 'Search', go: 'Search' },
-  { id: 'ask', label: 'Ask AI', go: 'Ask' },
-  { id: 'feedback', label: 'Feedback', go: 'Send' },
-];
-// The one bar for adding, searching, asking and sending feedback. It guesses which one, and the choices above it change that.
+// The one bar for everything. It works out what was meant: something to add, find, ask, note down, or tell us about the app.
 function CaptureBar({ busy, draft, onSubmit, nav }) {
   const [text, setText] = useState(draft.current);
-  const [picked, setPicked] = useState(null);
-  const [focus, setFocus] = useState(false);
-  const blurT = useRef(null);
-  useEffect(() => () => clearTimeout(blurT.current), []);
   const has = !!text.trim();
-  const mode = picked || guessMode(text);
   const change = v => {
     draft.current = v;
     setText(v);
-    if (!v.trim()) setPicked(null);
   };
   const submit = () => {
-    const v = text;
-    if (busy || (!v.trim() && !picked) || (!v.trim() && mode === 'add')) return;
+    const v = text.trim();
+    if (busy || !v) return;
     draft.current = '';
     setText('');
-    setPicked(null);
-    onSubmit(v.trim(), mode);
-  };
-  const pick = id => {
-    // With nothing typed, Search and Ask AI open straight away.
-    if (!has && id !== 'add') {
-      setPicked(null);
-      return onSubmit('', id);
-    }
-    return setPicked(id);
+    onSubmit(v, guessMode(v));
   };
   return (
-    <View>
-      {(focus || has) && !busy && (
-        <View style={{ flexDirection: 'row', paddingHorizontal: 16, paddingTop: 8, backgroundColor: '#26282c' }}>
-          {BAR_MODES.map(m => (
-            <Pressable key={m.id} onPress={() => pick(m.id)} accessibilityRole='button' accessibilityState={{ selected: mode === m.id }} style={{ flex: 1, marginRight: m.id === 'feedback' ? 0 : 6 }}>
-              <View style={{ minHeight: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: mode === m.id ? '#78e2c3' : '#36393f' }}>
-                <Text style={{ color: mode === m.id ? '#10241f' : '#d2d6dc', fontSize: 14, fontWeight: '700' }}>{m.label}</Text>
-              </View>
-            </Pressable>
-          ))}
-        </View>
-      )}
-      <View style={s.capture}>
-        <Input
-          style={[s.input, { flex: 1, minWidth: 0, marginBottom: 0, marginRight: busy || has || nav ? 8 : 0 }]}
-          placeholder={busy ? 'Sorting...' : 'Add, search or ask'}
-          placeholderTextColor='#b2b8c1'
-          value={text}
-          onChangeText={change}
-          onFocus={() => { clearTimeout(blurT.current); setFocus(true); }}
-          onBlur={() => { blurT.current = setTimeout(() => setFocus(false), 250); }}
-          onSubmitEditing={submit}
-          returnKeyType={mode === 'find' ? 'search' : 'done'}
-          editable={!busy}
-        />
-        {busy ? <ActivityIndicator color='#78e2c3' style={{ marginRight: 8 }} /> : has ? <Btn solid label={BAR_MODES.find(m => m.id === mode).go} onPress={submit} /> : null}
-        {!busy && !has && nav}
-      </View>
+    <View style={s.capture}>
+      <Input
+        style={[s.input, { flex: 1, minWidth: 0, marginBottom: 0, marginRight: busy || has || nav ? 8 : 0 }]}
+        placeholder={busy ? 'Working on it...' : 'Ask or add anything'}
+        placeholderTextColor='#b2b8c1'
+        accessibilityLabel='Ask, add, search or send feedback'
+        value={text}
+        onChangeText={change}
+        onSubmitEditing={submit}
+        returnKeyType='send'
+        editable={!busy}
+      />
+      {busy ? <ActivityIndicator color='#78e2c3' style={{ marginRight: 8 }} /> : has ? <Btn solid label='Send' onPress={submit} /> : null}
+      {!busy && !has && nav}
     </View>
   );
 }
@@ -221,6 +186,13 @@ function AppMain() {
 
   const [capBusy, setCapBusy] = useState(false);
   const [placed, setPlaced] = useState(null);
+  const [did, setDid] = useState(null); // what the bar just did: { title, sub, color, actions }
+  const [barKey, setBarKey] = useState(0); // a new key puts unsaved text back in the bar
+  useEffect(() => {
+    if (!did) return undefined;
+    const t = setTimeout(() => setDid(null), 8000);
+    return () => clearTimeout(t);
+  }, [did]);
   useEffect(() => {
     if (!placed) return undefined;
     const t = setTimeout(() => setPlaced(null), 8000);
@@ -712,18 +684,29 @@ function AppMain() {
       ai_quadrant: x.quadrant,
       ai_area: x.area || 'Personal',
     }));
-    const ins = await supabase.from('life_tasks').insert(rows);
+    const ins = await supabase.from('life_tasks').insert(rows).select('id');
     setCapBusy(false);
     if (ins.error) return notSaved(body, silent, ins.error);
     if (!silent) clearDraft();
     setPlaced(null);
-    setDropMsg('Added ' + rows.length + (rows.length === 1 ? ' task' : ' tasks') + (rows.length < count ? ' from ' + count + ' lines' : ''));
-    setTimeout(() => setDropMsg(''), 3500);
+    setDid({
+      title: 'Added ' + rows.length + (rows.length === 1 ? ' task' : ' tasks') + (rows.length < count ? ' from ' + count + ' lines' : ''),
+      sub: rows.map(x => x.title).join(', '),
+      actions: [{
+        label: 'Undo',
+        onPress: async () => {
+          const r = await supabase.from('life_tasks').delete().in('id', (ins.data || []).map(x => x.id));
+          if (r.error) setErr('Could not undo it: ' + r.error.message);
+          await load();
+        },
+      }],
+    });
     await load();
     return true;
   };
 
-  const captureNote = async (raw, silent, forcedDate) => {
+  // With route, the AI may also say it was not a task: then it goes where it belongs.
+  const captureNote = async (raw, silent, forcedDate, route) => {
     const body = (raw || '').trim();
     if (!body) return false;
     const itemCount = body.split('\n').map(l => l.replace(/^\s*(?:[-*\u2022]|\d+[.)])\s+/, '').trim()).filter(Boolean).length;
@@ -739,6 +722,7 @@ function AppMain() {
     const opts = {
       body: {
         mode: 'capture',
+        route: !!route,
         text: body,
         today: toStr(now),
         weekday: WEEKDAYS[now.getDay()],
@@ -753,6 +737,11 @@ function AppMain() {
     };
     if (geminiKey) opts.headers = { 'x-gemini-key': geminiKey };
     const { data, error } = await callAI(supabase, 'ai-sort', opts);
+    if (route && !error && data && ['feedback', 'question', 'search', 'note'].includes(data.kind)) {
+      setCapBusy(false);
+      clearDraft();
+      return barSubmit(body, { question: 'ask', search: 'find' }[data.kind] || data.kind);
+    }
     if (error || !data || data.error || !data.quadrant) {
       setCapBusy(false);
       let msg = 'The AI could not sort that right now.';
@@ -773,13 +762,19 @@ function AppMain() {
         duration_min: data.duration_min || 60,
         importance: imp,
         prep_min: imp && data.prep_min > 0 ? data.prep_min : null,
-      });
+      }).select().single();
       setCapBusy(false);
       if (evIns.error) return notSaved(body, silent, evIns.error);
       if (!silent) clearDraft();
       setPlaced(null);
-      setDropMsg('Added appointment: ' + (data.title || body) + ' - ' + niceDate(due) + (data.start_time ? ' at ' + rangeStr(data.start_time, data.duration_min || 60) : ''));
-      setTimeout(() => setDropMsg(''), 4500);
+      setDid({
+        title: 'Added appointment, ' + niceDate(due) + (data.start_time ? ', ' + rangeStr(data.start_time, data.duration_min || 60) : ''),
+        sub: evIns.data.title,
+        actions: [
+          { label: 'Undo', onPress: () => dropRow('life_events', setEvents, events, evIns.data.id) },
+          { label: 'Change', onPress: () => openEditEvent(evIns.data) },
+        ],
+      });
       await load();
       return true;
     }
@@ -1232,13 +1227,35 @@ function AppMain() {
       openSheet('feedback');
       return setFbMsg('Could not send: ' + r.error.message);
     }
-    setDropMsg('Feedback sent. Thanks!');
-    return setTimeout(() => setDropMsg(''), 3000);
+    setDropMsg('');
+    return setDid({ title: 'Saved as feedback. Thanks!', sub: fb.body, actions: [{ label: 'Make it a task', onPress: () => captureNote(text, false) }] });
+  };
+  const barNote = async text => {
+    setCapBusy(true);
+    const r = await supabase.from('life_notes').insert({ body: readNote(text) }).select().single();
+    setCapBusy(false);
+    if (r.error) {
+      capDraft.current = text;
+      setBarKey(n => n + 1);
+      return setErr('Could not save the note: ' + r.error.message);
+    }
+    noteSaved(r.data);
+    return setDid({
+      title: 'Saved as a note',
+      sub: r.data.body,
+      actions: [
+        { label: 'Undo', onPress: () => dropRow('life_notes', setPins, pins, r.data.id) },
+        { label: 'Open', onPress: () => pickFound('notes', r.data) },
+      ],
+    });
   };
   const barSubmit = (text, mode) => {
-    if (mode === 'add') return captureNote(text, false);
+    setPlaced(null);
+    setDid(null);
+    if (mode === 'add') return captureNote(text, false, null, true);
     Keyboard.dismiss();
     if (mode === 'feedback') return barFeedback(text);
+    if (mode === 'note') return barNote(text);
     if (mode === 'find') {
       setSearchQ(text);
       return setSearchOpen(true);
@@ -1751,7 +1768,14 @@ function AppMain() {
   };
 
   const notesProps = { notes: pins, supabase, reload: load, userId: session.user.id, onSaved: noteSaved, onDelete: removeNote, onMakeTask: makeTask, newTick: noteTick, openReq: noteReq, onEditing: setNoteEditing, onDragStart, onDragMove, onDragEnd };
-  const aiProps = { aiAnswer, askAnswer, pickAnswer, aiErr, aiBusy, aiText, setAiText, askAI, openCount, aiSummary, aiOut, approve, reject, aiPlan, setAiPlan, approvePlan, approveAllPlan, aiRoutines, approveRoutine, rejectRoutine };
+  // Typed under an answer: usually another question, but it can also be something to add.
+  const askOrAdd = text => {
+    if (!wantsAdd(text)) return askAnswer(text);
+    setSheet(null);
+    setAiText('');
+    return barSubmit(text.trim(), 'add');
+  };
+  const aiProps = { aiAnswer, askAnswer: askOrAdd, pickAnswer, aiErr, aiBusy, aiText, setAiText, askAI, openCount, aiSummary, aiOut, approve, reject, aiPlan, setAiPlan, approvePlan, approveAllPlan, aiRoutines, approveRoutine, rejectRoutine };
   const keyProps = { geminiKey, keyDraft, setKeyDraft, saveKey, clearKey };
   const fbProps = { fbKind, setFbKind, fbText, setFbText, fbMsg, fbBusy, sendFeedback };
   const siriProps = { siriToken, siriUrl, createSiri, resetSiri, removeSiri };
@@ -1983,9 +2007,11 @@ function AppMain() {
           <Toast title={'Added to ' + pq.action + (placed.due ? ', due ' + niceDate(placed.due) : '')} sub={placed.title} color={pq.color} actions={[{ label: 'Undo', onPress: undoPlaced }, { label: 'Change', onPress: changePlaced }]} />
         )}
 
-        <UndoBar undo={undo} hidden={!!pending || !!placed} />
+        {!!did && !pending && !placed && <Toast title={did.title} sub={did.sub} color={did.color} actions={did.actions.map(a => ({ label: a.label, onPress: () => { setDid(null); a.onPress(); } }))} />}
 
-        <CaptureBar busy={capBusy} draft={capDraft} onSubmit={barSubmit} nav={pageLocked ? navEl : null} />
+        <UndoBar undo={undo} hidden={!!pending || !!placed || !!did} />
+
+        <CaptureBar key={'bar' + barKey} busy={capBusy} draft={capDraft} onSubmit={barSubmit} nav={pageLocked ? navEl : null} />
       </KeyboardAvoidingView>
       <TabBar active={tab === 'Matrix' || tab === 'Recordings' ? 'Today' : tab} onSelect={tabSelect} record={micEl} />
 

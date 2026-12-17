@@ -3,6 +3,13 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.132', d: 'Dec 16, 2026', items: [
+    'One bar for everything. The Add, Search, Ask AI and Feedback tabs are gone: type what you want and tap Send.',
+    'It works out what you mean: a task, an appointment, a note, a search, a question, or feedback about the app.',
+    'A line above the bar says what it did. Tasks, appointments, notes and lists have Undo. Feedback has Make it a task, in case it guessed wrong.',
+    'New: start with "note:" or "take a note" to save a note from the bar.',
+    'You can also type something to add while you are reading an answer from the AI.',
+  ] },
   { v: 'v0.0.131', d: 'Dec 16, 2026', items: [
     'Slide to delete is gone, so sliding always turns the page.',
     'Hold a task, appointment, note, recording or photo to open its menu, with Delete, Edit, Pin and more.',

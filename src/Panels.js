@@ -29,7 +29,7 @@ export function AIPanel({ aiAnswer, askAnswer, pickAnswer, aiErr, aiBusy, aiText
           </View>
         )}
         {aiBusy && <ActivityIndicator color='#78e2c3' style={{ marginBottom: 8 }} />}
-        <Input style={[s.input, { minHeight: 72 }]} multiline placeholder={SHOW_ROUTINES ? 'A brain dump to sort, a routine goal, or notes about your day...' : 'Ask a question, or type a list'} placeholderTextColor='#b2b8c1' value={aiText} onChangeText={setAiText} />
+        <Input style={[s.input, { minHeight: 72 }]} multiline placeholder='Ask something else, or add something' placeholderTextColor='#b2b8c1' value={aiText} onChangeText={setAiText} />
         <Pressable disabled={aiBusy || !aiText.trim()} onPress={() => askAnswer(aiText)} accessibilityRole='button' accessibilityState={{ disabled: aiBusy || !aiText.trim() }} style={{ opacity: aiBusy || !aiText.trim() ? 0.4 : 1 }}>
           <View style={{ minHeight: 48, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: '#78e2c3' }}>
             <Text style={{ color: '#10241f', fontSize: 17, fontWeight: '700' }}>Ask</Text>
