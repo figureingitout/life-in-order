@@ -3,8 +3,9 @@ import { View, Text, Pressable, Switch } from 'react-native';
 import { s } from './styles';
 import { Btn } from './ui';
 import { onRemind, remindPrefs, remindFor, setRemindFor, leadText, remindPerm } from './Alerts';
-import { onAlarms, alarmFor, alarmWhen, cancelAlarm, realAlarms, repeatText } from './Alarms';
+import { onAlarms, alarmFor, alarmWhen, cancelAlarm, realAlarms, repeatText, setAlarm } from './Alarms';
 import NewReminder from './NewReminder';
+import { deleteLater } from './later';
 
 const parse = (ds, t) => {
   const p = String(ds).split('-').map(Number);
@@ -95,13 +96,18 @@ export function ReminderList({ visible, tasks, events }) {
       )}
     </View>
   );
+  // Cancels it now, and Undo sets it again the same way.
+  const removeAlarm = a => {
+    cancelAlarm(a.id);
+    deleteLater({ title: a.title, what: a.wantAlarm === false ? 'reminder' : 'alarm', undo: () => setAlarm({ at: a.at, title: a.title, key: a.key, repeat: a.repeat, wantAlarm: a.wantAlarm }) });
+  };
   const alarmRow = a => (
     <View key={a.id} style={{ backgroundColor: '#36393f', borderRadius: 14, paddingHorizontal: 14, marginBottom: 8, flexDirection: 'row', alignItems: 'center', minHeight: 60 }}>
       <Pressable onPress={() => (a.key ? null : setMaker({ edit: a }))} disabled={!!a.key} accessibilityRole='button' accessibilityLabel={a.title + ', ' + alarmWhen(a.at) + (a.key ? '' : '. Change it')} style={{ flex: 1, paddingVertical: 8 }}>
         <Text style={[s.body, { fontSize: 17 }]} numberOfLines={1}>{a.title}</Text>
         <Text style={s.small} numberOfLines={1}>{(a.wantAlarm === false ? 'Reminder' : a.kind === 'alarm' ? 'Alarm' : 'Alarm, as a reminder') + ' \u00b7 ' + alarmWhen(a.at) + (a.repeat ? ' \u00b7 ' + repeatText(a.repeat) : '') + (a.key ? '' : ' \u203a')}</Text>
       </Pressable>
-      <Btn label='Remove' a11y={'Remove ' + a.title} color='#ff8a8a' onPress={() => cancelAlarm(a.id)} />
+      <Btn label='Remove' a11y={'Remove ' + a.title} color='#ff8a8a' onPress={() => removeAlarm(a)} />
     </View>
   );
 

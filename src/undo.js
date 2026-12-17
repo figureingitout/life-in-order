@@ -20,7 +20,7 @@ export function useUndo({ supabase, load, settle, setErr, setDropMsg, recLive })
     trash.current = [{ kind, row }].concat(trash.current).slice(0, MAX);
     setBar({ title: titleOf(row) });
     clearTimeout(timer.current);
-    timer.current = setTimeout(() => setBar(null), 7000);
+    timer.current = setTimeout(() => setBar(null), 8000);
   };
 
   const dismiss = () => {

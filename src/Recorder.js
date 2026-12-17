@@ -11,6 +11,7 @@ import { toStr, niceDate, WEEKDAYS, rangeStr, Q } from './util';
 import StorageLine from './StorageLine';
 import UploadAudio from './UploadAudio';
 import LostRecordings from './LostRecordings';
+import { deleteLater, notGone } from './later';
 
 const MAX_SEC = 10800;
 const SPEECH = {
@@ -210,7 +211,7 @@ export default function Recorder({ reloadTick, visible, supabase, userId, gemini
   const loadRecs = useCallback(async () => {
     const r = await supabase.from('life_recordings').select(COLS).order('created_at', { ascending: false }).limit(30);
     if (r.error) setErr(r.error.message);
-    else setRecs(r.data || []);
+    else setRecs(notGone(r.data));
     if (!r.error) setReady(true);
   }, [supabase]);
 
@@ -752,18 +753,26 @@ export default function Recorder({ reloadTick, visible, supabase, userId, gemini
   };
 
   const remove = r => {
-    Alert.alert('Delete this recording?', 'This permanently deletes the audio, transcript and summary. Tasks you already approved stay.', [
+    Alert.alert('Delete this recording?', 'The audio, transcript and summary are deleted. You can tap Undo for a few seconds. Tasks you already approved stay.', [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Delete',
         style: 'destructive',
-        onPress: async () => {
+        onPress: () => {
           if (playerRid.current === r.id) dropPlayer();
-          if (r.audio_path) await supabase.storage.from('recordings').remove([r.audio_path]);
-          const d = await supabase.from('life_recordings').delete().eq('id', r.id);
-          if (d.error) setErr(d.error.message);
-          if (failed && failed.id === r.id) setFailed(null);
-          await loadRecs();
+          setRecs(c => c.filter(x => x.id !== r.id));
+          deleteLater({
+            id: r.id,
+            title: r.title,
+            what: 'recording',
+            undo: loadRecs,
+            run: async () => {
+              if (r.audio_path) await supabase.storage.from('recordings').remove([r.audio_path]);
+              const d = await supabase.from('life_recordings').delete().eq('id', r.id);
+              if (d.error) setErr(d.error.message);
+              if (failed && failed.id === r.id) setFailed(null);
+            },
+          });
         },
       },
     ]);

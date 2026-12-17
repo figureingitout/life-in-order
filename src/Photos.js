@@ -8,6 +8,7 @@ import { toStr, niceDate, WEEKDAYS, rangeStr } from './util';
 import { SwitchRow } from './Group';
 import { DotsBtn } from './MenuList';
 import { openMenu, holdMenu } from './HoldMenu';
+import { deleteLater, notGone } from './later';
 
 const COLS = 'id,created_at,title,note,image_path,image_bytes,secret,status,error,extracted_text,summary,suggestions';
 const EXTS = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', heic: 'image/heic', heif: 'image/heif' };
@@ -27,7 +28,7 @@ export default function Photos({ visible, supabase, userId, geminiKey, onChanged
   const load = useCallback(async () => {
     const r = await supabase.from('life_photos').select(COLS).order('created_at', { ascending: false }).limit(40);
     if (r.error) setErr(r.error.message);
-    else setPhotos(r.data || []);
+    else setPhotos(notGone(r.data));
     if (!r.error) setReady(true);
   }, [supabase]);
 
@@ -146,16 +147,24 @@ export default function Photos({ visible, supabase, userId, geminiKey, onChanged
   };
 
   const remove = p => {
-    Alert.alert('Delete this photo?', 'The picture and the text read from it are permanently deleted. Tasks you already approved stay.', [
+    Alert.alert('Delete this photo?', 'The picture and the text read from it are deleted. You can tap Undo for a few seconds. Tasks you already approved stay.', [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Delete',
         style: 'destructive',
-        onPress: async () => {
-          if (p.image_path) await supabase.storage.from('photos').remove([p.image_path]);
-          const d = await supabase.from('life_photos').delete().eq('id', p.id);
-          if (d.error) setErr(d.error.message);
-          await load();
+        onPress: () => {
+          setPhotos(c => c.filter(x => x.id !== p.id));
+          deleteLater({
+            id: p.id,
+            title: p.note || p.title || 'Photo',
+            what: 'photo',
+            undo: load,
+            run: async () => {
+              if (p.image_path) await supabase.storage.from('photos').remove([p.image_path]);
+              const d = await supabase.from('life_photos').delete().eq('id', p.id);
+              if (d.error) setErr(d.error.message);
+            },
+          });
         },
       },
     ]);

@@ -4,6 +4,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { s } from './styles';
 import { Btn, Input } from './ui';
 import SwipeSheet from './SwipeSheet';
+import { deleteLater, notGone, LaterBar } from './later';
 import { callAI, AI_OFF } from './ai';
 import { toStr, addDays, niceDate, WEEKDAYS } from './util';
 
@@ -41,7 +42,7 @@ export default function TeamList({ visible, onClose, supabase, userId, geminiKey
       return;
     }
     setMissing(false);
-    setItems(r.data || []);
+    setItems(notGone(r.data));
   };
   useEffect(() => {
     if (!visible) return;
@@ -176,13 +177,21 @@ export default function TeamList({ visible, onClose, supabase, userId, geminiKey
     if (!ed) load();
   };
   const remove = async () => {
-    if (ed.id) {
-      const r = await supabase.from('life_team_items').delete().eq('id', ed.id);
-      if (r.error) return setErr('Could not delete: ' + r.error.message);
-      if (ed.photo_paths.length) supabase.storage.from('photos').remove(ed.photo_paths);
-    }
+    const it = ed;
     setEd(null);
-    load();
+    if (!it.id) return;
+    setItems(c => c.filter(x => x.id !== it.id));
+    deleteLater({
+      id: it.id,
+      title: it.title,
+      what: 'Team item',
+      undo: load,
+      run: async () => {
+        const r = await supabase.from('life_team_items').delete().eq('id', it.id);
+        if (r.error) return setErr('Could not delete: ' + r.error.message);
+        if (it.photo_paths.length) supabase.storage.from('photos').remove(it.photo_paths);
+      },
+    });
   };
 
   const chip = (label, on, onPress) => (
@@ -289,6 +298,7 @@ export default function TeamList({ visible, onClose, supabase, userId, geminiKey
               {!!busy && <Text style={[s.small, { color: '#78e2c3', marginBottom: 8 }]}>{busy}</Text>}
               {ed ? (missing ? <View><Text style={[s.small, { color: '#ffd180', marginBottom: 10 }]}>{NEEDS_DB}</Text>{editor()}</View> : editor()) : listView()}
             </ScrollView>
+            <View style={{ paddingBottom: 12 }}><LaterBar /></View>
           </SwipeSheet>
         </KeyboardAvoidingView>
       </View>

@@ -32,6 +32,7 @@ import Pager, { Hold } from './src/Pager';
 import NotesHub from './src/NotesHub';
 import PhotosHost from './src/PhotosHost';
 import { useUndo, UndoBar } from './src/undo';
+import { LaterBar } from './src/later';
 import ErrorBoundary from './src/ErrorBoundary';
 import { syncAlerts, endedNoOutcome, loadRemind, shouldOfferRemind, askRemindPerm, markRemindAsked } from './src/Alerts';
 import DatePick from './src/DatePick';
@@ -1948,6 +1949,7 @@ function AppMain() {
         {!!did && !pending && !placed && <Toast title={did.title} sub={did.sub} color={did.color} actions={did.actions.map(a => ({ label: a.label, onPress: () => { setDid(null); a.onPress(); } }))} />}
 
         <UndoBar undo={undo} hidden={!!pending || !!placed || !!did} />
+        <LaterBar hidden={!!pending || !!placed || !!did || !!undo.bar} />
 
         <CaptureBar key={'bar' + barKey} busy={capBusy} draft={capDraft} onSubmit={barSubmit} nav={pageLocked ? navEl : null} />
       </KeyboardAvoidingView>

@@ -3,6 +3,10 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.146', d: 'Dec 16, 2026', items: [
+    'Undo for deletes: deleting a recording, photo, Team list item or reminder now shows an Undo button for 8 seconds. Nothing is removed for good until it goes away.',
+    'Tasks, appointments and notes keep their Undo button too, and it now stays up for 8 seconds.',
+  ] },
   { v: 'v0.0.145', d: 'Dec 16, 2026', items: [
     'Find lost recordings: on the Audio page, under your recordings. It lists audio still saved on your phone that is not in your recordings list, such as one you deleted. Play it to check, then tap Restore to put it back and have the AI write it up again.',
   ] },
