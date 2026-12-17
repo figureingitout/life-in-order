@@ -31,6 +31,7 @@ import PageTabs from './src/PageTabs';
 import Pager, { Hold } from './src/Pager';
 import NotesHub from './src/NotesHub';
 import PhotosHost from './src/PhotosHost';
+import CameraButton from './src/CameraButton';
 import { useUndo, UndoBar } from './src/undo';
 import { LaterBar } from './src/later';
 import { initTrack, track, trackScreen, trackError } from './src/track';
@@ -77,7 +78,7 @@ const fetchAll = async query => {
 };
 
 // The one bar for everything. It works out what was meant: something to add, find, ask, note down, or tell us about the app.
-function CaptureBar({ busy, draft, onSubmit, nav }) {
+function CaptureBar({ busy, draft, onSubmit, nav, cam }) {
   const [text, setText] = useState(draft.current);
   const has = !!text.trim();
   const change = v => {
@@ -105,6 +106,8 @@ function CaptureBar({ busy, draft, onSubmit, nav }) {
         editable={!busy}
       />
       {busy ? <ActivityIndicator color='#78e2c3' style={{ marginRight: 8 }} /> : has ? <Btn solid label='Send' onPress={submit} /> : null}
+      {!busy && !has && cam}
+      {!busy && !has && !!nav && <View style={{ width: 8 }} />}
       {!busy && !has && nav}
     </View>
   );
@@ -126,6 +129,7 @@ function AppMain() {
   const [tab, setTab] = useState('Today');
   const [page, setPage] = useState('plan');
   const [notesView, setNotesView] = useState('notes');
+  const [galleryOpen, setGalleryOpen] = useState(false); // your photos, from the camera in the bar
   const [viewOff, setViewOff] = useState(0);
   const [overdueOpen, setOverdueOpen] = useState(false);
   const [themeMode, setThemeModeState] = useState('dark');
@@ -1249,6 +1253,10 @@ function AppMain() {
       setSel(null);
       return;
     }
+    if (v === 'photos') {
+      setGalleryOpen(true);
+      return;
+    }
     setTab('Today');
     setSel(null);
     if (v === 'plan') {
@@ -1781,13 +1789,13 @@ function AppMain() {
   );
 
   const pagerOn = tab === 'Today' || recVisible;
-  const pageAt = recVisible ? 5 : page === 'plan' ? 0 : notesView === 'photos' ? 2 : notesView === 'reminders' ? 3 : notesView === 'team' ? 4 : 1;
-  trackScreen(pagerOn ? ['day', 'notes', 'photos', 'reminders', 'team', 'audio'][pageAt] : String(tab).toLowerCase());
+  const pageAt = recVisible ? 4 : page === 'plan' ? 0 : notesView === 'reminders' ? 2 : notesView === 'team' ? 3 : 1;
+  trackScreen(pagerOn ? ['day', 'notes', 'reminders', 'team', 'audio'][pageAt] : String(tab).toLowerCase());
   const goPage = i => {
     track('page_swipe');
     setTab('Today');
     setPage(i === 0 ? 'plan' : 'notes');
-    if (i > 0) setNotesView(['notes', 'photos', 'reminders', 'team'][i - 1]);
+    if (i > 0) setNotesView(['notes', 'reminders', 'team'][i - 1]);
   };
   const hold = i => ({ live: pagerOn && pageAt === i, awake: pagerOn, moving: pagerMoving });
   const ready = i => warm || pageAt === i;
@@ -1862,6 +1870,19 @@ function AppMain() {
     </>
   );
 
+  const camEl = session ? (
+    <CameraButton
+      supabase={supabase}
+      userId={session.user.id}
+      geminiKey={geminiKey}
+      onGallery={() => setGalleryOpen(true)}
+      onSaved={r => {
+        if (r.err) return setErr(r.err);
+        if (r.read) return setGalleryOpen(true);
+        return setDid({ title: 'Photo saved', sub: 'Hold the camera to see your photos.', actions: [{ label: 'Show', onPress: () => setGalleryOpen(true) }] });
+      }}
+    />
+  ) : null;
   const navEl = (
     <View style={{ flexDirection: 'row' }}>
       {[[-1, '\u2039', 'Previous day'], [1, '\u203a', 'Next day']].map(x => (
@@ -1895,7 +1916,7 @@ function AppMain() {
     <>
       <View style={[s.inner, { paddingBottom: 0 }]}>
         {titleEl}
-        {pagerOn && !recVisible && <PageTabs value={['plan', 'notes', 'photos', 'reminders', 'team'][pageAt]} onChange={goTodayView} x={slideX} width={winW} />}
+        {pagerOn && !recVisible && <PageTabs value={['plan', 'notes', 'reminders', 'team'][pageAt]} onChange={goTodayView} x={slideX} width={winW} />}
         {notices}
       </View>
       {!pagerOn && (
@@ -1917,7 +1938,7 @@ function AppMain() {
     <SafeAreaView style={s.app}>
       <StatusBar barStyle={barStyle} />
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <Pager x={slideX} width={winW} index={pageAt} shown={pagerOn} moving={pagerMoving} blocked={() => recVisible || dragRef.current || editRef.current || menuOpen()} last={4} onGrab={() => setWarm(true)} onIndex={goPage} header={pagerHead}>
+        <Pager x={slideX} width={winW} index={pageAt} shown={pagerOn} moving={pagerMoving} blocked={() => recVisible || dragRef.current || editRef.current || menuOpen()} last={3} onGrab={() => setWarm(true)} onIndex={goPage} header={pagerHead}>
           <Hold {...hold(0)}>
             <View style={{ flex: 1 }}>
               <View style={[s.inner, { flex: 1 }]}>
@@ -1965,23 +1986,18 @@ function AppMain() {
             </View>
           </Hold>
           <Hold {...hold(2)}>
-            <ScrollView refreshControl={refreshEl} style={{ flex: 1 }} contentContainerStyle={[s.inner, { flexGrow: 1, justifyContent: 'flex-end', paddingBottom: 96 }]} keyboardShouldPersistTaps='handled'>
-              {ready(2) && <PhotosHost visible={recVisible ? false : pageAt === 2} supabase={supabase} userId={session.user.id} geminiKey={geminiKey} onChanged={load} reloadTick={reloadTick} />}
+            <ScrollView refreshControl={refreshEl} style={{ flex: 1 }} contentContainerStyle={[s.inner, { paddingBottom: 96 }]} keyboardShouldPersistTaps='handled'>
+              {ready(2) && <ReminderList visible={pagerOn && pageAt === 2} tasks={tasks} events={events} />}
             </ScrollView>
           </Hold>
           <Hold {...hold(3)}>
             <ScrollView refreshControl={refreshEl} style={{ flex: 1 }} contentContainerStyle={[s.inner, { paddingBottom: 96 }]} keyboardShouldPersistTaps='handled'>
-              {ready(3) && <ReminderList visible={pagerOn && pageAt === 3} tasks={tasks} events={events} />}
-            </ScrollView>
-          </Hold>
-          <Hold {...hold(4)}>
-            <ScrollView refreshControl={refreshEl} style={{ flex: 1 }} contentContainerStyle={[s.inner, { paddingBottom: 96 }]} keyboardShouldPersistTaps='handled'>
-              {(ready(4) || !!teamReq) && <TeamList inline visible={pagerOn && pageAt === 4} req={teamReq} onClose={() => {}} supabase={supabase} userId={session.user.id} geminiKey={geminiKey} />}
+              {(ready(3) || !!teamReq) && <TeamList inline visible={pagerOn && pageAt === 3} req={teamReq} onClose={() => {}} supabase={supabase} userId={session.user.id} geminiKey={geminiKey} />}
             </ScrollView>
           </Hold>
           <ScrollView ref={recScrollRef} refreshControl={refreshEl} style={{ flex: 1 }} contentContainerStyle={[s.inner, { paddingBottom: 96 }]} keyboardShouldPersistTaps='handled' scrollEnabled={!drag}>
-            <Hold {...hold(5)}>
-              {ready(5) ? <View style={{ marginBottom: 4 }}>{matrixBox()}</View> : null}
+            <Hold {...hold(4)}>
+              {ready(4) ? <View style={{ marginBottom: 4 }}>{matrixBox()}</View> : null}
             </Hold>
             <Recorder events={events} reloadTick={reloadTick} visible={recVisible} supabase={supabase} userId={session.user.id} geminiKey={geminiKey} onChanged={load} startTick={recTick} stopTick={stopTick} onState={onRecState} onDragStart={onDragStart} onDragMove={onDragMove} onDragEnd={onDragEnd} onMakeTask={makeTask} onPage={() => { if (recScrollRef.current) recScrollRef.current.scrollTo({ y: 0, animated: false }); }} />
           </ScrollView>
@@ -2009,7 +2025,7 @@ function AppMain() {
         <UndoBar undo={undo} hidden={!!pending || !!placed || !!did} />
         <LaterBar hidden={!!pending || !!placed || !!did || !!undo.bar} />
 
-        <CaptureBar key={'bar' + barKey} busy={capBusy} draft={capDraft} onSubmit={barSubmit} nav={pageLocked ? navEl : null} />
+        <CaptureBar key={'bar' + barKey} busy={capBusy} draft={capDraft} onSubmit={barSubmit} nav={pageLocked ? navEl : null} cam={camEl} />
       </KeyboardAvoidingView>
       <TabBar active={recVisible ? 'Audio' : tab === 'Matrix' ? 'Today' : tab} onSelect={tabSelect} record={micEl} />
 
@@ -2031,6 +2047,17 @@ function AppMain() {
         </View>
       )}
 
+      <Modal visible={galleryOpen} animationType='slide' presentationStyle='pageSheet' onRequestClose={() => setGalleryOpen(false)}>
+        <View style={[s.app, { flex: 1 }]}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingTop: 14, paddingBottom: 6 }}>
+            <Text style={[s.cardTitle, { flex: 1, marginBottom: 0, fontSize: 22 }]}>Photos</Text>
+            <Btn solid label='Done' onPress={() => setGalleryOpen(false)} />
+          </View>
+          <ScrollView style={{ flex: 1 }} contentContainerStyle={[s.inner, { paddingBottom: 40 }]} keyboardShouldPersistTaps='handled'>
+            {galleryOpen && !!session && <PhotosHost visible supabase={supabase} userId={session.user.id} geminiKey={geminiKey} onChanged={load} reloadTick={reloadTick} />}
+          </ScrollView>
+        </View>
+      </Modal>
       <MenuHost />
 
       <WorkDaySheet edit={workEdit} onClose={() => setWorkEdit(null)} onSave={(ds, win) => {

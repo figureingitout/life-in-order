@@ -6,7 +6,6 @@ import { radius, font } from './tokens';
 const TABS = [
   { id: 'plan', label: 'Day' },
   { id: 'notes', label: 'Notes' },
-  { id: 'photos', label: 'Photos' },
   { id: 'reminders', label: 'Reminders' },
   { id: 'team', label: 'Team' },
 ];

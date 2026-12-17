@@ -3,6 +3,11 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.160', d: 'Dec 16, 2026', items: [
+    'Camera in the bar: tap the camera next to "Ask or add anything" to take a picture, then pick Ask AI (the AI reads it and suggests tasks) or Just save. You can add a note or a question first.',
+    'See your photos: press and hold the camera, or tap it twice quickly. Mark up and everything else works there as before.',
+    'Photos is no longer a page at the top. The pages are now Day, Notes, Reminders and Team.',
+  ] },
   { v: 'v0.0.159', d: 'Dec 16, 2026', items: [
     'Team: one Share button instead of two. It makes a PDF and opens the share sheet. If the PDF cannot be made, it shares the text instead.',
     'Audio page: Upload audio and Import transcript are now one Upload / Import button, with Audio file, Call transcript file and Paste transcript.',
