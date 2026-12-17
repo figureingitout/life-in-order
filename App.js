@@ -30,7 +30,7 @@ import NotesHub from './src/NotesHub';
 import PhotosHost from './src/PhotosHost';
 import { useUndo, UndoBar } from './src/undo';
 import ErrorBoundary from './src/ErrorBoundary';
-import { syncAlerts, endedNoOutcome } from './src/Alerts';
+import { syncAlerts, endedNoOutcome, loadRemind, shouldOfferRemind, askRemindPerm, markRemindAsked } from './src/Alerts';
 import DatePick from './src/DatePick';
 import Search from './src/Search';
 import { guessMode, askKind, readFeedback, readNote, wantsAdd } from './src/ask';
@@ -237,6 +237,7 @@ function AppMain() {
       } catch (e) {}
     });
     loadAlarms();
+    loadRemind();
     setAlarmNotice(n => setDid({ title: n.title, sub: n.sub, actions: n.alarm ? [{ label: 'Undo', onPress: () => { cancelAlarm(n.alarm.id); setDid(null); } }] : [] }));
     AsyncStorage.getItem(WORK_STORE).then(v => {
       if (!v) return;
@@ -407,6 +408,16 @@ function AppMain() {
     }, 1500);
     return () => clearTimeout(t);
   }, [session, events, tasks]);
+  // Once: say what reminders are before iOS asks to allow notifications.
+  useEffect(() => {
+    if (!session) return undefined;
+    const t = setTimeout(async () => {
+      if (menuOpen() || !(await shouldOfferRemind())) return;
+      markRemindAsked();
+      openMenu('Reminders', [{ label: 'Turn on reminders', onPress: () => askRemindPerm() }, { label: 'Not now', onPress: () => {} }], 'Get a banner and a sound 15 minutes before each appointment and each task with a time. Your iPhone will ask you to allow notifications. You can change this in Settings > Reminders.');
+    }, 6000);
+    return () => clearTimeout(t);
+  }, [session]);
 
   useEffect(() => {
     if (!session || alertedRef.current || events.length === 0) return;

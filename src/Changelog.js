@@ -3,6 +3,12 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.137', d: 'Dec 16, 2026', items: [
+    'Reminders before things start. Every appointment and every task with a time sends a banner with a sound 15 minutes before it starts. If you set a getting-ready time, you also get a "Time to get ready" reminder then.',
+    'Settings > Reminders lets you turn them on or off, pick how early they come (5, 10, 15, 30 or 60 minutes) and turn the sound off.',
+    'Hold a task or appointment and pick Remind me to choose a different time just for it, or no reminder. Items with an alarm get the alarm instead of a reminder.',
+    'The first time, the app explains reminders before your iPhone asks to allow notifications. Moving, finishing or deleting an item updates its reminder.',
+  ] },
   { v: 'v0.0.136', d: 'Dec 16, 2026', items: [
     'Alarms. Hold a task or appointment that has a time and pick Set an alarm. Or type in the bar, like "alarm 6 AM tomorrow", "wake me up at 5:30" or "set an alarm for 7 to take meds".',
     'On iOS 26 or later, with the next build of the app, these are real iPhone alarms. They ring like the Clock app, even on silent or in a Focus. Until then, and in Expo Go, they come as reminders.',

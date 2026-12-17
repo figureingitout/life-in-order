@@ -1,3 +1,6 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { alarmFor, onAlarms } from './Alarms';
+
 let N = null;
 try {
   N = require('expo-notifications');
@@ -39,48 +42,119 @@ export const endedNoOutcome = events => {
   });
 };
 
+// Reminder settings: on, minutes before, sound, and per-item choices ({ 'event:12': 30, 'task:5': 'none' }).
+const STORE = 'life_in_order_reminders';
+const ASKED = 'life_in_order_reminders_asked';
+export const LEADS = [5, 10, 15, 30, 60];
+let prefs = { on: true, lead: 15, sound: true, items: {} };
+const subs = new Set();
+export const onRemind = f => {
+  subs.add(f);
+  f(prefs);
+  return () => subs.delete(f);
+};
+export const remindPrefs = () => prefs;
+export const loadRemind = async () => {
+  try {
+    const v = JSON.parse((await AsyncStorage.getItem(STORE)) || 'null');
+    if (v) prefs = { ...prefs, ...v, items: { ...(v.items || {}) } };
+  } catch (e) {}
+  subs.forEach(f => f(prefs));
+  resync();
+};
+export const setRemind = p => {
+  prefs = { ...prefs, ...p };
+  AsyncStorage.setItem(STORE, JSON.stringify(prefs));
+  subs.forEach(f => f(prefs));
+  resync();
+};
+// For one task or appointment: 'none', 0 (at the start) or minutes before. null goes back to the default.
+export const remindFor = key => (prefs.items[key] == null ? null : prefs.items[key]);
+export const setRemindFor = (key, v) => {
+  const items = { ...prefs.items };
+  if (v == null) delete items[key];
+  else items[key] = v;
+  setRemind({ items });
+};
+export const leadText = v => (v === 'none' ? 'No reminder' : v === 0 ? 'At the start' : v >= 60 ? v / 60 + (v === 60 ? ' hour' : ' hours') + ' before' : v + ' min before');
+
+// 'granted', 'denied', 'ask' (not asked yet) or 'missing'
+export const remindPerm = async () => {
+  if (!setup()) return 'missing';
+  try {
+    const p = await N.getPermissionsAsync();
+    return p.status === 'granted' ? 'granted' : p.status === 'denied' || p.canAskAgain === false ? 'denied' : 'ask';
+  } catch (e) {
+    return 'missing';
+  }
+};
+export const askRemindPerm = async () => {
+  AsyncStorage.setItem(ASKED, '1');
+  if (!setup()) return 'missing';
+  try {
+    const p = await N.requestPermissionsAsync({ ios: { allowAlert: true, allowSound: true, allowBadge: false } });
+    resync();
+    return p.status === 'granted' ? 'granted' : 'denied';
+  } catch (e) {
+    return 'missing';
+  }
+};
+// True once, when the app should explain reminders before iOS asks.
+export const shouldOfferRemind = async () => {
+  if (!prefs.on || (await AsyncStorage.getItem(ASKED))) return false;
+  return (await remindPerm()) === 'ask';
+};
+export const markRemindAsked = () => AsyncStorage.setItem(ASKED, '1');
+
 const PREFIX = 'lio|';
 const WEEK = 7 * 24 * 3600 * 1000;
+const MAX = 60; // iOS keeps at most 64 waiting notifications.
 
 // What should be scheduled right now. The id holds everything about the reminder, so any change gives a new id.
-const wanted = (events, tasks) => {
+const wanted = (events, tasks, room) => {
   const now = Date.now();
   const items = [];
   const add = (at, title, body) => {
     const t = at.getTime();
-    if (t > now && t < now + WEEK) items.push({ id: PREFIX + t + '|' + title + '|' + body, at, title, body });
+    if (t > now && t < now + WEEK) items.push({ id: PREFIX + t + '|' + title + '|' + body + '|' + (prefs.sound ? 's' : 'q'), at, title, body });
+  };
+  const before = (key, start, title, word, prep) => {
+    if (!prefs.on || alarmFor(key)) return;
+    const own = remindFor(key);
+    if (own === 'none') return;
+    const lead = own == null ? prefs.lead : own;
+    add(new Date(start.getTime() - lead * 60000), lead === 0 ? title + ' is starting' : title + ' in ' + leadText(lead).replace(' before', ''), word + ' ' + clock(start) + '.');
+    if (prep && prep > lead) add(new Date(start.getTime() - prep * 60000), 'Time to get ready for ' + title, word + ' ' + clock(start) + '. You planned ' + leadText(prep).replace(' before', '') + ' to get ready.');
   };
   (events || []).forEach(e => {
     if (!e.start_time || e.status) return;
     const start = parse(e.event_date, e.start_time);
     const end = new Date(start.getTime() + (e.duration_min || 60) * 60000);
-    const lead = Math.max(15, e.prep_min || 0);
-    add(new Date(start.getTime() - lead * 60000), e.title + ' is coming up', 'Starts at ' + clock(start) + (e.prep_min ? '. Time to start prepping.' : '.'));
+    before('event:' + e.id, start, e.title, 'Starts at', e.prep_min);
     add(new Date(end.getTime() + 10 * 60000), 'Did you make it to ' + e.title + '?', 'Open Life In Order and mark it Completed or Missed.');
   });
   (tasks || []).forEach(t => {
     if (t.done || !t.due_date || !t.start_time) return;
-    const start = parse(t.due_date, t.start_time);
-    const lead = Math.max(10, t.prep_min || 0);
-    add(new Date(start.getTime() - lead * 60000), t.title + ' is coming up', 'Planned for ' + clock(start) + (t.prep_min ? '. Time to get ready.' : '.'));
+    before('task:' + t.id, parse(t.due_date, t.start_time), t.title, 'Planned for', t.prep_min);
   });
-  return items.sort((a, b) => a.at - b.at).slice(0, 60);
+  return items.sort((a, b) => a.at - b.at).slice(0, room);
 };
 
 const sync = async (events, tasks) => {
   if (!setup()) return 'missing';
   try {
-    let perm = await N.getPermissionsAsync();
-    if (perm.status !== 'granted') perm = await N.requestPermissionsAsync();
+    const perm = await N.getPermissionsAsync();
     if (perm.status !== 'granted') return 'denied';
-    const want = new Map(wanted(events, tasks).map(x => [x.id, x]));
-    const have = new Set((await N.getAllScheduledNotificationsAsync()).map(x => x.identifier));
+    const all = await N.getAllScheduledNotificationsAsync();
     // Alarms the user set are kept; only this list's own reminders are replaced.
-    for (const id of have) if (!id.startsWith('alarm|') && !want.has(id)) await N.cancelScheduledNotificationAsync(id);
+    const alarms = all.filter(x => x.identifier.startsWith('alarm|')).length;
+    const want = new Map(wanted(events, tasks, Math.max(0, MAX - alarms)).map(x => [x.id, x]));
+    const have = new Set(all.map(x => x.identifier).filter(id => !id.startsWith('alarm|')));
+    for (const id of have) if (!want.has(id)) await N.cancelScheduledNotificationAsync(id);
     const type = N.SchedulableTriggerInputTypes && N.SchedulableTriggerInputTypes.DATE ? N.SchedulableTriggerInputTypes.DATE : 'date';
     for (const it of want.values()) {
       if (have.has(it.id)) continue;
-      await N.scheduleNotificationAsync({ identifier: it.id, content: { title: it.title, body: it.body, sound: true }, trigger: { type, date: it.at } });
+      await N.scheduleNotificationAsync({ identifier: it.id, content: { title: it.title, body: it.body, sound: prefs.sound ? 'default' : false, interruptionLevel: 'timeSensitive' }, trigger: { type, date: it.at } });
     }
     return 'ok';
   } catch (e) {
@@ -90,7 +164,13 @@ const sync = async (events, tasks) => {
 
 // One at a time, so two updates can never add the same reminder twice.
 let last = Promise.resolve();
+let lastLists = null;
 export const syncAlerts = (events, tasks) => {
+  lastLists = [events, tasks];
   last = last.then(() => sync(events, tasks));
   return last;
 };
+const resync = () => {
+  if (lastLists) syncAlerts(lastLists[0], lastLists[1]);
+};
+onAlarms(() => resync());

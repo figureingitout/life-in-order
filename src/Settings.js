@@ -7,6 +7,7 @@ import { Group, Row, SwitchRow } from './Group';
 import { TimeWheels } from './Wheel';
 import { WorkSettings } from './Work';
 import { onAlarms, realAlarms, alarmWhen, cancelAlarm } from './Alarms';
+import { onRemind, remindPrefs, setRemind, remindPerm, askRemindPerm, LEADS } from './Alerts';
 import { WEEKDAYS, CAPS } from './util';
 
 export const REC_ASK_KEY = 'life_in_order_rec_confirm';
@@ -79,6 +80,31 @@ export function availHours(hrs, ds, cap) {
     mins -= Math.max(0, b - a);
   }
   return Math.max(0, mins) / 60;
+}
+
+function RemindSettings() {
+  const [p, setP] = useState(remindPrefs());
+  const [perm, setPerm] = useState('granted');
+  useEffect(() => onRemind(setP), []);
+  useEffect(() => {
+    remindPerm().then(setPerm);
+  }, []);
+  const turn = async v => {
+    setRemind({ on: v });
+    if (v && perm === 'ask') setPerm(await askRemindPerm());
+  };
+  const note = perm === 'denied' ? 'Notifications are off for Life In Order. To get reminders, allow them in the iPhone Settings app, under Notifications.' : perm === 'missing' ? 'Reminders are not available here.' : p.on ? 'A banner before each appointment and each task with a time. Hold an item to change it just for that one.' : 'Off. You will not get banners before things start.';
+  return (
+    <Group title='Reminders' note={note}>
+      <SwitchRow label='Remind me before things start' value={!!p.on} onChange={turn} />
+      {p.on && (
+        <View style={{ paddingVertical: 8 }}>
+          <Segmented items={LEADS.map(v => ({ id: v, label: v === 60 ? '1 h' : v + ' min' }))} value={p.lead} onChange={v => setRemind({ lead: v })} />
+        </View>
+      )}
+      {p.on && <SwitchRow label='Play a sound' value={!!p.sound} onChange={v => setRemind({ sound: v })} />}
+    </Group>
+  );
 }
 
 function AlarmList() {
@@ -202,6 +228,8 @@ export default function Settings({ work, setWork, hrs, setHrs, themeMode, setThe
       </Group>
 
       <WorkSettings work={work} setWork={setWork} />
+
+      <RemindSettings />
 
       <AlarmList />
 

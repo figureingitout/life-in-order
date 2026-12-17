@@ -10,6 +10,9 @@
       "supportsTablet": false,
       "bundleIdentifier": "com.figureingitout.lifeinorder",
       "buildNumber": "1",
+      "entitlements": {
+        "com.apple.developer.usernotifications.time-sensitive": true
+      },
       "infoPlist": {
         "NSAlarmKitUsageDescription": "Life In Order sets the alarms you ask for. For example, an alarm at the start of an appointment."
       },
