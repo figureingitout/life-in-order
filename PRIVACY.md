@@ -59,4 +59,4 @@ Life In Order is not made for children under 13, and the AI features are for adu
 
 ## Changes and questions
 
-If this policy changes, the date at the top changes too. To ask a question, use Send feedback in the app's Settings.
+If this policy changes, the date at the top changes too. To ask a question, email builtbycommonsense@gmail.com or use Send feedback in the app's Settings.

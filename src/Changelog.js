@@ -3,6 +3,9 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.128', d: 'Dec 16, 2026', items: [
+    'Email support is in Settings, under About. The address is in the privacy policy too.',
+  ] },
   { v: 'v0.0.127', d: 'Dec 16, 2026', items: [
     'Getting ready for the App Store. The app asks once before anything is sent to Google\'s AI, and says what is sent. Use AI in Settings turns it on or off.',
     'Delete account is in Settings, under Sign out. It starts working once the server part is switched on.',

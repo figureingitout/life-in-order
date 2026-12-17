@@ -2,9 +2,9 @@
 
 Ready in the app since v0.0.127: AI permission screen and off switch, delete account, privacy policy, About section, app icon, opening screen, permission wording, and build settings.
 
-## 1. Answer these three
+## 1. Answer these
 - [ ] **Delete account:** say yes to switching on the server part (the delete-account function in Supabase). Until then the button says it is not switched on. Apple requires it to work.
-- [ ] **Support email:** which address should the public see? It goes in Settings and on the store page.
+- [x] **Support email:** builtbycommonsense@gmail.com. It is in Settings and the privacy policy. Put it on the store page too.
 - [ ] **AI for Apple's reviewers:** AI only works on your account right now. Everyone else must paste their own Google key. Pick one:
   - **A. Reviewer account (suggested first):** one extra account gets AI on your key. Cheapest. Other people still need their own key.
   - **B. AI for everyone, with a daily limit:** nicer for real users, but you pay for their use.
