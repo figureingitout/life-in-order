@@ -15,6 +15,7 @@ import Recorder from './src/Recorder';
 import SwipeSheet from './src/SwipeSheet';
 import MonthSheet from './src/MonthSheet';
 import TeamList from './src/TeamList';
+import AiUsage from './src/AiUsage';
 import { Bell, ReminderSheet, dueCount } from './src/Reminders';
 import { MenuHost, menuOpen, holdTask, holdEvent, openMenu } from './src/HoldMenu';
 import { loadAlarms, setAlarmNotice, setAlarm, cancelAlarm, readAlarm, alarmWhen, syncItemAlarms } from './src/Alarms';
@@ -1760,6 +1761,7 @@ function AppMain() {
           <Group title='AI' note={aiOk === 'yes' ? 'Google Gemini sorts what you add, answers questions, writes transcripts and reads photos.' : siriToken ? 'Off in the app. Your Siri shortcut may still use AI. To stop that, remove its key under Siri.' : 'Off. Nothing is sent to Google.'}>
             <SwitchRow label='Use AI' value={aiOk === 'yes'} onChange={v => (!v ? answerAi('no') : recState.rec ? setErr('Stop the recording first, then turn AI on.') : setAiOk('ask'))} />
             {aiOk === 'yes' && <Fold label='Gemini key' value={geminiKey ? 'Saved' : ''}><KeyCard {...keyProps} /></Fold>}
+            {aiOk === 'yes' && <AiUsage supabase={supabase} />}
           </Group>
           <Group title='Connections'>
             <Fold label='Phone calendar' value={feedToken ? 'On' : 'Off'}><PhoneCalendarCard feedToken={feedToken} feedUrl={feedUrl} createFeed={createFeed} resetFeed={resetFeed} /></Fold>

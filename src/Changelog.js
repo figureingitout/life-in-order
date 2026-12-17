@@ -3,6 +3,10 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.140', d: 'Dec 16, 2026', items: [
+    'Settings > AI now shows AI usage today: how many AI requests the app made, by feature, and whether Google said the limit was reached.',
+    'Google doesn\'t tell apps how much is left, so this shows what Life In Order used. It also says when the free limit resets on your clock, and links to your limits at Google AI Studio.',
+  ] },
   { v: 'v0.0.139', d: 'Dec 16, 2026', items: [
     'Team list. Open the Delegate / limit box and tap Team list, or type "for the team: fix the back fence" in the bar.',
     'Each item has what needs doing, your notes, who is doing it, a due day and photos. Take a photo or choose one.',
