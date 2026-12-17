@@ -42,6 +42,60 @@ export const setDay = (work, ds, val) => {
   return { ...work, over };
 };
 
+const DAY_NAMES = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+const toMin = v => {
+  const m = /^(\d{1,2}):(\d{2})/.exec(String(v || ''));
+  if (!m) return null;
+  const n = Number(m[1]) * 60 + Number(m[2]);
+  return n >= 0 && n <= 1440 ? n : null;
+};
+const range = (a, b) => (a === b ? shortT(a) : shortT(a) + '-' + shortT(b)).replace(/ AM-(.+ AM)/, '-$1').replace(/ PM-(.+ PM)/, '-$1');
+// Applies what the AI read, e.g. [{ weekday: 'monday', start: '08:00', end: '17:00' }, { date: '2026-12-25', off: true }].
+// Returns { work, said } or null when nothing usable came back.
+export const readWork = (work, list) => {
+  let next = { ...work, on: true, days: { ...work.days } };
+  const week = {};
+  const dated = [];
+  (list || []).forEach(x => {
+    if (!x) return;
+    const off = !!x.off;
+    const start = toMin(x.start);
+    const end = toMin(x.end);
+    if (!off && (start == null || end == null || end <= start)) return;
+    const val = off ? { off: true } : { start, end };
+    if (x.weekday) {
+      const d = DAY_NAMES.indexOf(String(x.weekday).toLowerCase().trim());
+      if (d < 0) return;
+      next.days[d] = off ? { ...next.days[d], on: false } : { on: true, start, end };
+      week[d] = val;
+    } else if (/^\d{4}-\d{2}-\d{2}$/.test(String(x.date || ''))) {
+      next = setDay(next, x.date, val);
+      dated.push([x.date, val]);
+    }
+  });
+  const order = [1, 2, 3, 4, 5, 6, 0].filter(d => week[d]);
+  if (!order.length && !dated.length) return null;
+  const say = v => (v.off ? 'off' : range(v.start, v.end));
+  const parts = [];
+  let run = [];
+  const flush = () => {
+    if (!run.length) return;
+    const a = WEEKDAYS[run[0]].slice(0, 3);
+    const b = WEEKDAYS[run[run.length - 1]].slice(0, 3);
+    parts.push((run.length === 1 ? a : run.length === 2 ? a + ', ' + b : a + '-' + b) + ' ' + say(week[run[0]]));
+    run = [];
+  };
+  order.forEach((d, i) => {
+    const prev = run[run.length - 1];
+    const linked = run.length && [1, 2, 3, 4, 5, 6, 0].indexOf(d) === [1, 2, 3, 4, 5, 6, 0].indexOf(prev) + 1 && say(week[d]) === say(week[prev]);
+    if (!linked) flush();
+    run.push(d);
+  });
+  flush();
+  dated.sort((a, b) => (a[0] < b[0] ? -1 : 1)).forEach(([ds, v]) => parts.push(WEEKDAYS[fromStr(ds).getDay()].slice(0, 3) + ' ' + niceDate(ds) + ' ' + say(v)));
+  return { work: next, said: parts.join('; ') };
+};
+
 export function WorkSettings({ work, setWork }) {
   const [edit, setEdit] = useState(null); // { d, f }
   const updDay = (d, p) => setWork({ ...work, days: { ...work.days, [d]: { ...work.days[d], ...p } } });

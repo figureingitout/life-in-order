@@ -15,7 +15,7 @@ import Recorder from './src/Recorder';
 import SwipeSheet from './src/SwipeSheet';
 import MonthSheet from './src/MonthSheet';
 import { MenuHost, menuOpen, holdTask, holdEvent, openMenu } from './src/HoldMenu';
-import { WORK_STORE, mergeWork, workWin, setDay, WorkDaySheet } from './src/Work';
+import { WORK_STORE, mergeWork, workWin, setDay, readWork, WorkDaySheet } from './src/Work';
 import TaskRow from './src/TaskRow';
 import Toast from './src/Toast';
 import { Group, Row, Fold, SwitchRow } from './src/Group';
@@ -737,6 +737,11 @@ function AppMain() {
     };
     if (geminiKey) opts.headers = { 'x-gemini-key': geminiKey };
     const { data, error } = await callAI(supabase, 'ai-sort', opts);
+    if (route && !error && data && data.kind === 'work' && Array.isArray(data.work) && data.work.length) {
+      setCapBusy(false);
+      clearDraft();
+      return barWork(data.work, body);
+    }
     if (route && !error && data && ['feedback', 'question', 'search', 'note'].includes(data.kind)) {
       setCapBusy(false);
       clearDraft();
@@ -1235,6 +1240,22 @@ function AppMain() {
     }
     setDropMsg('');
     return setDid({ title: 'Saved as feedback. Thanks!', sub: fb.body, actions: [{ label: 'Make it a task', onPress: () => captureNote(text, false) }] });
+  };
+  // Work hours typed in the bar, as the AI read them.
+  const barWork = (list, text) => {
+    const before = work;
+    const next = readWork(before, list);
+    if (!next) {
+      capDraft.current = text;
+      setBarKey(n => n + 1);
+      return setErr('I could not tell which days or hours you meant. You can set work hours in Settings, under Work.');
+    }
+    setWork(next.work);
+    return setDid({
+      title: 'Work set: ' + next.said,
+      sub: text,
+      actions: [{ label: 'Undo', onPress: () => { setWork(before); setDid(null); } }],
+    });
   };
   const barNote = async text => {
     setCapBusy(true);

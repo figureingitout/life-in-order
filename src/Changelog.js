@@ -3,6 +3,10 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.135', d: 'Dec 16, 2026', items: [
+    'You can now set your work hours by typing them in the bar, like "I work Monday to Friday 8 to 5" or "I am off this Friday". It shows what it set, with Undo.',
+    'The AI that sorts what you type and answers questions now uses a stronger Google model, so it should understand you better.',
+  ] },
   { v: 'v0.0.134', d: 'Dec 16, 2026', items: [
     'Work hours. Turn them on in Settings, under Work, and set the times for each weekday. Monday to Friday, 8 AM to 5 PM, is filled in to start.',
     'Each day shows your work hours as a light blue band behind the hours. You can still put tasks and appointments in it.',
