@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, Pressable, Modal } from 'react-native';
 import { buzzLift } from './haptics';
+import { alarmMenuItem } from './Alarms';
 
 // One menu for the whole app. Holding an item opens it, and so do its three dots.
 let show = null;
@@ -17,10 +18,12 @@ export const holdMenu = (title, items) => {
 export const holdTask = (t, { onEdit, onToggle, onDelete }) => holdMenu(t.title, [
   { label: t.done ? 'Reopen' : 'Mark as done', onPress: onToggle },
   { label: 'Edit', onPress: onEdit },
+  alarmMenuItem('task', t),
   { label: 'Delete', danger: true, onPress: onDelete },
 ]);
 export const holdEvent = (e, { onEdit, onDelete }) => holdMenu(e.title, [
   { label: 'Edit', onPress: onEdit },
+  alarmMenuItem('event', e),
   { label: 'Delete', danger: true, onPress: onDelete },
 ]);
 

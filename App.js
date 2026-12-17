@@ -15,6 +15,7 @@ import Recorder from './src/Recorder';
 import SwipeSheet from './src/SwipeSheet';
 import MonthSheet from './src/MonthSheet';
 import { MenuHost, menuOpen, holdTask, holdEvent, openMenu } from './src/HoldMenu';
+import { loadAlarms, setAlarmNotice, setAlarm, cancelAlarm, readAlarm, alarmWhen, syncItemAlarms } from './src/Alarms';
 import { WORK_STORE, mergeWork, workWin, setDay, readWork, WorkDaySheet } from './src/Work';
 import TaskRow from './src/TaskRow';
 import Toast from './src/Toast';
@@ -235,6 +236,8 @@ function AppMain() {
         setHrsState(mergeHours(JSON.parse(v)));
       } catch (e) {}
     });
+    loadAlarms();
+    setAlarmNotice(n => setDid({ title: n.title, sub: n.sub, actions: n.alarm ? [{ label: 'Undo', onPress: () => { cancelAlarm(n.alarm.id); setDid(null); } }] : [] }));
     AsyncStorage.getItem(WORK_STORE).then(v => {
       if (!v) return;
       try {
@@ -400,6 +403,7 @@ function AppMain() {
     if (!session) return undefined;
     const t = setTimeout(() => {
       syncAlerts(events, tasks);
+      syncItemAlarms(tasks, events);
     }, 1500);
     return () => clearTimeout(t);
   }, [session, events, tasks]);
@@ -1257,6 +1261,26 @@ function AppMain() {
       actions: [{ label: 'Undo', onPress: () => { setWork(before); setDid(null); } }],
     });
   };
+  // "alarm 6 AM tomorrow" typed in the bar.
+  const barAlarm = async text => {
+    const r = readAlarm(text);
+    if (!r) {
+      capDraft.current = text;
+      setBarKey(n => n + 1);
+      return setErr('Say when, like "alarm 6:30 AM tomorrow" or "alarm in 20 minutes".');
+    }
+    const a = await setAlarm({ at: r.at, title: r.title, key: null });
+    if (a.err) {
+      capDraft.current = text;
+      setBarKey(n => n + 1);
+      return setErr(a.err);
+    }
+    return setDid({
+      title: (a.kind === 'alarm' ? 'Alarm set for ' : 'Reminder set for ') + alarmWhen(a.at),
+      sub: a.kind === 'alarm' ? a.title : a.title + '. A real alarm needs the new build of the app, so this comes as a reminder.',
+      actions: [{ label: 'Undo', onPress: () => { cancelAlarm(a.id); setDid(null); } }],
+    });
+  };
   const barNote = async text => {
     setCapBusy(true);
     const r = await supabase.from('life_notes').insert({ body: readNote(text) }).select().single();
@@ -1283,6 +1307,7 @@ function AppMain() {
     Keyboard.dismiss();
     if (mode === 'feedback') return barFeedback(text);
     if (mode === 'note') return barNote(text);
+    if (mode === 'alarm') return barAlarm(text);
     if (mode === 'find') {
       setSearchQ(text);
       return setSearchOpen(true);

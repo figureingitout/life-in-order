@@ -10,6 +10,9 @@
       "supportsTablet": false,
       "bundleIdentifier": "com.figureingitout.lifeinorder",
       "buildNumber": "1",
+      "infoPlist": {
+        "NSAlarmKitUsageDescription": "Life In Order sets the alarms you ask for. For example, an alarm at the start of an appointment."
+      },
       "config": {
         "usesNonExemptEncryption": false
       }
@@ -34,6 +37,7 @@
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
+      "react-native-ios-alarmkit",
       [
         "expo-audio",
         {

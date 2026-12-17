@@ -3,6 +3,11 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.136', d: 'Dec 16, 2026', items: [
+    'Alarms. Hold a task or appointment that has a time and pick Set an alarm. Or type in the bar, like "alarm 6 AM tomorrow", "wake me up at 5:30" or "set an alarm for 7 to take meds".',
+    'On iOS 26 or later, with the next build of the app, these are real iPhone alarms. They ring like the Clock app, even on silent or in a Focus. Until then, and in Expo Go, they come as reminders.',
+    'Your alarms are listed in Settings, under Alarms, where you can remove them. Hold the item again to remove its alarm. If you move or finish the item, its alarm moves or goes away too.',
+  ] },
   { v: 'v0.0.135', d: 'Dec 16, 2026', items: [
     'You can now set your work hours by typing them in the bar, like "I work Monday to Friday 8 to 5" or "I am off this Friday". It shows what it set, with Undo.',
     'The AI that sorts what you type and answers questions now uses a stronger Google model, so it should understand you better.',

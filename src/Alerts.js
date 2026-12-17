@@ -75,7 +75,8 @@ const sync = async (events, tasks) => {
     if (perm.status !== 'granted') return 'denied';
     const want = new Map(wanted(events, tasks).map(x => [x.id, x]));
     const have = new Set((await N.getAllScheduledNotificationsAsync()).map(x => x.identifier));
-    for (const id of have) if (!want.has(id)) await N.cancelScheduledNotificationAsync(id);
+    // Alarms the user set are kept; only this list's own reminders are replaced.
+    for (const id of have) if (!id.startsWith('alarm|') && !want.has(id)) await N.cancelScheduledNotificationAsync(id);
     const type = N.SchedulableTriggerInputTypes && N.SchedulableTriggerInputTypes.DATE ? N.SchedulableTriggerInputTypes.DATE : 'date';
     for (const it of want.values()) {
       if (have.has(it.id)) continue;
