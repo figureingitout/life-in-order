@@ -54,7 +54,7 @@ export default function Search({ supabase, tasks, events, notes, onPick, initial
   return (
     <View style={{ flexShrink: 1 }}>
       <View style={{ paddingHorizontal: 16, paddingTop: 8 }}>
-        <Input autoFocus={!initial} autoCorrect={false} clearButtonMode='while-editing' returnKeyType='search' style={[s.input, { marginBottom: 8 }]} placeholder='Search everything' placeholderTextColor='#8693a8' value={q} onChangeText={setQ} />
+        <Input autoFocus={!initial} autoCorrect={false} clearButtonMode='while-editing' returnKeyType='search' style={[s.input, { marginBottom: 8 }]} placeholder='Search everything' placeholderTextColor='#b2b8c1' value={q} onChangeText={setQ} />
       </View>
       <ScrollView style={{ flexShrink: 1 }} contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 24, minHeight: 260 }} keyboardShouldPersistTaps='handled' keyboardDismissMode='on-drag'>
         {!on && <Text style={s.muted}>Type at least 2 letters.</Text>}
@@ -62,9 +62,9 @@ export default function Search({ supabase, tasks, events, notes, onPick, initial
         {groups.map(g => (
           <View key={g.kind} style={{ marginBottom: 14 }}>
             <Text style={[s.small, { marginBottom: 6, marginLeft: 4 }]}>{g.name + (g.list.length > MAX ? ' (first ' + MAX + ' of ' + g.list.length + ')' : '')}</Text>
-            <View style={{ backgroundColor: '#172133', borderRadius: 14, paddingHorizontal: 14 }}>
+            <View style={{ backgroundColor: '#36393f', borderRadius: 14, paddingHorizontal: 14 }}>
               {g.list.slice(0, MAX).map((x, i) => (
-                <Pressable key={x.id} onPress={() => onPick(g.kind, x)} accessibilityRole='button' style={[{ minHeight: 52, justifyContent: 'center', paddingVertical: 8 }, i > 0 && { borderTopWidth: 1, borderTopColor: '#2a3a52' }]}>
+                <Pressable key={x.id} onPress={() => onPick(g.kind, x)} accessibilityRole='button' style={[{ minHeight: 52, justifyContent: 'center', paddingVertical: 8 }, i > 0 && { borderTopWidth: 1, borderTopColor: '#585d66' }]}>
                   <Text style={s.body} numberOfLines={1}>{g.title(x)}</Text>
                   <Text style={s.small} numberOfLines={1}>{g.sub(x)}</Text>
                 </Pressable>

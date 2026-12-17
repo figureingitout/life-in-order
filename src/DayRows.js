@@ -42,7 +42,7 @@ export default function DayRows({
     const st = e.status;
     return (
       <SwipeRow key={'e' + e.id} onDelete={() => onDeleteEvent && onDeleteEvent(e)}>
-        <Pressable onPress={() => onEditEvent(e)} style={[s.event, { marginBottom: 6 }, st === 'completed' && { opacity: 0.7 }, st === 'missed' && { borderLeftWidth: 4, borderLeftColor: '#ff6b6b' }]}>
+        <Pressable onPress={() => onEditEvent(e)} style={[s.event, { marginBottom: 6 }, st === 'completed' && { opacity: 0.7 }, st === 'missed' && { borderLeftWidth: 4, borderLeftColor: '#ff8a8a' }]}>
           <Text style={[s.body, st === 'completed' && s.done]}>{e.title}</Text>
           <Text style={[s.small, st === 'missed' && { color: '#ff9797' }]}>{rangeStr(e.start_time, e.duration_min) + (st === 'completed' ? ' - Completed' : st === 'missed' ? ' - Missed' : '')}</Text>
         </Pressable>
@@ -69,7 +69,7 @@ export default function DayRows({
           return (
             <View
               key={ds + '-' + m}
-              style={[s.hourRow, { height: undefined, minHeight: 56 }, !av && { opacity: 0.4 }, hotSlot === m && { backgroundColor: '#243b39' }]}
+              style={[s.hourRow, { height: undefined, minHeight: 56 }, !av && { opacity: 0.4 }, hotSlot === m && { backgroundColor: '#345249' }]}
               onLayout={ev => {
                 if (slotApi) slotApi.current.rows[m] = { y: ev.nativeEvent.layout.y, h: ev.nativeEvent.layout.height };
                 if (m !== tgt || scrolledRef.current) return;

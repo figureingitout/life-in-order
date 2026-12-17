@@ -209,7 +209,7 @@ export default function Photos({ visible, supabase, userId, geminiKey, onChanged
 
       {!form && !busy && <View style={s.row}><Btn solid label='Add photo' onPress={() => setForm(true)} /></View>}
       {(form || !!busy) && <View style={s.card}>
-        <Input style={[s.input, { marginTop: 6 }]} value={note} onChangeText={setNote} placeholder='Note (optional)' placeholderTextColor='#8693a8' maxLength={300} returnKeyType='done' />
+        <Input style={[s.input, { marginTop: 6 }]} value={note} onChangeText={setNote} placeholder='Note (optional)' placeholderTextColor='#b2b8c1' maxLength={300} returnKeyType='done' />
         <SwitchRow label='Secret' value={secret} onChange={setSecret} />
         {secret && <Text style={[s.small, { marginBottom: 6 }]}>Hidden until you tap Show. The AI reads the text but makes no suggestions.</Text>}
         {busy ? (
@@ -250,14 +250,14 @@ export default function Photos({ visible, supabase, userId, geminiKey, onChanged
               <View style={{ marginTop: 8 }}>
                 {p.secret && (
                   <View style={s.row}>
-                    <Btn solid={!hidden} label={hidden ? 'Show secret' : 'Hide'} color='#b8c5d8' onPress={() => reveal(p)} />
+                    <Btn solid={!hidden} label={hidden ? 'Show secret' : 'Hide'} color='#d2d6dc' onPress={() => reveal(p)} />
                   </View>
                 )}
                 {hidden ? (
                   <Text style={s.small}>Hidden. Tap Show secret to see the picture and text.</Text>
                 ) : (
                   <View>
-                    {!!url && <Image source={{ uri: url }} style={{ width: '100%', height: 260, borderRadius: 10, backgroundColor: '#10151f' }} resizeMode='contain' />}
+                    {!!url && <Image source={{ uri: url }} style={{ width: '100%', height: 260, borderRadius: 10, backgroundColor: '#1d1f22' }} resizeMode='contain' />}
                     {!!p.note && <Text style={[s.small, { marginTop: 8 }]}>{'Note: ' + p.note}</Text>}
                     {!!p.summary && <Text style={s.body}>{p.summary}</Text>}
                     {!!p.extracted_text && (
@@ -276,7 +276,7 @@ export default function Photos({ visible, supabase, userId, geminiKey, onChanged
                     <Text style={s.small}>{(sg.kind === 'event' && sg.due_date ? 'Appointment' : 'Task - ' + sg.quadrant + ' - ' + sg.area) + (sg.due_date ? ' - ' + niceDate(sg.due_date) : '') + (sg.start_time ? ' - ' + rangeStr(sg.start_time, sg.duration_min || 60) : '')}</Text>
                     {!!sg.reason && <Text style={s.small}>{sg.reason}</Text>}
                     <View style={[s.row, { justifyContent: 'flex-end' }]}>
-                      <Btn label='Skip' color='#b8c5d8' onPress={() => dropSuggestion(p, sg.key)} />
+                      <Btn label='Skip' color='#d2d6dc' onPress={() => dropSuggestion(p, sg.key)} />
                       <Btn solid label='Add' onPress={() => approve(p, sg)} />
                     </View>
                   </View>

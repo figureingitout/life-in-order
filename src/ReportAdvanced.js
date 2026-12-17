@@ -24,10 +24,10 @@ const pull = async (supabase, table, cols) => {
 
 function Tile({ label, value, note }) {
   return (
-    <View accessible accessibilityLabel={label + ', ' + value + (note ? ', ' + note : '')} style={{ width: '48.5%', backgroundColor: '#172133', borderRadius: 14, padding: 14, marginBottom: 10 }}>
-      <Text style={{ color: '#b8c5d8', fontSize: 14 }}>{label}</Text>
+    <View accessible accessibilityLabel={label + ', ' + value + (note ? ', ' + note : '')} style={{ width: '48.5%', backgroundColor: '#36393f', borderRadius: 14, padding: 14, marginBottom: 10 }}>
+      <Text style={{ color: '#d2d6dc', fontSize: 14 }}>{label}</Text>
       <Text style={{ color: '#f5f7fb', fontSize: 28, fontWeight: '800', marginTop: 2 }}>{value}</Text>
-      <Text style={{ color: '#95a5bc', fontSize: 12, minHeight: 16 }}>{note}</Text>
+      <Text style={{ color: '#b4bac3', fontSize: 12, minHeight: 16 }}>{note}</Text>
     </View>
   );
 }
@@ -45,19 +45,19 @@ function Trend({ bars, size }) {
   const max = Math.max(1, ...bars.map(b => Math.max(b.added, b.done)));
   const x = sel == null ? null : bars[sel];
   const name = b => niceDate(b.a) + (size > 1 ? ' to ' + niceDate(b.b) : '');
-  const bar = (n, color) => <View style={{ flex: 1, maxWidth: 12, height: n > 0 ? Math.max(4, Math.round((n / max) * 100)) : 2, borderTopLeftRadius: 4, borderTopRightRadius: 4, backgroundColor: n > 0 ? color : '#2a3a52', marginHorizontal: 1 }} />;
+  const bar = (n, color) => <View style={{ flex: 1, maxWidth: 12, height: n > 0 ? Math.max(4, Math.round((n / max) * 100)) : 2, borderTopLeftRadius: 4, borderTopRightRadius: 4, backgroundColor: n > 0 ? color : '#585d66', marginHorizontal: 1 }} />;
   return (
     <View style={s.card}>
       <Text style={s.cardTitle}>Added and finished</Text>
       <View style={{ flexDirection: 'row', marginBottom: 8 }}>
-        <Key color='#95a5bc' label='Added' />
+        <Key color='#b4bac3' label='Added' />
         <Key color='#78e2c3' label='Finished' />
       </View>
       <View style={{ flexDirection: 'row' }}>
         {bars.map((b, i) => (
           <Pressable key={b.a} onPress={() => setSel(sel === i ? null : i)} accessibilityRole='button' accessibilityLabel={name(b) + ', ' + b.added + ' added, ' + b.done + ' finished'} style={{ flex: 1 }}>
-            <View style={{ height: 112, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'center', paddingHorizontal: 2, borderRadius: 8, backgroundColor: sel === i ? '#243b39' : 'transparent' }}>
-              {bar(b.added, '#95a5bc')}
+            <View style={{ height: 112, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'center', paddingHorizontal: 2, borderRadius: 8, backgroundColor: sel === i ? '#345249' : 'transparent' }}>
+              {bar(b.added, '#b4bac3')}
               {bar(b.done, '#78e2c3')}
             </View>
           </Pressable>
@@ -74,7 +74,7 @@ function Trend({ bars, size }) {
 
 function Busy({ grid }) {
   const max = Math.max(1, ...grid.map(g => Math.max(...g.days)));
-  const shade = n => (n === 0 ? '#0f1828' : '#78e2c3' + (n / max > 0.66 ? '66' : n / max > 0.33 ? '44' : '22'));
+  const shade = n => (n === 0 ? '#2c2e33' : '#78e2c3' + (n / max > 0.66 ? '66' : n / max > 0.33 ? '44' : '22'));
   const byDay = WEEKDAYS.map((d, i) => ({ d, n: grid.reduce((a, g) => a + g.days[i], 0) }));
   const top = byDay.reduce((a, b) => (b.n > a.n ? b : a));
   return (

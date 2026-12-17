@@ -35,7 +35,7 @@ export default function DragGrip({ text, task, onDragStart, onDragMove, onDragEn
   ).current;
   return (
     <View {...pan.panHandlers} accessible accessibilityLabel={'Drag ' + text} hitSlop={{ top: 6, bottom: 6 }} style={{ width: 44, height: 48, alignItems: 'center', justifyContent: 'center' }}>
-      <Text style={{ color: '#7e8ca1', fontSize: 24, lineHeight: 28 }}>{'\u2261'}</Text>
+      <Text style={{ color: '#b1b7c0', fontSize: 24, lineHeight: 28 }}>{'\u2261'}</Text>
     </View>
   );
 }

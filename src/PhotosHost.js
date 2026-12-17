@@ -13,6 +13,6 @@ export default function PhotosHost({ supabase, userId, geminiKey, onChanged, rel
   }, [supabase, uid]);
 
   if (!supabase) return <Text style={{ color: '#ff9797', marginTop: 8 }}>Photos could not start: no connection to the server.</Text>;
-  if (!uid) return <Text style={{ color: '#9fb0c8', marginTop: 8 }}>Loading...</Text>;
+  if (!uid) return <Text style={{ color: '#b5bbc4', marginTop: 8 }}>Loading...</Text>;
   return <Photos visible supabase={supabase} userId={uid} geminiKey={geminiKey} onChanged={onChanged} reloadTick={reloadTick} />;
 }

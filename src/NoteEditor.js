@@ -222,13 +222,13 @@ export default function NoteEditor({ supabase, note, folders, pinned, onPin, onS
   const sketchW = d ? Math.min(winW - 40, Math.round((240 * d.w) / d.h)) : 0;
   const tool = (key, label, onPress, on) => (
     <Pressable key={key} onPress={onPress} accessibilityRole='button' accessibilityLabel={label} style={{ flex: 1, minHeight: 50, alignItems: 'center', justifyContent: 'center' }}>
-      <Svg width={22} height={22} viewBox='0 0 24 24' color={on ? '#78e2c3' : '#b8c5d8'}>{ICONS[key]}</Svg>
-      <Text style={{ color: on ? '#78e2c3' : '#95a5bc', fontSize: 11, marginTop: 2 }}>{label}</Text>
+      <Svg width={22} height={22} viewBox='0 0 24 24' color={on ? '#78e2c3' : '#d2d6dc'}>{ICONS[key]}</Svg>
+      <Text style={{ color: on ? '#78e2c3' : '#b4bac3', fontSize: 11, marginTop: 2 }}>{label}</Text>
     </Pressable>
   );
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: '#0c1220' }}>
+    <SafeAreaView style={{ flex: 1, backgroundColor: '#26282c' }}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, minHeight: 50 }}>
           <Pressable onPress={close} accessibilityRole='button' accessibilityLabel='Back to notes' style={{ minHeight: 48, justifyContent: 'center', paddingHorizontal: 8 }}>
@@ -244,7 +244,7 @@ export default function NoteEditor({ supabase, note, folders, pinned, onPin, onS
         </View>
 
         <View style={{ flex: 1, paddingHorizontal: 20, width: '100%', maxWidth: 740, alignSelf: 'center' }}>
-          <Text style={{ color: warn ? '#ff9797' : '#95a5bc', fontSize: 12, textAlign: 'center', marginBottom: 6 }}>{warn || fullDate(note.at)}</Text>
+          <Text style={{ color: warn ? '#ff9797' : '#b4bac3', fontSize: 12, textAlign: 'center', marginBottom: 6 }}>{warn || fullDate(note.at)}</Text>
           <TextInput
             ref={titleRef}
             keyboardAppearance='dark'
@@ -257,7 +257,7 @@ export default function NoteEditor({ supabase, note, folders, pinned, onPin, onS
             multiline
             scrollEnabled={false}
             placeholder='Title'
-            placeholderTextColor='#8693a8'
+            placeholderTextColor='#b2b8c1'
             accessibilityLabel='Title'
             style={[{ color: '#f5f7fb', fontSize: 26, fontWeight: '800', padding: 0, paddingTop: 0, marginBottom: 8 }, WEB]}
           />
@@ -273,7 +273,7 @@ export default function NoteEditor({ supabase, note, folders, pinned, onPin, onS
             onBlur={() => setTyping(false)}
             multiline
             placeholder='Start writing'
-            placeholderTextColor='#8693a8'
+            placeholderTextColor='#b2b8c1'
             accessibilityLabel='Note'
             style={[{ flex: 1, color: '#edf1f8', fontSize: 17, lineHeight: 25, padding: 0, paddingTop: 0, textAlignVertical: 'top' }, WEB]}
           />
@@ -285,14 +285,14 @@ export default function NoteEditor({ supabase, note, folders, pinned, onPin, onS
         </View>
 
         {taskOpen && (
-          <View style={{ paddingHorizontal: 16, paddingTop: 10, borderTopWidth: 1, borderTopColor: '#1d2a40' }}>
-            <Text numberOfLines={1} style={{ color: taskMsg ? '#78e2c3' : '#b8c5d8', fontSize: 14, marginBottom: 8 }}>{taskMsg || 'Make this line, or the words you selected, a task:'}</Text>
+          <View style={{ paddingHorizontal: 16, paddingTop: 10, borderTopWidth: 1, borderTopColor: '#42464d' }}>
+            <Text numberOfLines={1} style={{ color: taskMsg ? '#78e2c3' : '#d2d6dc', fontSize: 14, marginBottom: 8 }}>{taskMsg || 'Make this line, or the words you selected, a task:'}</Text>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
               {Q.map(q => <Btn key={q.id} keep label={q.action} color={q.color} onPress={() => makeTasks(q)} />)}
             </View>
           </View>
         )}
-        <View style={{ flexDirection: 'row', paddingHorizontal: 8, borderTopWidth: 1, borderTopColor: '#1d2a40', backgroundColor: '#0c1220' }}>
+        <View style={{ flexDirection: 'row', paddingHorizontal: 8, borderTopWidth: 1, borderTopColor: '#42464d', backgroundColor: '#26282c' }}>
           {tool('check', 'Checklist', () => list('check'))}
           {tool('bullet', 'Bullets', () => list('bullet'))}
           {tool('num', 'Numbers', () => list('num'))}
@@ -302,7 +302,7 @@ export default function NoteEditor({ supabase, note, folders, pinned, onPin, onS
 
         {!!menu && (
           <Pressable accessibilityLabel='Close the menu' onPress={() => setMenu(null)} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}>
-            <View style={{ position: 'absolute', top: 48, right: 12, width: 260, borderRadius: 14, borderWidth: 1, borderColor: '#2a3a52', backgroundColor: '#0f1828' }}>
+            <View style={{ position: 'absolute', top: 48, right: 12, width: 260, borderRadius: 14, borderWidth: 1, borderColor: '#585d66', backgroundColor: '#2c2e33' }}>
               <MenuList items={menu === 'folder'
                 ? [{ id: null, name: 'Not filed' }].concat(folders).map(f => ({ label: (f.id === (folder || null) ? '✓ ' : '') + f.name, onPress: () => { setFolder(f.id); setMenu(null); } }))
                 : [

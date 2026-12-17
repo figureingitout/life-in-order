@@ -62,7 +62,7 @@ function Simple({ tasks, openCount }) {
           {series.map((x, idx) => (
             <View key={idx} style={{ flex: 1, alignItems: 'center', justifyContent: 'flex-end' }}>
               <Text style={s.barNum}>{x.count > 0 ? x.count : ''}</Text>
-              <View style={{ width: 12, height: Math.max(3, Math.round((x.count / maxDay) * 80)), borderRadius: 4, backgroundColor: x.count > 0 ? '#78e2c3' : '#2a3a52' }} />
+              <View style={{ width: 12, height: Math.max(3, Math.round((x.count / maxDay) * 80)), borderRadius: 4, backgroundColor: x.count > 0 ? '#78e2c3' : '#585d66' }} />
             </View>
           ))}
         </View>

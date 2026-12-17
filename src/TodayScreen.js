@@ -129,7 +129,7 @@ export default function TodayScreen({
 
   const eventCard = e => (
     <SwipeRow key={e.id} onDelete={() => onDeleteEvent && onDeleteEvent(e)}>
-      <Pressable onPress={() => openEditEvent(e)} accessibilityRole='button' style={[s.event, e.status === 'completed' && { opacity: 0.7 }, e.status === 'missed' && { borderLeftWidth: 4, borderLeftColor: '#ff6b6b' }]}>
+      <Pressable onPress={() => openEditEvent(e)} accessibilityRole='button' style={[s.event, e.status === 'completed' && { opacity: 0.7 }, e.status === 'missed' && { borderLeftWidth: 4, borderLeftColor: '#ff8a8a' }]}>
         <Text style={[s.body, e.status === 'completed' && s.done]}>{e.title}</Text>
         <Text style={[s.small, e.status === 'missed' && { color: '#ff9797' }]}>{'All day' + (e.status === 'completed' ? ' - Completed' : e.status === 'missed' ? ' - Missed' : '')}</Text>
       </Pressable>
@@ -161,9 +161,9 @@ export default function TodayScreen({
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -3, marginBottom: 4 }}>
           {chips.map(c => (
             <Pressable key={c.id} onPress={() => openChip(c.id)} accessibilityRole='button' accessibilityState={{ expanded: c.open }} style={{ width: chips.length === 4 ? '50%' : 100 / chips.length + '%', paddingHorizontal: 3, paddingBottom: 4 }}>
-              <View style={{ height: 48, borderRadius: 12, borderWidth: 1, borderColor: c.open ? '#78e2c3' : '#2a3a52', backgroundColor: '#172133', justifyContent: 'center', paddingHorizontal: 6 }}>
+              <View style={{ height: 48, borderRadius: 12, borderWidth: 1, borderColor: c.open ? '#78e2c3' : '#585d66', backgroundColor: '#36393f', justifyContent: 'center', paddingHorizontal: 6 }}>
                 <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ color: c.color, fontSize: 13, fontWeight: '700' }}>{c.title}</Text>
-                <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ color: '#b8c5d8', fontSize: 12, marginTop: 1 }}>{c.sub}</Text>
+                <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ color: '#d2d6dc', fontSize: 12, marginTop: 1 }}>{c.sub}</Text>
               </View>
             </Pressable>
           ))}
@@ -176,21 +176,21 @@ export default function TodayScreen({
             {overdueAll.map(t => (
               <SwipeRow key={t.id} onDelete={() => onDeleteTask && onDeleteTask(t)}>
                 <TaskRow title={t.title} line={'Was due ' + niceDate(t.due_date)} late color={qOf(t.quadrant).color} onPress={() => openTaskTime(t, true)} onToggle={() => toggle(t)}>
-                  <View style={{ marginTop: 8 }}><Btn label='Today' a11y={'Move ' + t.title + ' to today'} color='#b8c5d8' onPress={() => moveTasks([t], today)} /></View>
+                  <View style={{ marginTop: 8 }}><Btn label='Today' a11y={'Move ' + t.title + ' to today'} color='#d2d6dc' onPress={() => moveTasks([t], today)} /></View>
                 </TaskRow>
               </SwipeRow>
             ))}
           </ScrollView>
           {overdueAll.length > 1 && (
             <View style={[s.row, { justifyContent: 'flex-end' }]}>
-              <Btn label='Move all to today' color='#b8c5d8' onPress={() => { setOverdueOpen(false); moveTasks(overdueAll, today); }} />
+              <Btn label='Move all to today' color='#d2d6dc' onPress={() => { setOverdueOpen(false); moveTasks(overdueAll, today); }} />
             </View>
           )}
         </View>
       )}
 
       {onPlan && needOutcome.length > 0 && outcomeOpen && (
-        <View style={{ backgroundColor: '#172133', borderColor: '#2a3a52', borderWidth: 1, borderRadius: 12, padding: 10, marginBottom: 8 }}>
+        <View style={{ backgroundColor: '#36393f', borderColor: '#585d66', borderWidth: 1, borderRadius: 12, padding: 10, marginBottom: 8 }}>
           <Text style={s.small}>{needOutcome.length === 1 ? 'This appointment needs an outcome' : 'These appointments need an outcome'}</Text>
           {outcomeOpen && (
             <ScrollView style={{ marginTop: 8, maxHeight: Math.round(winH * 0.35) }} nestedScrollEnabled>
@@ -201,7 +201,7 @@ export default function TodayScreen({
                     <Text style={s.small}>{niceDate(e.event_date) + ' - ' + (e.start_time ? rangeStr(e.start_time, e.duration_min) : 'All day')}</Text>
                     <View style={[s.row, { justifyContent: 'flex-end' }]}>
                       <Btn label='Edit' color='#7ab8ff' onPress={() => openEditEvent(e)} />
-                      <Btn label='Missed' color='#ff6b6b' onPress={() => onSetStatus(e, 'missed')} />
+                      <Btn label='Missed' color='#ff8a8a' onPress={() => onSetStatus(e, 'missed')} />
                       <Btn solid label='Completed' color='#78e2c3' onPress={() => onSetStatus(e, 'completed')} />
                     </View>
                   </View>

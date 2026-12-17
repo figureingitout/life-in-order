@@ -617,15 +617,15 @@ export default function Recorder({ reloadTick, visible, supabase, userId, gemini
           const renaming = !!renSp && renSp.id === r.id && renSp.old === p.label;
           const playingAll = !!playNow && playNow.id === r.id && playNow.who === p.label;
           return (
-            <View key={i} style={{ borderLeftWidth: 4, borderLeftColor: colors[p.label] || '#5b6a82', paddingLeft: 10, marginBottom: 10 }}>
+            <View key={i} style={{ borderLeftWidth: 4, borderLeftColor: colors[p.label] || '#aeb4bd', paddingLeft: 10, marginBottom: 10 }}>
               <Text style={{ color: colors[p.label] || '#f2f6ff', fontSize: 15, fontWeight: '800' }}>{p.label}</Text>
               {!!p.reason && <Text style={s.small}>{p.reason}</Text>}
               {renaming ? (
                 <View>
-                  <Input style={[s.input, { marginTop: 6 }]} autoFocus value={renSp.text} onChangeText={v => setRenSp({ id: r.id, old: p.label, text: v })} onSubmitEditing={saveSpeaker} returnKeyType='done' placeholder='New name' placeholderTextColor='#8693a8' />
+                  <Input style={[s.input, { marginTop: 6 }]} autoFocus value={renSp.text} onChangeText={v => setRenSp({ id: r.id, old: p.label, text: v })} onSubmitEditing={saveSpeaker} returnKeyType='done' placeholder='New name' placeholderTextColor='#b2b8c1' />
                   <View style={s.row}>
                     <Btn solid label='Save name' onPress={saveSpeaker} />
-                    <Btn label='Cancel' color='#b8c5d8' onPress={() => setRenSp(null)} />
+                    <Btn label='Cancel' color='#d2d6dc' onPress={() => setRenSp(null)} />
                   </View>
                 </View>
               ) : (
@@ -660,7 +660,7 @@ export default function Recorder({ reloadTick, visible, supabase, userId, gemini
               <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                 <View style={{ flexDirection: 'row', alignItems: 'baseline', flex: 1 }}>
                   <Text style={{ color: t.color, fontSize: 16, fontWeight: '800' }}>{t.who}</Text>
-                  <Text style={{ color: '#8693a8', fontSize: 13, marginLeft: 8 }}>{t.time}</Text>
+                  <Text style={{ color: '#b2b8c1', fontSize: 13, marginLeft: 8 }}>{t.time}</Text>
                 </View>
                 {canPlay && (
                   <Pressable onPress={() => playTurn(rec, text, i)} hitSlop={8} style={{ paddingHorizontal: 14, paddingVertical: 6, borderRadius: 14, borderWidth: 1, borderColor: t.color, backgroundColor: now ? t.color : 'transparent' }}>
@@ -689,7 +689,7 @@ export default function Recorder({ reloadTick, visible, supabase, userId, gemini
     <View style={{ marginTop: 10, padding: 10, borderRadius: 12, borderWidth: 1, borderColor: '#78e2c3' }}>
       <Text style={s.small}>Tap speaker blocks below to select them. Then tap a box name, or hold the words and drag them.</Text>
       {!!selText && (
-        <View {...chipPan.panHandlers} style={{ backgroundColor: lifted ? '#3a4659' : '#1f3a36', borderColor: '#78e2c3', borderWidth: 1, borderRadius: 14, padding: 10, marginTop: 8, opacity: lifted ? 0.6 : 1 }}>
+        <View {...chipPan.panHandlers} style={{ backgroundColor: lifted ? '#595e67' : '#345248', borderColor: '#78e2c3', borderWidth: 1, borderRadius: 14, padding: 10, marginTop: 8, opacity: lifted ? 0.6 : 1 }}>
           <Text style={{ color: '#78e2c3', fontSize: 12, fontWeight: '800' }}>Hold and drag to a box</Text>
           <Text style={{ color: '#f2f6ff', fontSize: 15, marginTop: 4 }} numberOfLines={3}>{selText}</Text>
         </View>
@@ -813,7 +813,7 @@ export default function Recorder({ reloadTick, visible, supabase, userId, gemini
             <Text style={s.small}>Keep each speaker line as 0:00 Name: words, with a blank line between turns.</Text>
             <Input style={[s.input, { minHeight: 220, textAlignVertical: 'top', marginTop: 6 }]} multiline value={editTr.text} onChangeText={v => setEditTr({ id: page.id, text: v })} />
             <View style={[s.row, { justifyContent: 'flex-end' }]}>
-              <Btn label='Cancel' color='#b8c5d8' onPress={() => setEditTr(null)} />
+              <Btn label='Cancel' color='#d2d6dc' onPress={() => setEditTr(null)} />
               <Btn solid label='Save' onPress={saveTr} />
             </View>
           </View>
@@ -834,9 +834,9 @@ export default function Recorder({ reloadTick, visible, supabase, userId, gemini
           <View>
             <Text style={[s.cardTitle, { color: '#ff9797' }]}>{'Recording  ' + fmt(secs)}</Text>
             <Text style={s.small}>{'Stops by itself at ' + fmt(MAX_SEC) + '.'}</Text>
-            <Input style={[s.input, { marginTop: 8 }]} value={recName} onChangeText={v => { recNameRef.current = v; setRecName(v); }} placeholder='Name this recording (optional)' placeholderTextColor='#8693a8' maxLength={80} returnKeyType='done' />
+            <Input style={[s.input, { marginTop: 8 }]} value={recName} onChangeText={v => { recNameRef.current = v; setRecName(v); }} placeholder='Name this recording (optional)' placeholderTextColor='#b2b8c1' maxLength={80} returnKeyType='done' />
             <View style={s.row}>
-              <Btn solid color='#ff6b6b' label='Stop and process' onPress={stopRec} />
+              <Btn solid color='#ff8a8a' label='Stop and process' onPress={stopRec} />
             </View>
           </View>
         ) : (
@@ -866,7 +866,7 @@ export default function Recorder({ reloadTick, visible, supabase, userId, gemini
               <Pressable onPress={() => { setMenuFor(null); setOpenId(open ? null : r.id); }} accessibilityRole='button' accessibilityState={{ expanded: open }} style={{ flex: 1 }}>
                 <Text style={[s.cardTitle, { marginBottom: 2 }]} numberOfLines={open ? undefined : 1}>{r.title}</Text>
                 <Text style={s.small}>{new Date(r.created_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) + (r.duration_sec ? ', ' + fmt(r.duration_sec) : '')}</Text>
-                {(r.status !== 'done' || stale) && <Text style={[s.small, { color: r.status === 'error' || stale ? '#ff9797' : '#b8c5d8' }]}>{statusText(r)}</Text>}
+                {(r.status !== 'done' || stale) && <Text style={[s.small, { color: r.status === 'error' || stale ? '#ff9797' : '#d2d6dc' }]}>{statusText(r)}</Text>}
               </Pressable>
               {open && <DotsBtn open={menuFor === r.id} label={'More for ' + r.title} onPress={() => setMenuFor(menuFor === r.id ? null : r.id)} />}
             </View>
@@ -877,7 +877,7 @@ export default function Recorder({ reloadTick, visible, supabase, userId, gemini
                     <Input style={s.input} autoFocus value={editT.text} onChangeText={v => setEditT({ id: r.id, text: v })} onSubmitEditing={saveTitle} returnKeyType='done' />
                     <View style={s.row}>
                       <Btn solid label='Save name' onPress={saveTitle} />
-                      <Btn label='Cancel' color='#b8c5d8' onPress={() => setEditT(null)} />
+                      <Btn label='Cancel' color='#d2d6dc' onPress={() => setEditT(null)} />
                     </View>
                   </View>
                 ) : menuFor === r.id && (
@@ -891,21 +891,21 @@ export default function Recorder({ reloadTick, visible, supabase, userId, gemini
                 {!!r.summary && <Text style={s.body}>{r.summary}</Text>}
                 {sugg.length > 0 && <Text style={[s.small, { marginTop: 10 }]}>{'Suggestions (' + sugg.length + ')'}</Text>}
                 {sugg.map(sg => (
-                  <View key={sg.key} style={{ borderTopWidth: 1, borderTopColor: '#2a3a52', paddingTop: 10, marginTop: 8 }}>
+                  <View key={sg.key} style={{ borderTopWidth: 1, borderTopColor: '#585d66', paddingTop: 10, marginTop: 8 }}>
                     <Text style={s.body}>{sg.title}</Text>
                     <Text style={s.small}>{(sg.kind === 'event' && sg.due_date ? 'Appointment' : (Q.find(q => q.id === sg.quadrant) || Q[1]).action) + (sg.due_date ? ' - ' + niceDate(sg.due_date) : '') + (sg.start_time ? ' - ' + rangeStr(sg.start_time, sg.duration_min || 60) : '')}</Text>
                     {!!sg.reason && <Text style={s.small}>{sg.reason}</Text>}
                     <View style={[s.row, { justifyContent: 'flex-end' }]}>
-                      <Btn label='Skip' color='#b8c5d8' onPress={() => dropSuggestion(r, sg.key)} />
+                      <Btn label='Skip' color='#d2d6dc' onPress={() => dropSuggestion(r, sg.key)} />
                       <Btn solid label='Add' onPress={() => approve(r, sg)} />
                     </View>
                   </View>
                 ))}
                 {sugg.length > 1 && <View style={[s.row, { justifyContent: 'flex-end' }]}><Btn solid label='Add all' onPress={() => approveAll(r)} /></View>}
                 {r.status === 'done' && (
-                  <Pressable onPress={() => openTranscript(r.id)} accessibilityRole='button' style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 48, marginTop: 8, borderTopWidth: 1, borderTopColor: '#2a3a52' }}>
+                  <Pressable onPress={() => openTranscript(r.id)} accessibilityRole='button' style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 48, marginTop: 8, borderTopWidth: 1, borderTopColor: '#585d66' }}>
                     <Text style={{ color: '#edf1f8', fontSize: 17 }}>Transcript</Text>
-                    <Text style={{ color: '#95a5bc', fontSize: 22 }}>{'\u203a'}</Text>
+                    <Text style={{ color: '#b4bac3', fontSize: 22 }}>{'\u203a'}</Text>
                   </Pressable>
                 )}
                 {(r.status === 'error' || stale) && <View style={s.row}><Btn solid label='Retry' onPress={() => retry(r)} /></View>}

@@ -32,7 +32,7 @@ export function Wheel({ items, value, onChange, width }) {
 
   return (
     <View style={{ width, height: ITEM * ROWS, overflow: 'hidden' }}>
-      <View pointerEvents='none' style={{ position: 'absolute', top: ITEM * 2, left: 2, right: 2, height: ITEM, backgroundColor: '#2a3a52', borderRadius: 8 }} />
+      <View pointerEvents='none' style={{ position: 'absolute', top: ITEM * 2, left: 2, right: 2, height: ITEM, backgroundColor: '#585d66', borderRadius: 8 }} />
       <ScrollView
         ref={ref}
         showsVerticalScrollIndicator={false}
@@ -91,7 +91,7 @@ export function LengthWheel({ dur, onChange }) {
 }
 
 export function TimeRow({ h, m, dur, onTime, onDur }) {
-  const cap = { color: '#8693a8', fontSize: 13, marginBottom: 2 };
+  const cap = { color: '#b2b8c1', fontSize: 13, marginBottom: 2 };
   return (
     <View style={{ flexDirection: 'row', justifyContent: 'center' }}>
       <View style={{ alignItems: 'center' }}>

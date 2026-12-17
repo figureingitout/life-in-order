@@ -77,7 +77,7 @@ export default function SwipeRow({ children, onDelete, onLead, leadLabel, gap = 
   return (
     <View style={{ overflow: 'hidden' }}>
       {!!onLead && side(false, leadLabel, '#ffd180', '#10241f', 'onLead')}
-      {side(true, 'Delete', '#ff6b6b', '#ffffff', 'onDelete')}
+      {side(true, 'Delete', '#ff8a8a', '#10241f', 'onDelete')}
       <Animated.View onLayout={e => setH(e.nativeEvent.layout.height)} style={{ transform: [{ translateX: x }] }} {...pan.panHandlers}>
         {children}
       </Animated.View>

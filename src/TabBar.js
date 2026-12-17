@@ -15,10 +15,10 @@ const TABS = ['Settings', 'Calendar', 'Record', 'Today', 'Report'];
 
 export default function TabBar({ active, onSelect, record }) {
   return (
-    <View accessibilityRole='tablist' style={{ flexDirection: 'row', borderTopWidth: 1, borderTopColor: '#1d2a40', backgroundColor: '#0c1220' }}>
+    <View accessibilityRole='tablist' style={{ flexDirection: 'row', borderTopWidth: 1, borderTopColor: '#42464d', backgroundColor: '#26282c' }}>
       {TABS.map(k => {
         if (k === 'Record') return <View key={k} style={{ flex: 1, alignItems: 'center' }}>{record}</View>;
-        const color = active === k ? '#78e2c3' : '#92a2b9';
+        const color = active === k ? '#78e2c3' : '#b3b9c2';
         return (
           <Pressable
             key={k}

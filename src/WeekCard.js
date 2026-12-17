@@ -53,7 +53,7 @@ export default function WeekCard({ tasks, events, today, winH, open: openProp, o
   const shape = compact
     ? { height: 62, paddingVertical: 8, paddingHorizontal: 10, justifyContent: 'center' }
     : { padding: 12 };
-  const box = { backgroundColor: '#172133', borderColor: '#2a3a52', borderWidth: 1, borderRadius: 12, marginTop: 0, marginBottom: compact ? 6 : 8, ...shape };
+  const box = { backgroundColor: '#36393f', borderColor: '#585d66', borderWidth: 1, borderRadius: 12, marginTop: 0, marginBottom: compact ? 6 : 8, ...shape };
   const summary = compact
     ? items.length + ' in 7 days' + (amber ? ', ' + startNow.length + ' to prep' : '')
     : items.length + (items.length === 1 ? ' thing' : ' things') + ' in the next 7 days' + (amber ? ' - ' + startNow.length + ' to start prepping' : '');

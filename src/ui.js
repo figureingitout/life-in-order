@@ -8,10 +8,10 @@ export function Input(props) {
   return <TextInput keyboardAppearance='dark' {...props} />;
 }
 
-const RED = ['#ff6b6b', '#ff9797', '#b03a3a'];
+const RED = ['#ff8a8a', '#ff9797', '#b03a3a'];
 // Three button colors everywhere: green for the main one, red for deleting, gray for the rest. keep uses the color given.
 export function Btn({ label, onPress, color, solid, disabled, a11y, keep }) {
-  const c = keep ? color : RED.includes(color) ? '#ff6b6b' : solid ? '#78e2c3' : '#b8c5d8';
+  const c = keep ? color : RED.includes(color) ? '#ff8a8a' : solid ? '#78e2c3' : '#d2d6dc';
   return (
     <Pressable
       disabled={disabled}
@@ -31,7 +31,7 @@ export function Btn({ label, onPress, color, solid, disabled, a11y, keep }) {
 // One row of choices where exactly one is picked. items: [{ id, label, color }]
 export function Segmented({ items, value, onChange, slim }) {
   return (
-    <View style={{ flexDirection: 'row', backgroundColor: '#0c1423', borderRadius: radius.md, padding: slim ? 2 : 3 }}>
+    <View style={{ flexDirection: 'row', backgroundColor: '#1d1f23', borderRadius: radius.md, padding: slim ? 2 : 3 }}>
       {items.map(it => {
         const on = it.id === value;
         return (
@@ -47,7 +47,7 @@ export function Segmented({ items, value, onChange, slim }) {
             style={({ pressed }) => ({ flex: 1, opacity: pressed ? 0.6 : 1 })}
           >
             <View style={[{ minHeight: slim ? 40 : TAP, borderRadius: radius.sm, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 2 }, on && { backgroundColor: it.color || '#78e2c3' }]}>
-              <Text numberOfLines={1} style={{ color: on ? '#10241f' : '#b8c5d8', fontSize: font.button, fontWeight: on ? '700' : '600' }}>{it.label}</Text>
+              <Text numberOfLines={1} style={{ color: on ? '#10241f' : '#d2d6dc', fontSize: font.button, fontWeight: on ? '700' : '600' }}>{it.label}</Text>
             </View>
           </Pressable>
         );

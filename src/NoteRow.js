@@ -54,16 +54,16 @@ export default function NoteRow({ title, date, preview, folder, drawing, pinned,
           accessibilityLabel={title + ', ' + date + (pinned ? ', pinned' : '')}
           accessibilityActions={[{ name: 'pin', label: pinned ? 'Unpin' : 'Pin' }, { name: 'delete', label: 'Delete' }]}
           onAccessibilityAction={e => (e.nativeEvent.actionName === 'delete' ? onDelete() : onPin())}
-          style={{ backgroundColor: '#172133', paddingLeft: 16 }}
+          style={{ backgroundColor: '#36393f', paddingLeft: 16 }}
         >
-          <View style={[{ flexDirection: 'row', alignItems: 'center', minHeight: 62, paddingVertical: 10, paddingRight: 14 }, !first && { borderTopWidth: 1, borderTopColor: '#2a3a52' }]}>
+          <View style={[{ flexDirection: 'row', alignItems: 'center', minHeight: 62, paddingVertical: 10, paddingRight: 14 }, !first && { borderTopWidth: 1, borderTopColor: '#585d66' }]}>
             <View style={{ flex: 1, minWidth: 0 }}>
               <Text numberOfLines={1} style={{ color: '#f2f6ff', fontSize: 17, fontWeight: '700' }}>{title}</Text>
-              <Text numberOfLines={1} style={{ color: '#95a5bc', fontSize: 15, marginTop: 2 }}>
-                <Text style={{ color: '#b8c5d8' }}>{date}</Text>
+              <Text numberOfLines={1} style={{ color: '#b4bac3', fontSize: 15, marginTop: 2 }}>
+                <Text style={{ color: '#d2d6dc' }}>{date}</Text>
                 {'  ' + preview}
               </Text>
-              {!!folder && <Text numberOfLines={1} style={{ color: '#95a5bc', fontSize: 13, marginTop: 2 }}>{folder}</Text>}
+              {!!folder && <Text numberOfLines={1} style={{ color: '#b4bac3', fontSize: 13, marginTop: 2 }}>{folder}</Text>}
             </View>
             {!!drawing && <View style={{ marginLeft: 10, height: 44, overflow: 'hidden', borderRadius: 8 }}><DrawingView drawing={drawing} width={100} /></View>}
           </View>

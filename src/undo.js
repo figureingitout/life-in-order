@@ -93,6 +93,6 @@ export function useUndo({ supabase, load, settle, setErr, setDropMsg, recLive })
 export function UndoBar({ undo, hidden }) {
   if (!undo.bar || hidden) return null;
   return (
-    <Toast title='Deleted' sub={undo.bar.title} color='#ff6b6b' actions={[{ label: 'Undo', onPress: undo.restore }]} />
+    <Toast title='Deleted' sub={undo.bar.title} color='#ff8a8a' actions={[{ label: 'Undo', onPress: undo.restore }]} />
   );
 }

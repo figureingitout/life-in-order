@@ -99,11 +99,11 @@ function CaptureBar({ busy, draft, onSubmit, nav }) {
   return (
     <View>
       {(focus || has) && !busy && (
-        <View style={{ flexDirection: 'row', paddingHorizontal: 16, paddingTop: 8, backgroundColor: '#0c1220' }}>
+        <View style={{ flexDirection: 'row', paddingHorizontal: 16, paddingTop: 8, backgroundColor: '#26282c' }}>
           {BAR_MODES.map(m => (
             <Pressable key={m.id} onPress={() => pick(m.id)} accessibilityRole='button' accessibilityState={{ selected: mode === m.id }} style={{ flex: 1, marginRight: m.id === 'feedback' ? 0 : 6 }}>
-              <View style={{ minHeight: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: mode === m.id ? '#78e2c3' : '#172133' }}>
-                <Text style={{ color: mode === m.id ? '#10241f' : '#b8c5d8', fontSize: 14, fontWeight: '700' }}>{m.label}</Text>
+              <View style={{ minHeight: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: mode === m.id ? '#78e2c3' : '#36393f' }}>
+                <Text style={{ color: mode === m.id ? '#10241f' : '#d2d6dc', fontSize: 14, fontWeight: '700' }}>{m.label}</Text>
               </View>
             </Pressable>
           ))}
@@ -113,7 +113,7 @@ function CaptureBar({ busy, draft, onSubmit, nav }) {
         <Input
           style={[s.input, { flex: 1, minWidth: 0, marginBottom: 0, marginRight: busy || has || nav ? 8 : 0 }]}
           placeholder={busy ? 'Sorting...' : 'Add, search or ask'}
-          placeholderTextColor='#8693a8'
+          placeholderTextColor='#b2b8c1'
           value={text}
           onChangeText={change}
           onFocus={() => { clearTimeout(blurT.current); setFocus(true); }}
@@ -1153,8 +1153,8 @@ function AppMain() {
           </View>
           <View style={s.inner}>
             <View style={s.card}>
-              <Input style={s.input} placeholder='Email' placeholderTextColor='#8693a8' autoCapitalize='none' keyboardType='email-address' value={email} onChangeText={setEmail} />
-              <Input style={s.input} placeholder='Password' placeholderTextColor='#8693a8' secureTextEntry autoCapitalize='none' value={password} onChangeText={setPassword} />
+              <Input style={s.input} placeholder='Email' placeholderTextColor='#b2b8c1' autoCapitalize='none' keyboardType='email-address' value={email} onChangeText={setEmail} />
+              <Input style={s.input} placeholder='Password' placeholderTextColor='#b2b8c1' secureTextEntry autoCapitalize='none' value={password} onChangeText={setPassword} />
               <View style={s.row}>
                 <Btn solid label='Sign in' onPress={signIn} />
                 <Btn label='Create account' onPress={signUp} />
@@ -1394,7 +1394,7 @@ function AppMain() {
     return (
       <View style={{ flexDirection: 'row', alignItems: 'center', alignSelf: 'stretch', paddingHorizontal: 16, marginTop: 4 }}>
         <Pressable onPress={() => setTimeEdit(null)} accessibilityRole='button' style={side}>
-          <Text style={{ color: '#b8c5d8', fontSize: 17 }}>Cancel</Text>
+          <Text style={{ color: '#d2d6dc', fontSize: 17 }}>Cancel</Text>
         </Pressable>
         <Text numberOfLines={1} style={{ flex: 1, textAlign: 'center', color: '#f5f7fb', fontSize: 17, fontWeight: '700' }}>
           {te.kind === 'event' ? (te.isNew ? 'New appointment' : 'Edit appointment') : 'Edit task'}
@@ -1415,15 +1415,15 @@ function AppMain() {
       easeLists();
       upd({ open: te.open === k ? null : k });
     };
-    const group = { backgroundColor: '#172133', borderRadius: 14, paddingHorizontal: 14, marginBottom: 14 };
+    const group = { backgroundColor: '#36393f', borderRadius: 14, paddingHorizontal: 14, marginBottom: 14 };
     const line = { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 50 };
-    const rule = { borderTopWidth: 1, borderTopColor: '#2a3a52' };
+    const rule = { borderTopWidth: 1, borderTopColor: '#585d66' };
     const label = { color: '#edf1f8', fontSize: 17 };
     const head = [s.small, { marginBottom: 6, marginLeft: 4 }];
     const pickRow = (k, name, value, top) => (
       <Pressable onPress={() => flip(k)} accessibilityRole='button' accessibilityState={{ expanded: te.open === k }} style={[line, top && rule]}>
         <Text style={label}>{name}</Text>
-        <Text style={{ color: te.open === k ? '#78e2c3' : '#b8c5d8', fontSize: 17, fontWeight: '600' }}>{value}</Text>
+        <Text style={{ color: te.open === k ? '#78e2c3' : '#d2d6dc', fontSize: 17, fontWeight: '600' }}>{value}</Text>
       </Pressable>
     );
     const pickStatus = v => upd(te.status === v ? { status: null, statusAt: null } : { status: v, statusAt: new Date().toISOString() });
@@ -1431,14 +1431,14 @@ function AppMain() {
     return (
       <View>
         {!!err && <Text style={[s.small, { color: '#ff9797', marginBottom: 8 }]}>{err}</Text>}
-        <Input style={[s.input, { marginBottom: 14 }]} placeholder={te.kind === 'event' ? 'What is it? (for example, Dentist)' : 'Task'} placeholderTextColor='#8693a8' value={te.title} onChangeText={v => upd({ title: v })} returnKeyType='done' />
+        <Input style={[s.input, { marginBottom: 14 }]} placeholder={te.kind === 'event' ? 'What is it? (for example, Dentist)' : 'Task'} placeholderTextColor='#b2b8c1' value={te.title} onChangeText={v => upd({ title: v })} returnKeyType='done' />
 
         <View style={group}>
           {pickRow('date', 'Date', te.date ? dayName + ', ' + niceDate(te.date) : 'No date', false)}
           {te.open === 'date' && (
             <View style={{ paddingBottom: 10 }}>
               <DatePick calendarOnly today={today} current={te.date} onPick={d => upd({ date: d, open: null })} />
-              {te.kind === 'task' && !!te.date && <View style={s.row}><Btn label='No date' color='#b8c5d8' onPress={() => upd({ date: null, allDay: true, repeat: 'none', open: null })} /></View>}
+              {te.kind === 'task' && !!te.date && <View style={s.row}><Btn label='No date' color='#d2d6dc' onPress={() => upd({ date: null, allDay: true, repeat: 'none', open: null })} /></View>}
             </View>
           )}
           <View style={[line, rule]}>
@@ -1452,7 +1452,7 @@ function AppMain() {
           {!te.allDay && (
             <View style={[line, rule]}>
               <Text style={label}>Ends</Text>
-              <Text style={{ color: '#95a5bc', fontSize: 17 }}>{fmtTime(endOf(hhmm(te.h, te.m), te.dur))}</Text>
+              <Text style={{ color: '#b4bac3', fontSize: 17 }}>{fmtTime(endOf(hhmm(te.h, te.m), te.dur))}</Text>
             </View>
           )}
         </View>
@@ -1464,9 +1464,9 @@ function AppMain() {
               {Q.map(x => {
                 const on = te.box === x.id;
                 return (
-                  <Pressable key={x.id} onPress={() => upd({ box: x.id })} accessibilityRole='button' accessibilityLabel={x.action + ', ' + x.label} accessibilityState={{ selected: on }} style={{ width: '48.5%', minHeight: 56, marginBottom: 8, borderRadius: 12, borderWidth: 2, borderColor: on ? x.color : '#172133', backgroundColor: on ? x.color + '33' : '#172133', paddingHorizontal: 12, justifyContent: 'center' }}>
+                  <Pressable key={x.id} onPress={() => upd({ box: x.id })} accessibilityRole='button' accessibilityLabel={x.action + ', ' + x.label} accessibilityState={{ selected: on }} style={{ width: '48.5%', minHeight: 56, marginBottom: 8, borderRadius: 12, borderWidth: 2, borderColor: on ? x.color : '#36393f', backgroundColor: on ? x.color + '33' : '#36393f', paddingHorizontal: 12, justifyContent: 'center' }}>
                     <Text style={{ color: x.color, fontSize: 16, fontWeight: '800' }}>{x.action + (on ? '  \u2713' : '')}</Text>
-                    <Text numberOfLines={1} style={{ color: '#95a5bc', fontSize: 11 }}>{x.label}</Text>
+                    <Text numberOfLines={1} style={{ color: '#b4bac3', fontSize: 11 }}>{x.label}</Text>
                   </Pressable>
                 );
               })}
@@ -1486,10 +1486,10 @@ function AppMain() {
 
         {extra.client && (
           <View style={{ marginBottom: clients.length > 0 ? 6 : 0 }}>
-            <Input style={[s.input, { marginBottom: 8 }]} placeholder='Client or job (optional)' placeholderTextColor='#8693a8' value={te.client} onChangeText={v => upd({ client: v })} maxLength={60} returnKeyType='done' />
+            <Input style={[s.input, { marginBottom: 8 }]} placeholder='Client or job (optional)' placeholderTextColor='#b2b8c1' value={te.client} onChangeText={v => upd({ client: v })} maxLength={60} returnKeyType='done' />
             {clients.length > 0 && (
               <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps='handled'>
-                {clients.map(c => <Btn key={c} label={c} color='#b8c5d8' solid={te.client.trim() === c} onPress={() => upd({ client: te.client.trim() === c ? '' : c })} />)}
+                {clients.map(c => <Btn key={c} label={c} color='#d2d6dc' solid={te.client.trim() === c} onPress={() => upd({ client: te.client.trim() === c ? '' : c })} />)}
               </ScrollView>
             )}
           </View>
@@ -1503,7 +1503,7 @@ function AppMain() {
         {te.kind === 'event' && !te.isNew && (
           <View style={{ marginBottom: 14 }}>
             <Text style={head}>How did it go? (tap again to clear)</Text>
-            <Segmented items={[{ id: 'completed', label: 'Completed', color: '#78e2c3' }, { id: 'missed', label: 'Missed', color: '#ff6b6b' }]} value={te.status} onChange={pickStatus} />
+            <Segmented items={[{ id: 'completed', label: 'Completed', color: '#78e2c3' }, { id: 'missed', label: 'Missed', color: '#ff8a8a' }]} value={te.status} onChange={pickStatus} />
           </View>
         )}
 
@@ -1515,7 +1515,7 @@ function AppMain() {
               </Pressable>
             )}
             <Pressable onPress={te.kind === 'task' ? deleteTaskEdit : deleteEvent} accessibilityRole='button' style={[line, { justifyContent: 'center' }, te.kind === 'task' && te.hadTime && rule]}>
-              <Text style={{ color: '#ff6b6b', fontSize: 17 }}>{te.kind === 'task' ? 'Delete task' : 'Delete appointment'}</Text>
+              <Text style={{ color: '#ff8a8a', fontSize: 17 }}>{te.kind === 'task' ? 'Delete task' : 'Delete appointment'}</Text>
             </Pressable>
           </View>
         )}
@@ -1539,7 +1539,7 @@ function AppMain() {
 
   const eventCard = e => (
     <SwipeRow key={e.id} onDelete={() => removeEvent(e.id)}>
-      <Pressable onPress={() => openEditEvent(e)} accessibilityRole='button' style={[s.event, e.status === 'completed' && { opacity: 0.7 }, e.status === 'missed' && { borderLeftWidth: 4, borderLeftColor: '#ff6b6b' }]}>
+      <Pressable onPress={() => openEditEvent(e)} accessibilityRole='button' style={[s.event, e.status === 'completed' && { opacity: 0.7 }, e.status === 'missed' && { borderLeftWidth: 4, borderLeftColor: '#ff8a8a' }]}>
         <Text style={[s.body, e.status === 'completed' && s.done]}>{e.title}</Text>
         <Text style={[s.small, e.status === 'missed' && { color: '#ff9797' }]}>{(e.start_time ? rangeStr(e.start_time, e.duration_min) : 'All day') + statusTag(e.status)}</Text>
       </Pressable>
@@ -1559,7 +1559,7 @@ function AppMain() {
     const e = x.obj;
     return (
       <SwipeRow key={'e' + e.id} onDelete={() => removeEvent(e.id)}>
-        <Pressable onPress={() => openEditEvent(e)} style={[s.event, { marginBottom: 6 }, e.status === 'completed' && { opacity: 0.7 }, e.status === 'missed' && { borderLeftWidth: 4, borderLeftColor: '#ff6b6b' }]}>
+        <Pressable onPress={() => openEditEvent(e)} style={[s.event, { marginBottom: 6 }, e.status === 'completed' && { opacity: 0.7 }, e.status === 'missed' && { borderLeftWidth: 4, borderLeftColor: '#ff8a8a' }]}>
           <Text style={[s.body, e.status === 'completed' && s.done]}>{e.title}</Text>
           <Text style={[s.small, e.status === 'missed' && { color: '#ff9797' }]}>{rangeStr(e.start_time, e.duration_min) + statusTag(e.status)}</Text>
         </Pressable>
@@ -1655,10 +1655,10 @@ function AppMain() {
         {doneL.length > 0 && <Text style={[s.small, { marginTop: 14, marginBottom: 6 }]}>{'Completed (' + doneL.length + ')'}</Text>}
         {doneL.map(t => taskCard(t))}
         <View style={s.card}>
-          <Input style={s.input} placeholder={'Add to ' + quad.action} placeholderTextColor='#8693a8' value={text} onChangeText={setText} onSubmitEditing={() => add(quad.id)} />
+          <Input style={s.input} placeholder={'Add to ' + quad.action} placeholderTextColor='#b2b8c1' value={text} onChangeText={setText} onSubmitEditing={() => add(quad.id)} />
           <View style={[s.row, { justifyContent: 'flex-end' }]}>
             {['Personal', 'Work'].map(a => (
-              <Btn key={a} label={a} color='#b8c5d8' solid={area === a} onPress={() => setArea(a)} />
+              <Btn key={a} label={a} color='#d2d6dc' solid={area === a} onPress={() => setArea(a)} />
             ))}
             <Btn label='Add' solid onPress={() => add(quad.id)} />
           </View>
@@ -1709,7 +1709,7 @@ function AppMain() {
               const isToday = ds === today;
               return (
                 <Pressable key={ds} onPress={() => setCalSel(ds)} accessibilityRole='button' accessibilityState={{ selected: isSel }} accessibilityLabel={niceDate(ds) + (isToday ? ', today' : '') + (n > 0 ? ', ' + n + (n === 1 ? ' item' : ' items') : '')} style={s.dayCell}>
-                  <View style={[s.dayInner, isSel && { backgroundColor: '#243b39', borderColor: '#78e2c3' }, isToday && !isSel && { borderColor: '#78e2c3' }]}>
+                  <View style={[s.dayInner, isSel && { backgroundColor: '#345249', borderColor: '#78e2c3' }, isToday && !isSel && { borderColor: '#78e2c3' }]}>
                     <Text style={[s.dayNum, isToday && { color: '#78e2c3' }]}>{fromStr(ds).getDate()}</Text>
                     <Text style={[s.dayDots, ds < today && n > 0 && { color: '#ff9797' }]}>{n > 0 ? (n > 3 ? '...' : '\u2022'.repeat(n)) : ' '}</Text>
                   </View>
@@ -1719,19 +1719,19 @@ function AppMain() {
           </View>
           {(calSel !== today || calM.m !== new Date().getMonth() || calM.y !== new Date().getFullYear()) && (
             <View style={[s.row, { justifyContent: 'flex-end' }]}>
-              <Btn label='Today' color='#b8c5d8' onPress={goToday} />
+              <Btn label='Today' color='#d2d6dc' onPress={goToday} />
             </View>
           )}
         </View>
 
         <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 4, marginBottom: 4 }}>
           <Text style={[s.cardTitle, { flex: 1, marginBottom: 8 }]} numberOfLines={1}>{calSel === today ? 'Today' : WEEKDAYS[fromStr(calSel).getDay()].slice(0, 3) + ', ' + niceDate(calSel)}</Text>
-          <Btn label='+ Task' a11y={'Add a task for ' + niceDate(calSel)} color='#b8c5d8' solid={calAdd} onPress={() => setCalAdd(v => !v)} />
-          <Btn label='+ Appointment' a11y={'Add an appointment for ' + niceDate(calSel)} color='#b8c5d8' onPress={() => openNewEvent(null)} />
+          <Btn label='+ Task' a11y={'Add a task for ' + niceDate(calSel)} color='#d2d6dc' solid={calAdd} onPress={() => setCalAdd(v => !v)} />
+          <Btn label='+ Appointment' a11y={'Add an appointment for ' + niceDate(calSel)} color='#d2d6dc' onPress={() => openNewEvent(null)} />
         </View>
         {calAdd && (
           <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8 }}>
-            <Input autoFocus style={[s.input, { flex: 1, minWidth: 0, marginBottom: 0, marginRight: 8 }]} placeholder={'Task for ' + niceDate(calSel)} placeholderTextColor='#8693a8' value={calText} onChangeText={setCalText} onSubmitEditing={submitCalendarAdd} returnKeyType='done' editable={!capBusy} />
+            <Input autoFocus style={[s.input, { flex: 1, minWidth: 0, marginBottom: 0, marginRight: 8 }]} placeholder={'Task for ' + niceDate(calSel)} placeholderTextColor='#b2b8c1' value={calText} onChangeText={setCalText} onSubmitEditing={submitCalendarAdd} returnKeyType='done' editable={!capBusy} />
             <Btn solid disabled={!calText.trim() || capBusy} label='Add' onPress={submitCalendarAdd} />
           </View>
         )}
@@ -1773,7 +1773,7 @@ function AppMain() {
     <>
       {!!err && !timeEdit && <Text style={[s.small, { color: '#ff9797', marginBottom: 6 }]}>{err}</Text>}
 
-      {waiting > 0 && <Text style={[s.small, { color: '#b8c5d8', marginBottom: 6 }]}>{waiting + (waiting === 1 ? ' task is' : ' tasks are') + ' saved on this phone and will be sent when you are back online.'}</Text>}
+      {waiting > 0 && <Text style={[s.small, { color: '#d2d6dc', marginBottom: 6 }]}>{waiting + (waiting === 1 ? ' task is' : ' tasks are') + ' saved on this phone and will be sent when you are back online.'}</Text>}
 
       {tab === 'Today' && (
         <TodayScreen
@@ -1830,20 +1830,20 @@ function AppMain() {
                     <Text style={[s.body, x.done && s.done]}>{(x.done ? '[x] ' : '[ ] ') + x.title}</Text>
                   </Pressable>
                   <Pressable onPress={() => removeStep(x.id)}>
-                    <Text style={[s.small, { color: '#ff6b6b', padding: 10 }]}>Remove</Text>
+                    <Text style={[s.small, { color: '#ff8a8a', padding: 10 }]}>Remove</Text>
                   </Pressable>
                 </View>
               ))}
-              <Input style={[s.input, { marginTop: 10 }]} placeholder='Add a step' placeholderTextColor='#8693a8' value={drafts[r.id] || ''} onChangeText={v => setDrafts(c => ({ ...c, [r.id]: v }))} onSubmitEditing={() => addStep(r)} />
+              <Input style={[s.input, { marginTop: 10 }]} placeholder='Add a step' placeholderTextColor='#b2b8c1' value={drafts[r.id] || ''} onChangeText={v => setDrafts(c => ({ ...c, [r.id]: v }))} onSubmitEditing={() => addStep(r)} />
               <View style={[s.row, { justifyContent: 'flex-end' }]}>
-                <Btn label='Delete routine' color='#ff6b6b' onPress={() => removeRoutine(r.id)} />
-                <Btn label='Reset' color='#b8c5d8' onPress={() => resetRoutine(r)} />
+                <Btn label='Delete routine' color='#ff8a8a' onPress={() => removeRoutine(r.id)} />
+                <Btn label='Reset' color='#d2d6dc' onPress={() => resetRoutine(r)} />
                 <Btn label='Add step' onPress={() => addStep(r)} />
               </View>
             </View>
           ))}
           <View style={s.card}>
-            <Input style={s.input} placeholder='Name a new routine' placeholderTextColor='#8693a8' value={rText} onChangeText={setRText} onSubmitEditing={addRoutine} />
+            <Input style={s.input} placeholder='Name a new routine' placeholderTextColor='#b2b8c1' value={rText} onChangeText={setRText} onSubmitEditing={addRoutine} />
             <Btn solid label='Create routine' onPress={addRoutine} />
           </View>
         </View>
@@ -1855,7 +1855,7 @@ function AppMain() {
     <View style={{ flexDirection: 'row' }}>
       {[[-1, '\u2039', 'Previous day'], [1, '\u203a', 'Next day']].map(x => (
         <Pressable key={x[0]} onPress={() => setViewOff(v => v + x[0])} accessibilityRole='button' accessibilityLabel={x[2]} style={({ pressed }) => ({ marginLeft: x[0] === 1 ? 4 : 0, opacity: pressed ? 0.6 : 1 })}>
-          <View style={{ width: 44, height: 48, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: '#172133' }}>
+          <View style={{ width: 44, height: 48, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: '#36393f' }}>
             <Text style={{ color: '#78e2c3', fontSize: 32, lineHeight: 36, fontWeight: '500' }}>{x[1]}</Text>
           </View>
         </Pressable>
@@ -1865,7 +1865,7 @@ function AppMain() {
 
   const micEl = (
     <Pressable onPress={micTap} accessibilityRole='button' accessibilityLabel={recState.rec ? 'Stop recording' : 'Record'} accessibilityHint='Tap twice quickly to open Audio' hitSlop={8} style={{ alignSelf: 'stretch', alignItems: 'center', marginTop: -5 }}>
-      <View style={{ width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center', backgroundColor: recState.rec ? '#0c1220' : '#78e2c3', borderWidth: 3, borderColor: '#78e2c3' }}>
+      <View style={{ width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center', backgroundColor: recState.rec ? '#26282c' : '#78e2c3', borderWidth: 3, borderColor: '#78e2c3' }}>
         <View style={{ width: 20, height: 24 }}>
           <View style={{ position: 'absolute', top: 0, left: 5, width: 10, height: 15, borderRadius: 5, backgroundColor: micInk }} />
           <View style={{ position: 'absolute', top: 7, left: 1, width: 18, height: 10, borderBottomLeftRadius: 9, borderBottomRightRadius: 9, borderWidth: 2, borderTopWidth: 0, borderColor: micInk }} />
@@ -1928,7 +1928,7 @@ function AppMain() {
               {Q.map(x => (
                 <Btn key={x.id} keep label={x.action} color={x.color} onPress={() => placePending(x.id)} />
               ))}
-              <Btn label='Cancel' color='#b8c5d8' onPress={() => { setPending(null); setCapMsg(''); clearDraft(); }} />
+              <Btn label='Cancel' color='#d2d6dc' onPress={() => { setPending(null); setCapMsg(''); clearDraft(); }} />
             </View>
           </View>
         )}
@@ -1944,7 +1944,7 @@ function AppMain() {
       <TabBar active={tab === 'Matrix' || tab === 'Recordings' ? 'Today' : tab} onSelect={tabSelect} record={micEl} />
 
       {!!drag && (tab === 'Today' || recVisible) && (
-        <View pointerEvents='none' style={{ position: 'absolute', top: 70, left: 12, right: 12, padding: 8, borderRadius: 16, backgroundColor: '#0b1220f2', borderWidth: 1, borderColor: '#2a3a52' }}>
+        <View pointerEvents='none' style={{ position: 'absolute', top: 70, left: 12, right: 12, padding: 8, borderRadius: 16, backgroundColor: '#26282df2', borderWidth: 1, borderColor: '#585d66' }}>
           {renderMatrix(true)}
         </View>
       )}

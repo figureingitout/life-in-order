@@ -3,6 +3,10 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.126', d: 'Dec 16, 2026', items: [
+    'New dark colors: Graphite, a lighter dark gray with no blue. The four box colors and the speaker colors are the same.',
+    'Small gray text and red text are easier to read. Light mode has not changed.',
+  ] },
   { v: 'v0.0.125', d: 'Dec 16, 2026', items: [
     'The word Record is gone from under the record button.',
   ] },

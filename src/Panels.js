@@ -15,12 +15,12 @@ export function AIPanel({ aiAnswer, askAnswer, pickAnswer, aiErr, aiBusy, aiText
       <View>
         {!!aiErr && <Text style={[s.small, { color: '#ff9797', marginBottom: 8 }]}>{aiErr}</Text>}
         {!!aiAnswer && (
-          <View accessibilityLiveRegion='polite' style={{ backgroundColor: '#243b39', borderRadius: 14, padding: 14, marginBottom: 12 }}>
+          <View accessibilityLiveRegion='polite' style={{ backgroundColor: '#345249', borderRadius: 14, padding: 14, marginBottom: 12 }}>
             <Text style={[s.small, { marginBottom: 6 }]}>{aiAnswer.q}</Text>
             <Text selectable style={[s.body, { lineHeight: 23 }]}>{aiAnswer.text}</Text>
             {(aiAnswer.items || []).filter(x => x && ITEM_NAMES[x.kind]).map(x => (
               <Pressable key={x.kind + x.id} onPress={() => pickAnswer(x)} accessibilityRole='button' style={({ pressed }) => ({ marginTop: 8, opacity: pressed ? 0.6 : 1 })}>
-                <View style={{ minHeight: 44, justifyContent: 'center', backgroundColor: '#172133', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 6 }}>
+                <View style={{ minHeight: 44, justifyContent: 'center', backgroundColor: '#36393f', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 6 }}>
                   <Text style={[s.small, { color: '#78e2c3' }]}>{ITEM_NAMES[x.kind]}</Text>
                   <Text style={s.body} numberOfLines={1}>{x.title}</Text>
                 </View>
@@ -29,7 +29,7 @@ export function AIPanel({ aiAnswer, askAnswer, pickAnswer, aiErr, aiBusy, aiText
           </View>
         )}
         {aiBusy && <ActivityIndicator color='#78e2c3' style={{ marginBottom: 8 }} />}
-        <Input style={[s.input, { minHeight: 72 }]} multiline placeholder={SHOW_ROUTINES ? 'A brain dump to sort, a routine goal, or notes about your day...' : 'Ask a question, or type a list'} placeholderTextColor='#8693a8' value={aiText} onChangeText={setAiText} />
+        <Input style={[s.input, { minHeight: 72 }]} multiline placeholder={SHOW_ROUTINES ? 'A brain dump to sort, a routine goal, or notes about your day...' : 'Ask a question, or type a list'} placeholderTextColor='#b2b8c1' value={aiText} onChangeText={setAiText} />
         <Pressable disabled={aiBusy || !aiText.trim()} onPress={() => askAnswer(aiText)} accessibilityRole='button' accessibilityState={{ disabled: aiBusy || !aiText.trim() }} style={{ opacity: aiBusy || !aiText.trim() ? 0.4 : 1 }}>
           <View style={{ minHeight: 48, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: '#78e2c3' }}>
             <Text style={{ color: '#10241f', fontSize: 17, fontWeight: '700' }}>Ask</Text>
@@ -38,7 +38,7 @@ export function AIPanel({ aiAnswer, askAnswer, pickAnswer, aiErr, aiBusy, aiText
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 4 }}>
           {[['Plan my day', 'plan', openCount === 0], ['Review my tasks', 'review', openCount === 0], ['Sort list', 'sort', !aiText.trim()]].map(x => (
             <Pressable key={x[1]} disabled={aiBusy || x[2]} onPress={() => askAI(x[1])} accessibilityRole='button' style={{ minHeight: 44, justifyContent: 'center', opacity: aiBusy || x[2] ? 0.4 : 1 }}>
-              <Text style={{ color: '#b8c5d8', fontSize: 15, fontWeight: '600' }}>{x[0]}</Text>
+              <Text style={{ color: '#d2d6dc', fontSize: 15, fontWeight: '600' }}>{x[0]}</Text>
             </Pressable>
           ))}
         </View>
@@ -56,7 +56,7 @@ export function AIPanel({ aiAnswer, askAnswer, pickAnswer, aiErr, aiBusy, aiText
             <Text style={[s.small, { marginTop: 4 }]}>{sg.reason}</Text>
             <View style={[s.row, { marginTop: 8 }]}>
               <Btn solid color={q.color} label='Approve' onPress={() => approve(sg)} />
-              <Btn color='#b8c5d8' label='Reject' onPress={() => reject(sg)} />
+              <Btn color='#d2d6dc' label='Reject' onPress={() => reject(sg)} />
             </View>
           </View>
         );
@@ -72,13 +72,13 @@ export function AIPanel({ aiAnswer, askAnswer, pickAnswer, aiErr, aiBusy, aiText
               <Text style={s.small}>{p.reason}</Text>
               <View style={s.row}>
                 <Btn solid label='Add to schedule' onPress={() => approvePlan(p)} />
-                <Btn label='Skip' color='#b8c5d8' onPress={() => setAiPlan(c => c.filter(x => x.key !== p.key))} />
+                <Btn label='Skip' color='#d2d6dc' onPress={() => setAiPlan(c => c.filter(x => x.key !== p.key))} />
               </View>
             </View>
           ))}
           <View style={s.row}>
             <Btn solid color='#78e2c3' label='Add all' onPress={approveAllPlan} />
-            <Btn label='Clear' color='#b8c5d8' onPress={() => setAiPlan([])} />
+            <Btn label='Clear' color='#d2d6dc' onPress={() => setAiPlan([])} />
           </View>
         </View>
       )}
@@ -92,7 +92,7 @@ export function AIPanel({ aiAnswer, askAnswer, pickAnswer, aiErr, aiBusy, aiText
           <Text style={[s.small, { marginTop: 4 }]}>{rt.reason}</Text>
           <View style={[s.row, { marginTop: 8 }]}>
             <Btn solid color='#b6afff' label='Add routine' onPress={() => approveRoutine(rt)} />
-            <Btn color='#b8c5d8' label='Reject' onPress={() => rejectRoutine(rt)} />
+            <Btn color='#d2d6dc' label='Reject' onPress={() => rejectRoutine(rt)} />
           </View>
         </View>
       ))}
@@ -105,10 +105,10 @@ export function KeyCard({ geminiKey, keyDraft, setKeyDraft, saveKey, clearKey })
   return (
     <View>
       <Text style={s.small}>{geminiKey ? 'Your own key is saved on this phone.' : 'Optional for the owner, needed for everyone else. Free at aistudio.google.com/apikey. It stays on this phone.'}</Text>
-      {!geminiKey && <Input style={[s.input, { marginTop: 10 }]} placeholder='Paste your key' placeholderTextColor='#8693a8' autoCapitalize='none' autoCorrect={false} secureTextEntry value={keyDraft} onChangeText={setKeyDraft} />}
+      {!geminiKey && <Input style={[s.input, { marginTop: 10 }]} placeholder='Paste your key' placeholderTextColor='#b2b8c1' autoCapitalize='none' autoCorrect={false} secureTextEntry value={keyDraft} onChangeText={setKeyDraft} />}
       <View style={s.row}>
         {!geminiKey && <Btn solid disabled={!keyDraft.trim()} label='Save' onPress={saveKey} />}
-        {!!geminiKey && <Btn color='#ff6b6b' label='Remove key' onPress={clearKey} />}
+        {!!geminiKey && <Btn color='#ff8a8a' label='Remove key' onPress={clearKey} />}
       </View>
     </View>
   );
@@ -123,7 +123,7 @@ export function PhoneCalendarCard({ feedToken, feedUrl, createFeed, resetFeed })
         <View>
           <View style={s.row}>
             <Btn solid label='Add to this iPhone' onPress={() => Linking.openURL(feedUrl.replace('https://', 'webcal://'))} />
-            <Btn label='Reset link' color='#ff6b6b' onPress={resetFeed} />
+            <Btn label='Reset link' color='#ff8a8a' onPress={resetFeed} />
           </View>
           <Text style={[s.small, { marginTop: 4 }]}>For Google Calendar, use Other calendars, From URL. Press and hold to copy. Anyone with this link can see your titles, so keep it private.</Text>
           <Text selectable style={[s.small, { color: '#78e2c3', marginTop: 6 }]}>{feedUrl}</Text>
@@ -140,10 +140,10 @@ export function FeedbackPanel({ fbKind, setFbKind, fbText, setFbText, fbMsg, fbB
       <Text style={s.small}>Your screen, app version and last error are sent with it.</Text>
       <View style={s.row}>
         {KINDS.map(k => (
-          <Btn key={k.id} label={k.label} color='#b8c5d8' solid={fbKind === k.id} onPress={() => setFbKind(k.id)} />
+          <Btn key={k.id} label={k.label} color='#d2d6dc' solid={fbKind === k.id} onPress={() => setFbKind(k.id)} />
         ))}
       </View>
-      <Input style={[s.input, { minHeight: 120, marginTop: 8 }]} multiline placeholder='What would make this better, or what went wrong?' placeholderTextColor='#8693a8' value={fbText} onChangeText={setFbText} />
+      <Input style={[s.input, { minHeight: 120, marginTop: 8 }]} multiline placeholder='What would make this better, or what went wrong?' placeholderTextColor='#b2b8c1' value={fbText} onChangeText={setFbText} />
       {!!fbMsg && <Text style={[s.small, { marginBottom: 8, color: fbMsg.indexOf('Thanks') === 0 ? '#78e2c3' : '#ff9797' }]}>{fbMsg}</Text>}
       {fbBusy ? <ActivityIndicator color='#78e2c3' /> : <Btn solid disabled={!fbText.trim()} label='Send' onPress={sendFeedback} />}
     </View>
@@ -172,7 +172,7 @@ export function SiriPanel({ siriToken, siriUrl, createSiri, resetSiri }) {
             <Btn label='Copy address' color='#78e2c3' onPress={() => Share.share({ message: siriUrl })} />
             <Btn label='Copy key' color='#78e2c3' onPress={() => Share.share({ message: siriToken })} />
             <Btn label='Open Shortcuts' color='#7ab8ff' onPress={() => Linking.openURL('shortcuts://')} />
-            <Btn label='Reset key' color='#ff6b6b' onPress={resetSiri} />
+            <Btn label='Reset key' color='#ff8a8a' onPress={resetSiri} />
           </View>
           <Text style={[s.small, { marginTop: 6 }]}>The key can only add items. It cannot read, edit or delete anything. Keep it private, and reset it if it leaks.</Text>
         </View>

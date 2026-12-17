@@ -33,7 +33,7 @@ export default function SwipeSheet({ onClose, header, children }) {
   return (
     <Animated.View style={[s.sheet, { transform: [{ translateY: y }] }]}>
       <View {...pan.panHandlers} style={header ? { paddingTop: 10, alignItems: 'center' } : { paddingTop: 18, paddingBottom: 22, alignItems: 'center', minHeight: 64 }}>
-        <View style={{ width: 56, height: 6, borderRadius: 3, backgroundColor: '#6b7f9e' }} />
+        <View style={{ width: 56, height: 6, borderRadius: 3, backgroundColor: '#8a9099' }} />
         {header}
       </View>
       {children}

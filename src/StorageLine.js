@@ -31,7 +31,7 @@ export default function StorageLine({ supabase, tick }) {
 
   if (total == null) return null;
   return (
-    <Text style={{ color: '#8693a8', fontSize: 13, marginBottom: 6 }}>
+    <Text style={{ color: '#b2b8c1', fontSize: 13, marginBottom: 6 }}>
       Audio stored: {sizeStr(total)} in {count} recording{count === 1 ? '' : 's'}
     </Text>
   );

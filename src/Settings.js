@@ -128,7 +128,7 @@ export default function Settings({ hrs, setHrs, themeMode, setThemeMode, cap, sa
   );
   const timeBtn = (f, d) => (
     <Pressable onPress={() => pick(f, d)} accessibilityRole='button' accessibilityLabel={WEEKDAYS[d] + (f === 'start' ? ' start ' : ' end ') + mt(hrs.days[d][f])} style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 6 }}>
-      <Text style={{ color: isEd(f, d) ? '#78e2c3' : '#b8c5d8', fontSize: 15 }}>{mt(hrs.days[d][f])}</Text>
+      <Text style={{ color: isEd(f, d) ? '#78e2c3' : '#d2d6dc', fontSize: 15 }}>{mt(hrs.days[d][f])}</Text>
     </Pressable>
   );
 
@@ -171,7 +171,7 @@ export default function Settings({ hrs, setHrs, themeMode, setThemeMode, cap, sa
             <Row label='Hours in a full day' value={cap + ' h'} />
             <Segmented items={CAPS.map(v => ({ id: v, label: v + ' h' }))} value={cap} onChange={saveCap} />
             <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 10 }}>
-              <Input style={[s.input, { flex: 1, minWidth: 0, marginBottom: 0, marginRight: 8, paddingVertical: 12 }]} placeholder='Or type your own, like 7.5' placeholderTextColor='#8693a8' keyboardType='decimal-pad' value={capDraft} onChangeText={v => { setCapDraft(v); setCapErr(''); }} onSubmitEditing={saveCustomCap} returnKeyType='done' />
+              <Input style={[s.input, { flex: 1, minWidth: 0, marginBottom: 0, marginRight: 8, paddingVertical: 12 }]} placeholder='Or type your own, like 7.5' placeholderTextColor='#b2b8c1' keyboardType='decimal-pad' value={capDraft} onChangeText={v => { setCapDraft(v); setCapErr(''); }} onSubmitEditing={saveCustomCap} returnKeyType='done' />
               <View style={{ marginTop: 8 }}><Btn solid disabled={!String(capDraft).trim()} label='Set' onPress={saveCustomCap} /></View>
             </View>
             {!!capErr && <Text style={[s.small, { color: '#ff9797', marginTop: 6 }]}>{capErr}</Text>}

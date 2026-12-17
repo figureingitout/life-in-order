@@ -25,8 +25,8 @@ export default function DayCard({ tasks, events, today, hour, onMoveTomorrow, on
     : appts.length + ' appts, ' + goals.length + ' goals, ' + left.length + ' tasks';
 
   const shape = compact
-    ? { height: 62, marginTop: 0, marginBottom: 6, borderRadius: 12, borderWidth: 1, borderColor: '#2a3a52', paddingVertical: 8, paddingHorizontal: 10, justifyContent: 'center' }
-    : { marginTop: 0, marginBottom: 8, borderRadius: 12, borderWidth: 1, borderColor: '#2a3a52', padding: 12 };
+    ? { height: 62, marginTop: 0, marginBottom: 6, borderRadius: 12, borderWidth: 1, borderColor: '#585d66', paddingVertical: 8, paddingHorizontal: 10, justifyContent: 'center' }
+    : { marginTop: 0, marginBottom: 8, borderRadius: 12, borderWidth: 1, borderColor: '#585d66', padding: 12 };
 
   return (
     <View style={[s.card, shape]}>

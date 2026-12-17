@@ -106,7 +106,7 @@ export default function DrawEditor({ visible, initial, onSave, onCancel }) {
 
   return (
     <Modal visible={!!visible} animationType='slide' onRequestClose={onCancel}>
-      <View style={{ flex: 1, backgroundColor: '#0b1220', paddingTop: 56, paddingHorizontal: 16 }}>
+      <View style={{ flex: 1, backgroundColor: '#26282d', paddingTop: 56, paddingHorizontal: 16 }}>
         <Text style={{ color: '#f2f6ff', fontSize: 20, fontWeight: '800', marginBottom: 10 }}>Draw a note</Text>
         <View {...pan.panHandlers} style={{ width: cw, height: dh, backgroundColor: '#fffdf6', borderRadius: 10, overflow: 'hidden' }}>
           <View pointerEvents='none' style={{ width: cw, height: dh }}>
@@ -121,18 +121,18 @@ export default function DrawEditor({ visible, initial, onSave, onCancel }) {
 
         <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 14 }}>
           {COLORS.map(c => (
-            <Pressable key={c} onPress={() => setColor(c)} style={{ width: 38, height: 38, borderRadius: 19, backgroundColor: c, marginRight: 10, borderWidth: 3, borderColor: color === c ? '#78e2c3' : '#3a4659' }} />
+            <Pressable key={c} onPress={() => setColor(c)} style={{ width: 38, height: 38, borderRadius: 19, backgroundColor: c, marginRight: 10, borderWidth: 3, borderColor: color === c ? '#78e2c3' : '#595e67' }} />
           ))}
         </View>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginTop: 10 }}>
           {WIDTHS.map(x => (
-            <Btn key={x.v} label={x.label} color='#b8c5d8' solid={wid === x.v} onPress={() => setWid(x.v)} />
+            <Btn key={x.v} label={x.label} color='#d2d6dc' solid={wid === x.v} onPress={() => setWid(x.v)} />
           ))}
           <Btn label='Undo' color='#ffd180' onPress={() => setStrokes(c => c.slice(0, -1))} />
-          <Btn label='Clear' color='#ff6b6b' onPress={() => setStrokes([])} />
+          <Btn label='Clear' color='#ff8a8a' onPress={() => setStrokes([])} />
         </View>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginTop: 10 }}>
-          <Btn label='Cancel' color='#b8c5d8' onPress={onCancel} />
+          <Btn label='Cancel' color='#d2d6dc' onPress={onCancel} />
           <Btn solid label='Save drawing' onPress={save} />
         </View>
       </View>

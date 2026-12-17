@@ -10,8 +10,8 @@ import { easeLists } from './motion';
 import { buzzPick } from './haptics';
 
 const PIN_KEY = 'life_in_order_pinned_notes_';
-const box = { backgroundColor: '#172133', borderRadius: 14, overflow: 'hidden' };
-const field = { backgroundColor: '#172133', color: '#f2f6ff', borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, fontSize: 17 };
+const box = { backgroundColor: '#36393f', borderRadius: 14, overflow: 'hidden' };
+const field = { backgroundColor: '#36393f', color: '#f2f6ff', borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, fontSize: 17 };
 
 export default function NotesHub({ supabase, userId, notes, reload, winW, onEditing, newTick, openReq, onSaved, onDelete, onMakeTask, onDragStart, onDragMove, onDragEnd }) {
   const [folders, setFolders] = useState([]);
@@ -118,7 +118,7 @@ export default function NotesHub({ supabase, userId, notes, reload, winW, onEdit
 
   const nameBox = !!name && (
     <View style={{ marginBottom: 12 }}>
-      <Input style={field} autoFocus placeholder='Folder name' placeholderTextColor='#8693a8' value={name.text} onChangeText={v => setName({ id: name.id, text: v })} onSubmitEditing={saveName} returnKeyType='done' />
+      <Input style={field} autoFocus placeholder='Folder name' placeholderTextColor='#b2b8c1' value={name.text} onChangeText={v => setName({ id: name.id, text: v })} onSubmitEditing={saveName} returnKeyType='done' />
       <View style={{ flexDirection: 'row', justifyContent: 'flex-end', marginTop: 8 }}>
         <Btn label='Cancel' onPress={() => setName(null)} />
         <Btn solid label='Save' onPress={saveName} />
@@ -127,9 +127,9 @@ export default function NotesHub({ supabase, userId, notes, reload, winW, onEdit
   );
 
   const folderRow = (id, label, i) => (
-    <Pressable key={id} onPress={() => { setSel(id); setView('list'); setMenu(false); setFind(''); setName(null); }} accessibilityRole='button' style={[{ flexDirection: 'row', alignItems: 'center', minHeight: 50, paddingHorizontal: 16 }, i > 0 && { borderTopWidth: 1, borderTopColor: '#2a3a52' }]}>
+    <Pressable key={id} onPress={() => { setSel(id); setView('list'); setMenu(false); setFind(''); setName(null); }} accessibilityRole='button' style={[{ flexDirection: 'row', alignItems: 'center', minHeight: 50, paddingHorizontal: 16 }, i > 0 && { borderTopWidth: 1, borderTopColor: '#585d66' }]}>
       <Text numberOfLines={1} style={{ color: '#f2f6ff', fontSize: 17, flex: 1 }}>{label}</Text>
-      <Text style={{ color: '#95a5bc', fontSize: 17 }}>{inFolder(id).length + '  ›'}</Text>
+      <Text style={{ color: '#b4bac3', fontSize: 17 }}>{inFolder(id).length + '  ›'}</Text>
     </Pressable>
   );
 
@@ -189,13 +189,13 @@ export default function NotesHub({ supabase, userId, notes, reload, winW, onEdit
       )}
       {nameBox}
       {notes.length > 0 && (
-        <Input style={field} placeholder='Search notes' placeholderTextColor='#8693a8' value={find} onChangeText={setFind} clearButtonMode='while-editing' autoCorrect={false} returnKeyType='search' accessibilityLabel='Search notes' />
+        <Input style={field} placeholder='Search notes' placeholderTextColor='#b2b8c1' value={find} onChangeText={setFind} clearButtonMode='while-editing' autoCorrect={false} returnKeyType='search' accessibilityLabel='Search notes' />
       )}
-      {list.length === 0 && !words.length && <Text style={{ color: '#95a5bc', fontSize: 16, textAlign: 'center', marginTop: 30 }}>{notes.length === 0 ? 'No notes yet.' : 'Nothing in this folder.'}</Text>}
+      {list.length === 0 && !words.length && <Text style={{ color: '#b4bac3', fontSize: 16, textAlign: 'center', marginTop: 30 }}>{notes.length === 0 ? 'No notes yet.' : 'Nothing in this folder.'}</Text>}
 
       {groups.map(g => (
         <View key={g.label} style={{ marginTop: 16 }}>
-          <Text style={{ color: '#b8c5d8', fontSize: 15, fontWeight: '700', marginLeft: 4, marginBottom: 6 }}>{g.label}</Text>
+          <Text style={{ color: '#d2d6dc', fontSize: 15, fontWeight: '700', marginLeft: 4, marginBottom: 6 }}>{g.label}</Text>
           <View style={box}>
             {g.items.map((p, i) => {
               const ls = linesOf(textOf(p));
