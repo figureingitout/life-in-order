@@ -7,6 +7,7 @@ import { SwitchRow } from './Group';
 import { TimeWheels } from './Wheel';
 import { setAlarm, cancelAlarm, REPEATS, realAlarms, alarmWhen } from './Alarms';
 import { toStr, addDays, niceDate, WEEKDAYS } from './util';
+import { track } from './track';
 
 const dayText = ds => {
   const t = toStr(new Date());
@@ -54,6 +55,7 @@ export default function NewReminder({ visible, edit, onClose, onDone }) {
     const r = await setAlarm({ at, title: title.trim(), key: null, repeat, wantAlarm: alarm });
     setBusy(false);
     if (r.err) return setErr(r.err);
+    if (!edit) track('reminder_add', { repeat, alarm });
     onDone(r);
   };
   const chip = (label, on, onPress) => (

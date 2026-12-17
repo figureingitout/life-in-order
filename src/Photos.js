@@ -10,6 +10,7 @@ import { DotsBtn } from './MenuList';
 import { openMenu, holdMenu } from './HoldMenu';
 import { deleteLater, notGone } from './later';
 import { softDelete } from './RecentlyDeleted';
+import { track } from './track';
 
 const COLS = 'id,created_at,title,note,image_path,image_bytes,secret,status,error,extracted_text,summary,suggestions';
 const EXTS = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', heic: 'image/heic', heif: 'image/heif' };
@@ -87,6 +88,7 @@ export default function Photos({ visible, supabase, userId, geminiKey, onChanged
       setBusy('Saving...');
       const ins = await supabase.from('life_photos').insert({ title: secret ? 'Secret photo' : 'Photo', note: note.trim().slice(0, 300) || null, secret, status: 'uploading' }).select('id').single();
       if (ins.error) throw new Error(ins.error.message);
+      track('photo_add', { secret: !!secret });
       id = ins.data.id;
       setBusy('Uploading...');
       const res = await fetch(a.uri);

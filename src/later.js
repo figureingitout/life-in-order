@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import Toast from './Toast';
+import { track } from './track';
 
 // Deletes wait a few seconds before anything is removed for good, so Undo can bring them back.
 const WAIT = 8000;
@@ -33,6 +34,7 @@ export const notGone = list => (list || []).filter(x => !gone.has(x.id));
 export const undoLater = () => {
   const item = cur;
   if (!item) return;
+  track('undo_used', { kind: item.what });
   clearTimeout(item.timer);
   cur = null;
   if (item.id) gone.delete(item.id);

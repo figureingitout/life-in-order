@@ -4,6 +4,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import { Btn } from './ui';
 import { callAI } from './ai';
 import { toStr, WEEKDAYS } from './util';
+import { track } from './track';
 
 const MIME = { m4a: 'audio/mp4', mp4: 'audio/mp4', aac: 'audio/aac', mp3: 'audio/mpeg', wav: 'audio/wav', ogg: 'audio/ogg', webm: 'audio/webm', flac: 'audio/flac', caf: 'audio/x-caf' };
 
@@ -53,6 +54,7 @@ export default function UploadAudio({ supabase, userId, geminiKey, onDone }) {
       const ext = (name.split('.').pop() || 'm4a').toLowerCase().replace(/[^a-z0-9]/g, '') || 'm4a';
       const title = name.replace(/\.[^.]+$/, '').slice(0, 80) || 'Uploaded audio';
       setBusy('Uploading audio...');
+      track('recording_upload');
       const r = await sendAudio({ supabase, userId, geminiKey, uri: f.uri, ext, title });
       if (r.err) setErr(r.err);
     } catch (e) {

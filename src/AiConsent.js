@@ -32,6 +32,7 @@ export default function AiConsent({ onAnswer }) {
             <Text style={s.muted}>{when}</Text>
           </View>
         ))}
+        <Text style={[s.muted, { marginBottom: 10 }]}>Separately, the app counts which screens and features are used, and any errors, to improve the app. That never includes what you write, and it is not shared or used for ads.</Text>
         <Text style={s.muted}>With a free Google key, Google may use what is sent to improve its products, and people at Google may read it. Do not send anything you would not want them to see.</Text>
         <Pressable onPress={openPrivacy} accessibilityRole='link' style={{ minHeight: 44, justifyContent: 'center' }}>
           <Text style={{ color: '#78e2c3', fontSize: 15, fontWeight: '600' }}>Privacy policy</Text>

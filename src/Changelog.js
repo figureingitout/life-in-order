@@ -3,6 +3,11 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.150', d: 'Dec 16, 2026', items: [
+    'Admin report (only for the app owner): Report > Admin shows app health and errors, which versions are in use, active days, every feature ranked by how much it is used, features nobody used, screens, AI requests and limit hits, what was made, and the latest feedback. Pick 7, 30 or 90 days.',
+    'The app now counts which screens and features are used, and any errors, to guide updates. Only names like "Add a task" are counted, never what you write. It is not shared and not used for ads.',
+    'If a screen ever crashes, you now see a Try again button instead of a blank app.',
+  ] },
   { v: 'v0.0.149', d: 'Dec 16, 2026', items: [
     'Recently deleted: in Settings, under Your data. Deleted tasks, appointments, notes, recordings, photos and Team items stay there for 30 days. Tap Restore to bring one back, or Delete now to remove it for good. After 30 days they are removed for good on their own.',
     'Audio tab: tap it to open Audio. Tap it twice quickly to start recording right away from any screen. Tap it again to stop. Holding it still starts a recording too.',

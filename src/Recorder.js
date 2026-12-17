@@ -13,6 +13,7 @@ import UploadAudio from './UploadAudio';
 import LostRecordings from './LostRecordings';
 import { deleteLater, notGone } from './later';
 import { softDelete } from './RecentlyDeleted';
+import { track } from './track';
 
 const MAX_SEC = 10800;
 const SPEECH = {
@@ -342,6 +343,7 @@ export default function Recorder({ reloadTick, visible, supabase, userId, gemini
       return;
     }
     setPos({ t: 0, d: Number(r.duration_sec) || 0 });
+    track('recording_play');
     startPlay(r, [{ i: -1, start: 0, end: null }], WHOLE);
   };
   const seekWhole = t => {
@@ -413,6 +415,7 @@ export default function Recorder({ reloadTick, visible, supabase, userId, gemini
   };
 
   const playTurn = (r, text, i) => {
+    track('recording_play_line');
     if (wholeOn(r)) {
       const q = buildQueue(parseTranscript(text), [i]);
       if (q[0]) {

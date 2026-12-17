@@ -5,6 +5,7 @@ import { createAudioPlayer } from 'expo-audio';
 import { s } from './styles';
 import { Btn } from './ui';
 import { sendAudio } from './UploadAudio';
+import { track } from './track';
 
 const AUDIO = /\.(m4a|mp4|aac|mp3|wav|caf|ogg|webm|flac)$/i;
 
@@ -59,6 +60,7 @@ export default function LostRecordings({ supabase, userId, geminiKey, onDone }) 
   if (Platform.OS === 'web') return null;
 
   const scan = async () => {
+    track('lost_recordings');
     setOpen(true);
     setMsg('');
     setList(null);

@@ -8,6 +8,7 @@ import { continueList, applyList, checkAt, toggleCheck } from './listTools';
 import { splitNote, joinNote, pickedLines, fullDate, stripMark } from './noteTools';
 import { buzzPick } from './haptics';
 import { Q } from './util';
+import { track } from './track';
 
 const ln = { stroke: 'currentColor', strokeWidth: 2, fill: 'none', strokeLinecap: 'round', strokeLinejoin: 'round' };
 const ICONS = {
@@ -64,6 +65,7 @@ export default function NoteEditor({ supabase, note, folders, pinned, onPin, onS
       r = idRef.current
         ? await supabase.from('life_notes').update({ ...row, updated_at: new Date().toISOString() }).eq('id', idRef.current).select().single()
         : await supabase.from('life_notes').insert(row).select().single();
+      if (!idRef.current && r && !r.error) track('note_add');
     } catch (e) {
       r = { error: { message: String((e && e.message) || e) } };
     }

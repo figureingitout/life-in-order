@@ -6,6 +6,7 @@ import { Btn, Input } from './ui';
 import SwipeSheet from './SwipeSheet';
 import { deleteLater, notGone, LaterBar } from './later';
 import { softDelete } from './RecentlyDeleted';
+import { track } from './track';
 import { callAI, AI_OFF } from './ai';
 import { toStr, addDays, niceDate, WEEKDAYS } from './util';
 
@@ -93,6 +94,7 @@ export default function TeamList({ visible, onClose, supabase, userId, geminiKey
       else setErr('Could not save: ' + r.error.message);
       return null;
     }
+    if (!it.id) track('team_item_add');
     const out = { ...it, id: r.data.id };
     saved.current = JSON.stringify(out);
     setEd(e => (e ? { ...e, id: r.data.id } : e));
@@ -144,6 +146,7 @@ export default function TeamList({ visible, onClose, supabase, userId, geminiKey
   };
 
   const makeClear = async () => {
+    track('team_make_clear');
     setErr('');
     if (!ed.title.trim() && !ed.details.trim() && !ed.photo_paths.length) return setErr('Write what you want done, or add a photo, first.');
     setBusy('Writing clear steps...');
@@ -163,6 +166,7 @@ export default function TeamList({ visible, onClose, supabase, userId, geminiKey
   };
 
   const share = async () => {
+    track('team_share');
     const it = (await save()) || ed;
     const steps = stepsOf(it);
     let links = [];

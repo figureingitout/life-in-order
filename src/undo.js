@@ -2,6 +2,7 @@ import React, { useRef, useState, useEffect } from 'react';
 import { Alert } from 'react-native';
 import { Accelerometer } from 'expo-sensors';
 import Toast from './Toast';
+import { track } from './track';
 
 const MAX = 10;
 const TABLES = { task: 'life_tasks', event: 'life_events', note: 'life_notes' };
@@ -31,6 +32,7 @@ export function useUndo({ supabase, load, settle, setErr, setDropMsg, recLive })
   const restore = async () => {
     const item = trash.current[0];
     if (!item) return;
+    track('undo_used', { kind: item.kind });
     trash.current = trash.current.slice(1);
     dismiss();
     if (settle) await settle();

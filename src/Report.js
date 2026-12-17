@@ -1,18 +1,29 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 import { Stat, BarRow, Segmented } from './ui';
 import ReportAdvanced from './ReportAdvanced';
+import AdminReport, { loadAdmin } from './AdminReport';
+import { track } from './track';
 import { Q, dayKey, shortDate } from './util';
 
 export default function Report({ tasks, openCount, advanced }) {
   const [page, setPage] = useState('simple');
+  // The Admin tab shows only for the app owner's account (the server says no to everyone else).
+  const [admin, setAdmin] = useState(null);
+  useEffect(() => {
+    if (advanced && advanced.supabase) loadAdmin(advanced.supabase, 30).then(setAdmin);
+  }, []);
+  const pick = v => {
+    if (v === 'advanced') track('report_advanced');
+    setPage(v);
+  };
   return (
     <View>
       <View style={{ marginBottom: 12 }}>
-        <Segmented items={[{ id: 'simple', label: 'Simple' }, { id: 'advanced', label: 'Advanced' }]} value={page} onChange={setPage} />
+        <Segmented items={[{ id: 'simple', label: 'Simple' }, { id: 'advanced', label: 'Advanced' }].concat(admin ? [{ id: 'admin', label: 'Admin' }] : [])} value={page} onChange={pick} />
       </View>
-      {page === 'simple' ? <Simple tasks={tasks} openCount={openCount} /> : <ReportAdvanced tasks={tasks} {...advanced} />}
+      {page === 'simple' ? <Simple tasks={tasks} openCount={openCount} /> : page === 'admin' && admin ? <AdminReport supabase={advanced.supabase} first={admin} /> : <ReportAdvanced tasks={tasks} {...advanced} />}
     </View>
   );
 }

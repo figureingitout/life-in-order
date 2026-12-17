@@ -33,6 +33,7 @@ import NotesHub from './src/NotesHub';
 import PhotosHost from './src/PhotosHost';
 import { useUndo, UndoBar } from './src/undo';
 import { LaterBar } from './src/later';
+import { initTrack, track, trackScreen, trackError } from './src/track';
 import RecentlyDeleted, { softDelete, purgeOld } from './src/RecentlyDeleted';
 import ErrorBoundary from './src/ErrorBoundary';
 import { syncAlerts, endedNoOutcome, loadRemind, shouldOfferRemind, askRemindPerm, markRemindAsked } from './src/Alerts';
@@ -153,7 +154,11 @@ function AppMain() {
   const [stopTick, setStopTick] = useState(0);
   const [recState, setRecState] = useState({ rec: false });
   const onRecState = useCallback(({ rec }) => {
-    setRecState(c => (c.rec === rec ? c : { rec }));
+    setRecState(c => {
+      if (c.rec === rec) return c;
+      track(rec ? 'record_start' : 'record_stop');
+      return { rec };
+    });
   }, []);
   recLive.current = recState.rec;
   const [drag, setDrag] = useState(null);
@@ -175,6 +180,9 @@ function AppMain() {
   const [feedToken, setFeedToken] = useState(null);
   const [siriToken, setSiriToken] = useState(null);
   const [err, setErr] = useState('');
+  useEffect(() => {
+    if (err) trackError(err);
+  }, [err]);
   const [text, setText] = useState('');
   const [area, setArea] = useState('Personal');
   const capDraft = useRef('');
@@ -387,6 +395,10 @@ function AppMain() {
   useEffect(() => {
     if (session) load();
   }, [session, load]);
+  // Counts which screens and features are used, for the admin report. No content is sent.
+  useEffect(() => {
+    if (session) initTrack(supabase, VERSION);
+  }, [session && session.user.id]);
   // Things deleted more than 30 days ago go for good, once each time the app opens.
   useEffect(() => {
     if (session) purgeOld(supabase);
@@ -489,6 +501,7 @@ function AppMain() {
   const insertTask = row => supabase.from('life_tasks').insert(row).select().single();
   // Adds one task. With no connection it is kept on this phone and sent later.
   const safeAddTask = async row => {
+    track('task_add');
     let r;
     try {
       r = await insertTask(row);
@@ -655,6 +668,7 @@ function AppMain() {
     return dropRow('life_notes', setPins, pins, id, true);
   };
   const saveTheme = v => {
+    track('settings_change', { key: 'theme' });
     setThemeModeState(v);
     AsyncStorage.setItem(THEME_STORE, v);
   };
@@ -1022,6 +1036,7 @@ function AppMain() {
     const x = far ? px : -1;
     const y = far ? py : -1;
     const hitNow = x >= 0 ? hitTile(x, y) : null;
+    if (hitNow) track('matrix_drag');
     onDragEndCore(x, y, t);
     return !!hitNow;
   };
@@ -1332,6 +1347,9 @@ function AppMain() {
   const barSubmit = (text, mode) => {
     setPlaced(null);
     setDid(null);
+    track('ai_bar_send', { kind: mode || 'add' });
+    if (mode === 'find') track('search');
+    if (mode === 'ask') track('ask');
     if (mode === 'add') return captureNote(text, false, null, true, pageLocked && shownDay !== today ? shownDay : null);
     Keyboard.dismiss();
     if (mode === 'feedback') return barFeedback(text);
@@ -1478,6 +1496,7 @@ function AppMain() {
       savingRef.current = true;
       const r = await supabase.from('life_events').insert(row).select().single();
       savingRef.current = false;
+      if (!r.error) track('appt_add');
       if (r.error) return setErr(r.error.message);
       setTimeEdit(null);
       addRow(setEvents, r.data);
@@ -1734,7 +1753,7 @@ function AppMain() {
       <View style={{ flexDirection: 'row', alignItems: 'center', height: 46 }}>
         {tab === 'Today' ? (
           <>
-          <Pressable onPress={() => setMonthOpen(true)} accessibilityRole='button' accessibilityLabel={dayTitle + ', ' + dayHeading + '. Show the month'} hitSlop={6} style={({ pressed }) => ({ flex: 1, flexDirection: 'row', alignItems: 'center', opacity: pressed ? 0.6 : 1 })}>
+          <Pressable onPress={() => { track('month_open'); setMonthOpen(true); }} accessibilityRole='button' accessibilityLabel={dayTitle + ', ' + dayHeading + '. Show the month'} hitSlop={6} style={({ pressed }) => ({ flex: 1, flexDirection: 'row', alignItems: 'center', opacity: pressed ? 0.6 : 1 })}>
             <Text style={[s.title, { marginBottom: 0 }]} numberOfLines={1}>{dayTitle}</Text>
             <Text style={[s.small, { fontSize: 14, marginLeft: 8, flexShrink: 1 }]} numberOfLines={1}>{dayHeading}</Text>
             <Text style={{ color: '#78e2c3', fontSize: 15, marginLeft: 4, marginRight: 8 }}>{'\u25BE'}</Text>
@@ -1762,7 +1781,9 @@ function AppMain() {
 
   const pagerOn = tab === 'Today' || recVisible;
   const pageAt = recVisible ? 5 : page === 'plan' ? 0 : notesView === 'photos' ? 2 : notesView === 'reminders' ? 3 : notesView === 'team' ? 4 : 1;
+  trackScreen(pagerOn ? ['day', 'notes', 'photos', 'reminders', 'team', 'audio'][pageAt] : String(tab).toLowerCase());
   const goPage = i => {
+    track('page_swipe');
     setTab('Today');
     setPage(i === 0 ? 'plan' : 'notes');
     if (i > 0) setNotesView(['notes', 'photos', 'reminders', 'team'][i - 1]);

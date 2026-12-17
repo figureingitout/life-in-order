@@ -1,6 +1,6 @@
 # Life In Order: Privacy Policy
 
-Last updated: December 16, 2026
+Last updated: December 17, 2026
 
 Life In Order is a personal organizer. This page says what the app keeps, where it goes, and how to delete it.
 
@@ -11,7 +11,9 @@ Life In Order is a personal organizer. This page says what the app keeps, where 
 - **Corrections:** when you move something the AI sorted, the app remembers the change so it sorts better for you.
 - **Feedback you send:** your message, the screen you were on, the app version, and the last error the app showed.
 
-The app has no ads and no tracking. It does not sell your information or collect your location or contacts.
+- **App usage counts:** which screens and features are used (for example "Add a task" or "Search"), the app version, and error messages. These never include what you write: no titles, notes, transcripts or photos. They are used only to find problems and decide what to improve. They are not shared and not used for ads.
+
+The app has no ads and no tracking across other apps or websites. It does not sell your information or collect your location or contacts.
 
 ## Where it is kept
 

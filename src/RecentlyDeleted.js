@@ -3,6 +3,7 @@ import { View, Text, Pressable, Modal, ScrollView, Alert } from 'react-native';
 import { s } from './styles';
 import { Btn } from './ui';
 import SwipeSheet from './SwipeSheet';
+import { track } from './track';
 import { niceDate } from './util';
 
 const DAYS = 30;
@@ -77,6 +78,7 @@ export default function RecentlyDeleted({ visible, onClose, supabase, onChanged 
   }, [visible]);
 
   const restore = async it => {
+    track('restore_used', { kind: it.kind.name });
     setBusy(it.key);
     const r = await undelete(supabase, it.kind.table, it.row.id);
     setBusy('');

@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
 import native from './alarmNative';
+import { track } from './track';
 
 let N = null;
 try {
@@ -159,6 +160,7 @@ export const setAlarm = async ({ at, title, key, repeat, wantAlarm }) => {
   if (kind === 'denied') return { err: 'Alarms are not allowed for Life In Order. You can allow them in the iPhone Settings app.' };
   if (kind === 'error') return { err: 'Could not set it.' };
   a.kind = kind;
+  if (a.wantAlarm) track('alarm_set', { real: kind === 'alarm' });
   list = list.concat(a).sort((x, y) => x.at - y.at);
   save();
   return a;
