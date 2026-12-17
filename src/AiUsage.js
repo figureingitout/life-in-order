@@ -34,6 +34,7 @@ const NAMES = {
   'ai-ask': 'Questions you ask',
   'process-recording': 'Recordings',
   'process-photo': 'Photos',
+  'read-photo': 'Photos',
 };
 const nameOf = fn => NAMES[fn] || (fn.startsWith('ai-sort:') ? 'Sorting (' + fn.slice(8) + ')' : fn);
 
@@ -79,7 +80,7 @@ export default function AiUsage({ supabase }) {
             </View>
           ))}
           {limited > 0 && <Text style={[s.small, { color: '#ff9797', marginTop: 6 }]}>{'Google said "limit reached" ' + limited + (limited === 1 ? ' time' : ' times') + ' today. AI may not work until the limit resets.'}</Text>}
-          <Text style={[s.small, { marginTop: 8 }]}>{"Google doesn't tell apps how much is left, so this counts what Life In Order used. Google's free limit resets at midnight Pacific time" + (at ? ', which is ' + at + ' your time.' : '.') + ' Some features are not counted yet.'}</Text>
+          <Text style={[s.small, { marginTop: 8 }]}>{"Google doesn't tell apps how much is left, so this counts what Life In Order used. Google's free limit resets at midnight Pacific time" + (at ? ', which is ' + at + ' your time.' : '.')}</Text>
           <Pressable onPress={() => Linking.openURL('https://aistudio.google.com/usage').catch(() => {})} accessibilityRole='link' style={{ paddingVertical: 10 }}>
             <Text style={{ color: '#78e2c3', fontSize: 15 }}>See your limits at Google AI Studio</Text>
           </Pressable>

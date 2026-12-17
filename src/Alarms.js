@@ -33,7 +33,7 @@ export const setAlarmNotice = f => {
 export const loadAlarms = async () => {
   try {
     const v = JSON.parse((await AsyncStorage.getItem(STORE)) || '[]');
-    list = Array.isArray(v) ? v.filter(a => a && a.at > Date.now() - 60000) : [];
+    list = Array.isArray(v) ? v.filter(a => a && (a.repeat || a.at > Date.now() - 60000)).map(a => (a.repeat ? { ...a, at: nextAt(a) } : a)).sort((x, y) => x.at - y.at) : [];
   } catch (e) {
     list = [];
   }
@@ -67,15 +67,37 @@ export const alarmWhen = at => {
   return clock + ', ' + d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
 };
 
+const DAYNAMES = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+// Which weekdays (0 = Sunday) a repeating one rings on.
+const daysOf = a => (a.repeat === 'daily' ? [0, 1, 2, 3, 4, 5, 6] : a.repeat === 'weekdays' ? [1, 2, 3, 4, 5] : a.repeat === 'weekly' ? [new Date(a.at).getDay()] : null);
+export const REPEATS = [{ id: 'none', label: 'Once' }, { id: 'daily', label: 'Daily' }, { id: 'weekdays', label: 'Weekdays' }, { id: 'weekly', label: 'Weekly' }];
+export const repeatText = r => ({ daily: 'Every day', weekdays: 'Weekdays', weekly: 'Every week' }[r] || '');
+// The next time a repeating one rings, from its time of day.
+const nextAt = a => {
+  const days = daysOf(a);
+  if (!days) return a.at;
+  const t = new Date(a.at);
+  const now = Date.now();
+  for (let i = 0; i < 8; i++) {
+    const d = new Date();
+    d.setDate(d.getDate() + i);
+    d.setHours(t.getHours(), t.getMinutes(), 0, 0);
+    if (d.getTime() > now && days.includes(d.getDay())) return d.getTime();
+  }
+  return a.at;
+};
+
 const ring = async a => {
-  const k = kit();
+  const k = a.wantAlarm === false ? null : kit();
+  const days = daysOf(a);
+  const when = new Date(a.at);
   if (k) {
     try {
       const ok = await k.default.requestAuthorization();
       if (!ok) return 'denied';
       await k.AlarmKitManager.shared.scheduleOrReschedule(a.id, k.AlarmConfigurationFactory.create({
         countdownDuration: { preAlert: 0, postAlert: 0 },
-        schedule: { type: 'fixed', date: a.at },
+        schedule: days ? { type: 'relative', hour: when.getHours(), minute: when.getMinutes(), weekdays: days.map(d => DAYNAMES[d]) } : { type: 'fixed', date: a.at },
         attributes: {
           presentation: { alert: { title: a.title, stopButton: { text: 'Stop', textColor: '#FFFFFF', systemImageName: 'stop.circle' } } },
           tintColor: '#78e2c3',
@@ -92,8 +114,15 @@ const ring = async a => {
     let perm = await N.getPermissionsAsync();
     if (perm.status !== 'granted') perm = await N.requestPermissionsAsync();
     if (perm.status !== 'granted') return 'denied';
-    const type = N.SchedulableTriggerInputTypes && N.SchedulableTriggerInputTypes.DATE ? N.SchedulableTriggerInputTypes.DATE : 'date';
-    await N.scheduleNotificationAsync({ identifier: PREFIX + a.id, content: { title: a.title, body: 'Alarm for ' + alarmWhen(a.at), sound: true }, trigger: { type, date: new Date(a.at) } });
+    const T = N.SchedulableTriggerInputTypes || {};
+    const content = { title: a.title, body: a.wantAlarm === false ? 'Reminder' : 'Alarm', sound: true, interruptionLevel: 'timeSensitive' };
+    if (!days) {
+      await N.scheduleNotificationAsync({ identifier: PREFIX + a.id, content: { ...content, body: content.body + ' for ' + alarmWhen(a.at) }, trigger: { type: T.DATE || 'date', date: when } });
+    } else if (a.repeat === 'daily') {
+      await N.scheduleNotificationAsync({ identifier: PREFIX + a.id, content, trigger: { type: T.DAILY || 'daily', hour: when.getHours(), minute: when.getMinutes() } });
+    } else {
+      for (const d of days) await N.scheduleNotificationAsync({ identifier: PREFIX + a.id + '|' + d, content, trigger: { type: T.WEEKLY || 'weekly', weekday: d + 1, hour: when.getHours(), minute: when.getMinutes() } });
+    }
     return 'reminder';
   } catch (e) {
     return 'error';
@@ -107,23 +136,28 @@ const unring = async a => {
       if (k) await k.default.cancel(a.id);
     } catch (e) {}
   } else if (N && Platform.OS !== 'web') {
-    try {
-      await N.cancelScheduledNotificationAsync(PREFIX + a.id);
-    } catch (e) {}
+    const ids = [PREFIX + a.id].concat([0, 1, 2, 3, 4, 5, 6].map(d => PREFIX + a.id + '|' + d));
+    for (const id of ids) {
+      try {
+        await N.cancelScheduledNotificationAsync(id);
+      } catch (e) {}
+    }
   }
 };
 
 export const alarmFor = key => (key ? list.find(a => a.key === key) : null);
 
-// { at (ms), title, key (which task or appointment, or null) } -> the alarm, or { err }
-export const setAlarm = async ({ at, title, key }) => {
-  if (!(at > Date.now())) return { err: 'That time has already passed.' };
+// { at (ms), title, key (which task or appointment, or null), repeat, wantAlarm (false: a plain reminder) } -> the alarm, or { err }
+export const setAlarm = async ({ at, title, key, repeat, wantAlarm }) => {
+  const rep = repeat && repeat !== 'none' ? repeat : null;
+  if (!rep && !(at > Date.now())) return { err: 'That time has already passed.' };
   const old = alarmFor(key);
   if (old) await cancelAlarm(old.id);
-  const a = { id: uuid(), at, title: String(title || 'Alarm').slice(0, 80), key: key || null };
+  const a = { id: uuid(), at, title: String(title || (wantAlarm === false ? 'Reminder' : 'Alarm')).slice(0, 80), key: key || null, repeat: rep, wantAlarm: wantAlarm !== false };
+  if (rep) a.at = nextAt(a);
   const kind = await ring(a);
   if (kind === 'denied') return { err: 'Alarms are not allowed for Life In Order. You can allow them in the iPhone Settings app.' };
-  if (kind === 'error') return { err: 'Could not set the alarm.' };
+  if (kind === 'error') return { err: 'Could not set it.' };
   a.kind = kind;
   list = list.concat(a).sort((x, y) => x.at - y.at);
   save();
@@ -147,11 +181,11 @@ const startOf = (ds, t) => {
 // Keeps alarms on tasks and appointments in step: moved items move their alarm, removed or done items drop it.
 export const syncItemAlarms = async (tasks, events) => {
   const now = Date.now();
-  const gone = list.filter(a => a.at <= now - 60000);
-  if (gone.length) {
-    list = list.filter(a => a.at > now - 60000);
-    save();
-  }
+  const moved = list.some(a => a.repeat && a.at <= now);
+  list = list.map(a => (a.repeat && a.at <= now ? { ...a, at: nextAt(a) } : a)).sort((x, y) => x.at - y.at);
+  const gone = list.filter(a => !a.repeat && a.at <= now - 60000);
+  if (gone.length) list = list.filter(a => a.repeat || a.at > now - 60000);
+  if (gone.length || moved) save();
   for (const a of list.filter(x => x.key)) {
     const [kind, id] = a.key.split(':');
     const row = kind === 'task' ? (tasks || []).find(t => String(t.id) === id) : (events || []).find(e => String(e.id) === id);

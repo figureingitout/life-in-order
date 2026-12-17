@@ -3,7 +3,8 @@ import { View, Text, Pressable, Switch } from 'react-native';
 import { s } from './styles';
 import { Btn } from './ui';
 import { onRemind, remindPrefs, remindFor, setRemindFor, leadText, remindPerm } from './Alerts';
-import { onAlarms, alarmFor, alarmWhen, cancelAlarm, realAlarms } from './Alarms';
+import { onAlarms, alarmFor, alarmWhen, cancelAlarm, realAlarms, repeatText } from './Alarms';
+import NewReminder from './NewReminder';
 
 const parse = (ds, t) => {
   const p = String(ds).split('-').map(Number);
@@ -56,6 +57,7 @@ export function ReminderList({ visible, tasks, events }) {
   const [open, setOpen] = useState(null);
   const [alarms, setAlarms] = useState([]);
   const [perm, setPerm] = useState('granted');
+  const [maker, setMaker] = useState(null); // { edit } while the new reminder sheet is open
   useEffect(() => onRemind(() => setTick(n => n + 1)), []);
   useEffect(() => onAlarms(setAlarms), []);
   useEffect(() => {
@@ -95,17 +97,21 @@ export function ReminderList({ visible, tasks, events }) {
   );
   const alarmRow = a => (
     <View key={a.id} style={{ backgroundColor: '#36393f', borderRadius: 14, paddingHorizontal: 14, marginBottom: 8, flexDirection: 'row', alignItems: 'center', minHeight: 60 }}>
-      <View style={{ flex: 1, paddingVertical: 8 }}>
+      <Pressable onPress={() => (a.key ? null : setMaker({ edit: a }))} disabled={!!a.key} accessibilityRole='button' accessibilityLabel={a.title + ', ' + alarmWhen(a.at) + (a.key ? '' : '. Change it')} style={{ flex: 1, paddingVertical: 8 }}>
         <Text style={[s.body, { fontSize: 17 }]} numberOfLines={1}>{a.title}</Text>
-        <Text style={s.small} numberOfLines={1}>{(a.kind === 'alarm' ? 'Alarm \u00b7 ' : 'Alarm, as a reminder \u00b7 ') + alarmWhen(a.at)}</Text>
-      </View>
-      <Btn label='Remove' a11y={'Remove the alarm ' + a.title} color='#ff8a8a' onPress={() => cancelAlarm(a.id)} />
+        <Text style={s.small} numberOfLines={1}>{(a.wantAlarm === false ? 'Reminder' : a.kind === 'alarm' ? 'Alarm' : 'Alarm, as a reminder') + ' \u00b7 ' + alarmWhen(a.at) + (a.repeat ? ' \u00b7 ' + repeatText(a.repeat) : '') + (a.key ? '' : ' \u203a')}</Text>
+      </Pressable>
+      <Btn label='Remove' a11y={'Remove ' + a.title} color='#ff8a8a' onPress={() => cancelAlarm(a.id)} />
     </View>
   );
 
   return (
     <View>
-      <Text style={[s.small, { marginBottom: 10 }]}>Banners before your appointments and timed tasks, and your alarms. Change how they work in Settings, under Reminders.</Text>
+      <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8 }}>
+        <Text style={[s.small, { flex: 1, marginRight: 10 }]}>Your reminders and alarms, plus a banner before each appointment and timed task.</Text>
+        <Btn solid label='+ New reminder' onPress={() => setMaker({ edit: null })} />
+      </View>
+      <NewReminder visible={!!maker} edit={maker && maker.edit} onClose={() => setMaker(null)} onDone={() => setMaker(null)} />
       {perm === 'denied' && <Text style={[s.small, { color: '#ffd180', marginBottom: 10 }]}>Notifications are off for Life In Order, so these will not show. Allow them in the iPhone Settings app, under Notifications.</Text>}
       {!p.on && <Text style={[s.small, { marginBottom: 10 }]}>Reminders are off. Turn them on in Settings, under Reminders.</Text>}
       {nowRows.length > 0 && <Text style={[s.small, { color: '#ffd180', marginBottom: 6 }]}>Now</Text>}
@@ -116,7 +122,7 @@ export function ReminderList({ visible, tasks, events }) {
         lastDay = d;
         return [head, x.type === 'a' ? alarmRow(x) : row(x)];
       })}
-      {rows.length === 0 && alarms.length === 0 && <Text style={[s.muted, { marginTop: 6 }]}>Nothing coming up this week. Appointments and tasks with a time show here, with their reminder.</Text>}
+      {rows.length === 0 && alarms.length === 0 && <Text style={[s.muted, { marginTop: 6 }]}>Nothing coming up this week. Tap + New reminder, or give an appointment or task a time.</Text>}
       <Text style={[s.small, { marginTop: 12 }]}>{'Tap an item to change when it reminds you. Hold an item on your day to set an alarm.' + (realAlarms() ? '' : ' Alarms come as reminders until the new build of the app.')}</Text>
     </View>
   );

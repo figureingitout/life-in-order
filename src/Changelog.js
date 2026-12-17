@@ -3,6 +3,11 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.143', d: 'Dec 16, 2026', items: [
+    'New reminder button at the top of the Reminders page. Say what it is, pick the day and time, and choose Once, Daily, Weekdays or Weekly. Turn on Ring as an alarm if you want an alarm instead of a banner.',
+    'Tap one of your own reminders or alarms in the list to change it. Remove takes it away.',
+    'AI usage in Settings now counts recordings and photos too.',
+  ] },
   { v: 'v0.0.142', d: 'Dec 16, 2026', items: [
     'New bottom bar for your right thumb: Settings, Report, Today, then a bigger Record button at the far right.',
     'Record works the same: tap to start or stop, tap twice quickly to open Audio, and it changes color while recording. The day arrows stay at the right end of the bar, just above it.',
