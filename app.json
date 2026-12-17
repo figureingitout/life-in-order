@@ -40,7 +40,6 @@
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
-      "@bacons/apple-targets",
       "react-native-ios-alarmkit",
       [
         "expo-audio",
