@@ -3,6 +3,10 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.163', d: 'Dec 16, 2026', items: [
+    'Mark up: press and hold anything you drew (a line, arrow, circle, box, pen drawing or text) until it lifts, then drag it to move it. Undo puts it back.',
+    'Press and hold and let go without dragging to get Delete, Copy or Keep. Holding on an empty part of the photo no longer leaves a dot.',
+  ] },
   { v: 'v0.0.162', d: 'Dec 16, 2026', items: [
     'Neater drawings: draw a line, circle, box or arrow with the Pen and keep your finger still for half a second at the end. It snaps into a clean shape, like on iPhone Markup. You can keep dragging to adjust a line or arrow.',
     'Neaten button on the markup screen: tidies everything you drew with the Pen at once. Clear shapes become clean lines, arrows, circles and boxes, the rest gets smoother, and labels that start nearly in line are lined up. Undo puts it back.',

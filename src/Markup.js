@@ -6,7 +6,7 @@ import { Input } from './ui';
 import { buzzLift, buzzPick } from './haptics';
 import { recognize, tidy, alignLabels } from './shapes';
 
-// Draw on a photo: pen, lines, arrows, circles, boxes and text. Press and hold a mark to delete it.
+// Draw on a photo: pen, lines, arrows, circles, boxes and text. Press and hold a mark to move it, or let go for Delete / Copy.
 // Done flattens the photo and the drawing into one new picture; the original is kept.
 
 const TOOLS = [
@@ -23,7 +23,7 @@ const COLORS = [
   { id: '#ffffff', label: 'White' },
   { id: '#000000', label: 'Black' },
 ];
-const HOLD_MS = 450;
+const HOLD_MS = 350;
 let seq = 0;
 const nextId = () => 'm' + ++seq;
 
@@ -33,6 +33,12 @@ const segDist = (p, a, b) => {
   const l = dx * dx + dy * dy;
   const t = l ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l)) : 0;
   return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
+};
+// The same mark, moved by dx, dy.
+const shift = (m, dx, dy) => {
+  if (m.kind === 'text') return { ...m, x: m.x + dx, y: m.y + dy };
+  if (m.kind === 'pen') return { ...m, pts: m.pts.map(p => ({ x: p.x + dx, y: p.y + dy })) };
+  return { ...m, x1: m.x1 + dx, y1: m.y1 + dy, x2: m.x2 + dx, y2: m.y2 + dy };
 };
 const box = m => ({ x: Math.min(m.x1, m.x2), y: Math.min(m.y1, m.y2), w: Math.abs(m.x2 - m.x1), h: Math.abs(m.y2 - m.y1) });
 const penPath = pts => pts.map((p, i) => (i ? 'L' : 'M') + p.x.toFixed(1) + ' ' + p.y.toFixed(1)).join(' ');
@@ -66,6 +72,7 @@ export default function Markup({ uri, visible, onCancel, onDone, cancelLabel }) 
   const [thick, setThick] = useState(false);
   const [edit, setEdit] = useState(null); // { id, x, y, text } while typing a label
   const [held, setHeld] = useState(null); // the mark that was pressed and held
+  const [menu, setMenu] = useState(false); // Delete / Copy / Keep for the held mark
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState('');
   const hist = useRef([]);
@@ -116,6 +123,13 @@ export default function Markup({ uri, visible, onCancel, onDone, cancelLabel }) 
   const removeMark = id => {
     commit(L.current.marks.filter(m => m.id !== id));
     setHeld(null);
+    setMenu(false);
+  };
+  const copyMark = m => {
+    buzzPick();
+    commit(L.current.marks.concat({ ...shift(m, 24, 24), id: nextId() }));
+    setHeld(null);
+    setMenu(false);
   };
 
   const hitTest = p => {
@@ -148,7 +162,10 @@ export default function Markup({ uri, visible, onCancel, onDone, cancelLabel }) 
       onPanResponderGrant: e => {
         const p = { x: e.nativeEvent.locationX, y: e.nativeEvent.locationY };
         const st = L.current;
-        if (st.held) setHeld(null);
+        if (st.held) {
+          setHeld(null);
+          setMenu(false);
+        }
         const hit = hitTest(p);
         const g = { start: p, moved: false, hit, held: false, mode: 'draw' };
         if (hit && hit.kind === 'text') g.mode = 'drag';
@@ -161,8 +178,10 @@ export default function Markup({ uri, visible, onCancel, onDone, cancelLabel }) 
           g.timer = setTimeout(() => {
             if (g.moved) return;
             g.held = true;
+            g.mode = 'move';
             buzzLift();
             setCur(null);
+            setMenu(false);
             setHeld(hit);
           }, HOLD_MS);
         }
@@ -170,7 +189,18 @@ export default function Markup({ uri, visible, onCancel, onDone, cancelLabel }) 
       },
       onPanResponderMove: (e, d) => {
         const g = G.current;
-        if (g.held) return;
+        if (g.held) {
+          // Held, then dragged: move the mark with the finger.
+          if (!g.dragged && Math.hypot(d.dx, d.dy) < 4) return;
+          if (!g.dragged) {
+            g.dragged = true;
+            hist.current.push(L.current.marks);
+          }
+          const moved = shift(g.hit, d.dx, d.dy);
+          setMarks(c => c.map(m => (m.id === moved.id ? moved : m)));
+          setHeld(moved);
+          return;
+        }
         if (!g.moved && Math.hypot(d.dx, d.dy) > 6) {
           g.moved = true;
           clearTimeout(g.timer);
@@ -211,7 +241,11 @@ export default function Markup({ uri, visible, onCancel, onDone, cancelLabel }) 
         const g = G.current;
         clearTimeout(g.timer);
         clearTimeout(g.still);
-        if (g.held) return;
+        if (g.held) {
+          if (g.dragged) setHeld(null);
+          else setMenu(true);
+          return;
+        }
         if (g.mode === 'drag') {
           if (!g.moved) setEdit({ id: g.hit.id, x: g.hit.x, y: g.hit.y, text: g.hit.text });
           return;
@@ -299,10 +333,11 @@ export default function Markup({ uri, visible, onCancel, onDone, cancelLabel }) 
               </View>
             </View>
           )}
-          {!!held && (
+          {!!held && menu && (
             <View style={{ position: 'absolute', bottom: 12, flexDirection: 'row', backgroundColor: '#2c2f34', borderRadius: 16, padding: 6 }}>
               {pill('Delete', false, () => removeMark(held.id), 'Delete this mark', { backgroundColor: '#5a2326', marginRight: 6 })}
-              {pill('Keep', false, () => setHeld(null))}
+              {pill('Copy', false, () => copyMark(held), 'Make a copy of this mark', { marginRight: 6 })}
+              {pill('Keep', false, () => { setHeld(null); setMenu(false); })}
             </View>
           )}
         </View>
@@ -336,7 +371,7 @@ export default function Markup({ uri, visible, onCancel, onDone, cancelLabel }) 
               {pill('Undo', false, undo, 'Undo', { marginRight: 6 })}
               {pill('Clear', false, clear, 'Clear all marks')}
             </View>
-            <Text style={{ color: '#8f96a0', fontSize: 12, textAlign: 'center', marginTop: 8 }}>{tool === 'text' ? 'Tap the photo where the words go. Drag a label to move it, tap it to change it.' : 'Press and hold a mark to delete it.'}</Text>
+            <Text style={{ color: '#8f96a0', fontSize: 12, textAlign: 'center', marginTop: 8 }}>{tool === 'text' ? 'Tap the photo where the words go. Drag a label to move it, tap it to change it.' : 'Press and hold a mark to move it. Let go for Delete or Copy.'}</Text>
           </View>
         )}
       </View>
