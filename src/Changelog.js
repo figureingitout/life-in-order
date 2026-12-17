@@ -3,6 +3,9 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.170', d: 'Dec 16, 2026', items: [
+    'The Lock Screen and Control Center Record button is back on for the next iPhone build.',
+  ] },
   { v: 'v0.0.169', d: 'Dec 16, 2026', items: [
     'The Lock Screen Record button is switched off for this iPhone build, so it can be built without an Apple sign-in. It comes back in a later build. The lifeinorder://record link still works.',
   ] },
