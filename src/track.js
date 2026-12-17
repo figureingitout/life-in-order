@@ -19,6 +19,7 @@ export const FEATURES = {
   record_start: 'Start a recording',
   record_stop: 'Stop a recording',
   recording_upload: 'Upload audio',
+  transcript_import: 'Import a call transcript',
   recording_play: 'Play a whole recording',
   recording_play_line: 'Play one transcript line',
   lost_recordings: 'Find lost recordings',

@@ -3,6 +3,10 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.152', d: 'Dec 16, 2026', items: [
+    'Import transcript: on the Audio page, bring in a transcript from a Zoom, Teams or Google Meet call. Pick the .vtt, .srt or .txt file the call app saves, or paste the text. Each person\'s name is kept, and the AI writes the title, summary and suggested tasks like it does for recordings.',
+    'Imported transcripts show "Imported" under their name, and have no play buttons since there is no audio.',
+  ] },
   { v: 'v0.0.151', d: 'Dec 16, 2026', items: [
     'Who\'s on the call: on the Audio page, add the names of the people on a call before or while you record. If an appointment with "with ..." in its name (like "Call with Baker") or a client is happening now, its names fill in by themselves. The AI uses the names in the transcript instead of Speaker 1, Speaker 2.',
     'If a speaker still shows as Speaker 1, open the transcript and tap the right name under it to fix it everywhere in one tap. You can also add or change the names there for the next Redo.',

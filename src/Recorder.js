@@ -14,6 +14,7 @@ import LostRecordings from './LostRecordings';
 import { deleteLater, notGone } from './later';
 import { softDelete } from './RecentlyDeleted';
 import { track } from './track';
+import ImportTranscript from './ImportTranscript';
 import { WhoRow, saveNames, namesFor, namesFromEvent, callNow } from './CallNames';
 
 const MAX_SEC = 10800;
@@ -1013,6 +1014,7 @@ export default function Recorder({ events, reloadTick, visible, supabase, userId
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center' }}>
                 <Btn solid label='Start recording' onPress={confirmThenStart} />
                 <UploadAudio supabase={supabase} userId={userId} geminiKey={geminiKey} onDone={loadRecs} />
+                <ImportTranscript supabase={supabase} geminiKey={geminiKey} onDone={note => { if (note) setErr(note); loadRecs(); }} />
               </View>
             )}
             {!busy && <WhoRow names={who} onChange={setWho} />}
@@ -1040,7 +1042,7 @@ export default function Recorder({ events, reloadTick, visible, supabase, userId
             <View style={{ flexDirection: 'row', alignItems: 'center' }}>
               <Pressable onPress={() => { setMenuFor(null); setOpenId(open ? null : r.id); }} onLongPress={() => holdMenu(r.title, items)} delayLongPress={400} accessibilityRole='button' accessibilityState={{ expanded: open }} style={{ flex: 1 }}>
                 <Text style={[s.cardTitle, { marginBottom: 2 }]} numberOfLines={open ? undefined : 1}>{r.title}</Text>
-                <Text style={s.small}>{new Date(r.created_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) + (r.duration_sec ? ', ' + fmt(r.duration_sec) : '')}</Text>
+                <Text style={s.small}>{new Date(r.created_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) + (r.duration_sec ? ', ' + fmt(r.duration_sec) : '') + (!r.audio_path && r.status === 'done' ? ' \u00b7 Imported' : '')}</Text>
                 {(r.status !== 'done' || stale) && <Text style={[s.small, { color: (r.status === 'error' && r.error !== AI_OFF) || stale ? '#ff9797' : '#d2d6dc' }]}>{statusText(r)}</Text>}
               </Pressable>
               <DotsBtn label={'More for ' + r.title} onPress={() => openMenu(r.title, items)} />
