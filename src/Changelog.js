@@ -3,6 +3,12 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.129', d: 'Dec 16, 2026', items: [
+    'Sliding between Day, Notes, Audio and Photos is smoother. The next page moves in right beside the one you are on and follows your finger, with no blank gap.',
+    'A short, quick flick is enough to turn the page. Sliding back before you let go cancels it.',
+    'The title and the Day, Notes, Audio, Photos buttons stay still, and the green button slides along with the page.',
+    'Each page keeps its place when you leave it and come back.',
+  ] },
   { v: 'v0.0.128', d: 'Dec 16, 2026', items: [
     'Email support is in Settings, under About. The address is in the privacy policy too.',
   ] },

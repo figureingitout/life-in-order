@@ -1,6 +1,7 @@
-import React from 'react';
-import { View } from 'react-native';
-import { Segmented } from './ui';
+import React, { useState } from 'react';
+import { View, Pressable, Animated } from 'react-native';
+import { buzzPick } from './haptics';
+import { radius, font } from './tokens';
 
 const TABS = [
   { id: 'plan', label: 'Day' },
@@ -8,12 +9,38 @@ const TABS = [
   { id: 'record', label: 'Audio' },
   { id: 'photos', label: 'Photos' },
 ];
+const label = { position: 'absolute', left: 0, right: 0, textAlign: 'center', fontSize: font.button };
 
-// The Day / Notes / Audio / Photos row. App.js shows it under the title, so every one of those screens has it.
-export default function PageTabs({ value, onChange }) {
+// The Day / Notes / Audio / Photos row. The green part follows the page as it slides.
+export default function PageTabs({ value, onChange, x, width }) {
+  const [w, setW] = useState(0);
+  const one = w / TABS.length;
+  const end = -(TABS.length - 1) * width;
   return (
-    <View style={{ marginBottom: 8 }}>
-      <Segmented slim items={TABS} value={value} onChange={onChange} />
+    <View style={{ backgroundColor: '#1d1f23', borderRadius: radius.md, padding: 2, marginBottom: 8 }}>
+      <View style={{ flexDirection: 'row' }} onLayout={e => setW(e.nativeEvent.layout.width)}>
+        {w > 0 && <Animated.View style={{ position: 'absolute', top: 0, bottom: 0, left: 0, width: one, borderRadius: radius.sm, backgroundColor: '#78e2c3', transform: [{ translateX: x.interpolate({ inputRange: [end, 0], outputRange: [one * (TABS.length - 1), 0], extrapolate: 'clamp' }) }] }} />}
+        {TABS.map((t, i) => {
+          const near = [-(i + 1) * width, -i * width, -(i - 1) * width];
+          return (
+            <Pressable
+              key={t.id}
+              onPress={() => {
+                buzzPick();
+                onChange(t.id);
+              }}
+              hitSlop={{ top: 2, bottom: 2 }}
+              accessibilityRole='button'
+              accessibilityLabel={t.label}
+              accessibilityState={{ selected: t.id === value }}
+              style={({ pressed }) => ({ flex: 1, height: 40, justifyContent: 'center', opacity: pressed ? 0.6 : 1 })}
+            >
+              <Animated.Text numberOfLines={1} style={[label, { color: '#d2d6dc', fontWeight: '600', opacity: x.interpolate({ inputRange: near, outputRange: [1, 0, 1], extrapolate: 'clamp' }) }]}>{t.label}</Animated.Text>
+              <Animated.Text numberOfLines={1} style={[label, { color: '#10241f', fontWeight: '700', opacity: x.interpolate({ inputRange: near, outputRange: [0, 1, 0], extrapolate: 'clamp' }) }]}>{t.label}</Animated.Text>
+            </Pressable>
+          );
+        })}
+      </View>
     </View>
   );
 }

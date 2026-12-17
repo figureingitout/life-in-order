@@ -4,12 +4,10 @@ import { s } from './styles';
 import { Btn } from './ui';
 import DayCard from './DayCard';
 import DayRows from './DayRows';
-import NotesHub from './NotesHub';
 import WeekCard, { weekInfo } from './WeekCard';
 import SwipeRow from './SwipeRow';
 import DragGrip from './DragGrip';
 import TaskRow from './TaskRow';
-import PhotosHost from './PhotosHost';
 import { availHours } from './Settings';
 import { addDays, niceDate, toStr, loadOf, rangeStr, hhmm, qOf } from './util';
 
@@ -17,8 +15,7 @@ export default function TodayScreen({
   tasks, events, hrs, cap, today, winH, winW,
   page, viewOff, overdueOpen, setOverdueOpen,
   moveTasks, toggle, toggleTop, openTaskTime, openNewEvent, openEditEvent, openAiSheet,
-  planRef, scrolledRef, refreshEl, notesProps,
-  notesView, matrixEl, onSetStatus, quadOpen, onDeleteTask, onDeleteEvent, onSetSlot,
+  planRef, scrolledRef, refreshEl, onSetStatus, onDeleteTask, onDeleteEvent, onSetSlot,
   onDragStart, onDragMove, onDragEnd, dragging,
 }) {
   const [openCard, setOpenCard] = React.useState(null);
@@ -294,27 +291,6 @@ export default function TodayScreen({
         />
       )}
 
-      {page === 'notes' && notesView === 'notes' && (
-        <View>
-          {matrixEl}
-          {!quadOpen && (
-            <NotesHub
-              {...notesProps}
-              winW={winW}
-            />
-          )}
-        </View>
-      )}
-
-      {page === 'notes' && notesView === 'photos' && (
-        <PhotosHost
-          supabase={notesProps && notesProps.supabase}
-          userId={notesProps && notesProps.userId}
-          geminiKey={notesProps && notesProps.geminiKey}
-          onChanged={notesProps && notesProps.onChanged}
-          reloadTick={notesProps && notesProps.reloadTick}
-        />
-      )}
     </View>
   );
 }

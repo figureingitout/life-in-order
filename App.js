@@ -1,7 +1,7 @@
 import 'react-native-url-polyfill/auto';
 import { setThemeMode as applyMode } from './src/theme';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { SafeAreaView, View, Text, Pressable, ScrollView, StatusBar, ActivityIndicator, KeyboardAvoidingView, RefreshControl, Platform, Modal, AppState, PanResponder, Animated, Alert, Keyboard, Switch, useWindowDimensions, useColorScheme } from 'react-native';
+import { SafeAreaView, View, Text, Pressable, ScrollView, StatusBar, ActivityIndicator, KeyboardAvoidingView, RefreshControl, Platform, Modal, AppState, Animated, Alert, Keyboard, Switch, useWindowDimensions, useColorScheme } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient } from '@supabase/supabase-js';
@@ -13,7 +13,7 @@ import TabBar from './src/TabBar';
 import Settings, { mergeHours, dayWin, isAvail } from './src/Settings';
 import Recorder from './src/Recorder';
 import SwipeSheet from './src/SwipeSheet';
-import SwipeRow from './src/SwipeRow';
+import SwipeRow, { closeOpenRow } from './src/SwipeRow';
 import TaskRow from './src/TaskRow';
 import Toast from './src/Toast';
 import { Group, Row, Fold, SwitchRow } from './src/Group';
@@ -22,6 +22,9 @@ import { TimeWheels, LengthWheel } from './src/Wheel';
 import { AIPanel, KeyCard, PhoneCalendarCard, FeedbackPanel, SiriPanel } from './src/Panels';
 import VersionHistory, { VersionList, VERSION } from './src/Changelog';
 import PageTabs from './src/PageTabs';
+import Pager, { Hold } from './src/Pager';
+import NotesHub from './src/NotesHub';
+import PhotosHost from './src/PhotosHost';
 import { useUndo, UndoBar } from './src/undo';
 import ErrorBoundary from './src/ErrorBoundary';
 import { syncAlerts, endedNoOutcome } from './src/Alerts';
@@ -136,6 +139,7 @@ function CaptureBar({ busy, draft, onSubmit, nav }) {
 function AppMain() {
   const scrollRef = useRef(null);
   const recScrollRef = useRef(null);
+  const notesScrollRef = useRef(null);
   const planRef = useRef(null);
   const scrolledRef = useRef(false);
   const legacyRef = useRef(false);
@@ -154,73 +158,16 @@ function AppMain() {
   const sysScheme = useColorScheme();
   const effMode = themeMode === 'system' ? (sysScheme === 'light' ? 'light' : 'dark') : themeMode;
   applyMode(effMode);
-  const tabRef = useRef('Today');
-  const pageRef = useRef('plan');
-  const recRef = useRef(false);
   const recLive = useRef(false);
-  const viewRef = useRef('notes');
   const dragRef = useRef(false);
   const editRef = useRef(false);
-  tabRef.current = tab;
-  pageRef.current = page;
-  recRef.current = tab === 'Today' && page === 'notes' && notesView === 'record';
-  viewRef.current = notesView;
+  // How far the Day, Notes, Audio and Photos pages have moved. See src/Pager.js.
   const slideX = useRef(new Animated.Value(0)).current;
-  const winWRef = useRef(winW);
-  winWRef.current = winW;
-  const dirOf = dx => {
-    const t = tabRef.current;
-    if (t !== 'Today') return null;
-    if (dx < 0) {
-      if (pageRef.current === 'plan') return 'toNotes';
-      if (pageRef.current === 'notes' && viewRef.current === 'notes' && !editRef.current) return 'toRecord';
-      if (pageRef.current === 'notes' && viewRef.current === 'record') return 'toPhotos';
-      return null;
-    }
-    if (pageRef.current === 'notes') return viewRef.current === 'photos' ? 'toRecordView' : viewRef.current === 'record' ? 'toNotesView' : 'toPlan';
-    return null;
-  };
-  const doSwipe = kind => {
-    if (kind === 'toNotes') {
-      setNotesView('notes');
-      setPage('notes');
-    } else if (kind === 'toRecord') {
-      setNotesView('record');
-    } else if (kind === 'toPhotos') {
-      setNotesView('photos');
-    } else if (kind === 'toRecordView') {
-      setNotesView('record');
-    } else if (kind === 'toNotesView') {
-      setNotesView('notes');
-    } else if (kind === 'toPlan') {
-      setPage('plan');
-    }
-  };
-  const swipe = useRef(
-    PanResponder.create({
-      onMoveShouldSetPanResponder: (_e, g) => !dragRef.current && Math.abs(g.dx) > 30 && Math.abs(g.dx) > Math.abs(g.dy) * 2 && !!dirOf(g.dx),
-      onPanResponderMove: (_e, g) => {
-        if (dragRef.current) return;
-        if (dirOf(g.dx)) slideX.setValue(g.dx * 0.85);
-      },
-      onPanResponderRelease: (_e, g) => {
-        const kind = dragRef.current ? null : dirOf(g.dx);
-        if (!kind || Math.abs(g.dx) < 70) {
-          Animated.spring(slideX, { toValue: 0, useNativeDriver: true, bounciness: 0 }).start();
-          return;
-        }
-        const out = g.dx < 0 ? -winWRef.current : winWRef.current;
-        Animated.timing(slideX, { toValue: out, duration: 120, useNativeDriver: true }).start(() => {
-          doSwipe(kind);
-          slideX.setValue(-out);
-          Animated.timing(slideX, { toValue: 0, duration: 170, useNativeDriver: true }).start();
-        });
-      },
-      onPanResponderTerminate: () => {
-        Animated.spring(slideX, { toValue: 0, useNativeDriver: true, bounciness: 0 }).start();
-      },
-    })
-  ).current;
+  const pagerMoving = useRef(false);
+  // Coming back to Today from another tab starts the day fresh, at the current time.
+  const visit = useRef({ tab, n: 0 });
+  if (visit.current.tab !== tab) visit.current = { tab, n: visit.current.n + 1 };
+  const [warm, setWarm] = useState(false); // the pages next door are ready
   const [sel, setSel] = useState(null);
   const [tasks, setTasks] = useState([]);
   const [events, setEvents] = useState([]);
@@ -325,12 +272,13 @@ function AppMain() {
 
   useEffect(() => {
     scrolledRef.current = false;
+  }, [tab, viewOff]);
+  useEffect(() => {
     const t = setTimeout(() => {
-      if (!scrollRef.current) return;
-      scrollRef.current.scrollTo({ y: 0, animated: false });
+      [scrollRef, notesScrollRef, recScrollRef].forEach(r => { if (r.current) r.current.scrollTo({ y: 0, animated: false }); });
     }, 80);
     return () => clearTimeout(t);
-  }, [tab, sel, page, notesView, calSel, viewOff]);
+  }, [tab, sel, calSel]);
 
   // Background saves. A change shows on screen first, then saves in order. A failed save is put back.
   const pendRef = useRef(0);
@@ -511,6 +459,12 @@ function AppMain() {
     setPassword('');
     return () => { live = false; };
   }, [uid]);
+  // Today shows first. The pages beside it are made ready a moment later, so the first slide is smooth too.
+  useEffect(() => {
+    if (!uid || warm) return undefined;
+    const t = setTimeout(() => setWarm(true), 900);
+    return () => clearTimeout(t);
+  }, [uid, warm]);
   const answerAi = v => {
     saveAiChoice(uid, v);
     setAiOk(v);
@@ -1799,6 +1753,7 @@ function AppMain() {
     );
   };
 
+  const notesProps = { notes: pins, supabase, reload: load, userId: session.user.id, onSaved: noteSaved, onDelete: removeNote, onMakeTask: makeTask, newTick: noteTick, openReq: noteReq, onEditing: setNoteEditing, onDragStart, onDragMove, onDragEnd };
   const aiProps = { aiAnswer, askAnswer, pickAnswer, aiErr, aiBusy, aiText, setAiText, askAI, openCount, aiSummary, aiOut, approve, reject, aiPlan, setAiPlan, approvePlan, approveAllPlan, aiRoutines, approveRoutine, rejectRoutine };
   const keyProps = { geminiKey, keyDraft, setKeyDraft, saveKey, clearKey };
   const fbProps = { fbKind, setFbKind, fbText, setFbText, fbMsg, fbBusy, sendFeedback };
@@ -1819,32 +1774,27 @@ function AppMain() {
     </View>
   );
 
-  const content = (
+  const notices = (
     <>
       {!!err && !timeEdit && <Text style={[s.small, { color: '#ff9797', marginBottom: 6 }]}>{err}</Text>}
 
       {waiting > 0 && <Text style={[s.small, { color: '#d2d6dc', marginBottom: 6 }]}>{waiting + (waiting === 1 ? ' task is' : ' tasks are') + ' saved on this phone and will be sent when you are back online.'}</Text>}
+    </>
+  );
 
-      {tab === 'Today' && (
-        <TodayScreen
-          tasks={tasks} events={events} hrs={hrs} cap={cap} today={today} winH={winH} winW={winW}
-          page={page} viewOff={viewOff}
-          overdueOpen={overdueOpen} setOverdueOpen={setOverdueOpen}
-          moveTasks={moveTasks} toggle={toggle} toggleTop={toggleTop}
-          openTaskTime={openTaskTime} openNewEvent={openNewEvent} openEditEvent={openEditEvent}
-          openAiSheet={() => setSheet('ai')}
-          onSetStatus={setEventStatus}
-          onSetSlot={(t, d, start) => patchTask(t.id, { due_date: d, start_time: start, duration_min: t.duration_min || 60 })}
-          onDeleteTask={t => remove(t.id)}
-          onDeleteEvent={e => removeEvent(e.id)}
-          planRef={planRef} scrolledRef={scrolledRef} refreshEl={refreshEl}
-          notesView={notesView} matrixEl={quad ? renderQuadrant() : renderMatrix()}
-          quadOpen={!!quad}
-          dragging={!!drag} onDragStart={onDragStart} onDragMove={onDragMove} onDragEnd={onDragEnd}
-          notesProps={{ notes: pins, supabase, reload: load, userId: session.user.id, geminiKey, onChanged: load, reloadTick, onSaved: noteSaved, onDelete: removeNote, onMakeTask: makeTask, newTick: noteTick, openReq: noteReq, onEditing: setNoteEditing, onDragStart, onDragMove, onDragEnd }}
-        />
-      )}
+  const pagerOn = tab === 'Today' || recVisible;
+  const pageAt = recVisible ? 2 : page === 'plan' ? 0 : notesView === 'photos' ? 3 : 1;
+  const goPage = i => {
+    setTab('Today');
+    setPage(i === 0 ? 'plan' : 'notes');
+    if (i > 0) setNotesView(['notes', 'record', 'photos'][i - 1]);
+  };
+  const hold = i => ({ live: pagerOn && pageAt === i, awake: pagerOn, moving: pagerMoving });
+  const ready = i => warm || pageAt === i;
+  const matrixBox = () => (quad ? renderQuadrant() : renderMatrix());
 
+  const content = (
+    <>
       {tab === 'Matrix' && (quad ? renderQuadrant() : renderMatrix())}
 
       {tab === 'Calendar' && renderCalendar()}
@@ -1934,50 +1884,90 @@ function AppMain() {
     </Pressable>
   );
 
+  const pagerHead = (
+    <>
+      <View style={[s.inner, { paddingBottom: 0 }]}>
+        {titleEl}
+        {pagerOn && <PageTabs value={['plan', 'notes', 'record', 'photos'][pageAt]} onChange={goTodayView} x={slideX} width={winW} />}
+        {notices}
+      </View>
+      {!pagerOn && (
+        <ScrollView
+          ref={scrollRef}
+          refreshControl={refreshEl}
+          style={{ flex: 1 }}
+          contentContainerStyle={[s.inner, { flexGrow: 1, justifyContent: 'flex-end', paddingBottom: 96 }]}
+          keyboardShouldPersistTaps='handled'
+          scrollEnabled={!drag}
+        >
+          {content}
+        </ScrollView>
+      )}
+    </>
+  );
+
   return (
     <SafeAreaView style={s.app}>
       <StatusBar barStyle={barStyle} />
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <Animated.View style={{ flex: 1, transform: [{ translateX: slideX }] }} {...swipe.panHandlers}>
-          <View style={[s.inner, { paddingBottom: 0 }]}>
-            {titleEl}
-            {(tab === 'Today' || recVisible) && <PageTabs value={recVisible ? 'record' : page === 'plan' ? 'plan' : notesView} onChange={goTodayView} />}
-          </View>
-          {!recVisible && (pageLocked ? (
-            <View style={[s.inner, { flex: 1 }]}>{content}</View>
-          ) : (
-            <ScrollView
-              ref={scrollRef}
-              refreshControl={refreshEl}
-              style={{ flex: 1 }}
-              contentContainerStyle={[s.inner, { flexGrow: 1, justifyContent: tab === 'Today' && notesView === 'notes' ? 'flex-start' : 'flex-end', paddingBottom: 96 }]}
-              keyboardShouldPersistTaps='handled'
-              scrollEnabled={!drag}
-            >
-              {content}
-            </ScrollView>
-          ))}
-          <View style={recVisible ? { flex: 1 } : { display: 'none' }}>
-            <ScrollView ref={recScrollRef} refreshControl={refreshEl} style={{ flex: 1 }} contentContainerStyle={[s.inner, { paddingBottom: 96 }]} keyboardShouldPersistTaps='handled' scrollEnabled={!drag}>
-              {recVisible && <View style={{ marginBottom: 4 }}>{quad ? renderQuadrant() : renderMatrix()}</View>}
-              <Recorder reloadTick={reloadTick} visible={recVisible} supabase={supabase} userId={session.user.id} geminiKey={geminiKey} onChanged={load} startTick={recTick} stopTick={stopTick} onState={onRecState} onDragStart={onDragStart} onDragMove={onDragMove} onDragEnd={onDragEnd} onMakeTask={makeTask} onPage={() => { if (recScrollRef.current) recScrollRef.current.scrollTo({ y: 0, animated: false }); }} />
-            </ScrollView>
-          </View>
-          {pageLocked && viewOff !== 0 && (
-            <Pressable onPress={() => setViewOff(0)} accessibilityRole='button' style={{ position: 'absolute', right: 16, bottom: 6, height: 44, borderRadius: 22, paddingHorizontal: 16, justifyContent: 'center', backgroundColor: '#78e2c3' }}>
-              <Text style={{ color: '#10241f', fontWeight: '800', fontSize: 15 }}>Back to today</Text>
-            </Pressable>
-          )}
-          {tab === 'Today' && page === 'notes' && notesView === 'notes' && !noteEditing && !quad && (
-            <Pressable onPress={() => setNoteTick(n => n + 1)} accessibilityRole='button' accessibilityLabel='New note' style={{ position: 'absolute', right: 16, bottom: 10 }}>
-              <View style={{ width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', backgroundColor: '#78e2c3' }}>
-                <Svg width={26} height={26} viewBox='0 0 24 24' color='#10241f'>
-                  <Path d='M11 5H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-5M18 3l3 3-9 9-4 1 1-4z' stroke='currentColor' strokeWidth={2} fill='none' strokeLinecap='round' strokeLinejoin='round' />
-                </Svg>
+        <Pager x={slideX} width={winW} index={pageAt} shown={pagerOn} moving={pagerMoving} blocked={() => dragRef.current || editRef.current} onGrab={() => { setWarm(true); closeOpenRow(); }} onIndex={goPage} header={pagerHead}>
+          <Hold {...hold(0)}>
+            <View style={{ flex: 1 }}>
+              <View style={[s.inner, { flex: 1 }]}>
+                {tab === 'Today' && ready(0) && (
+                  <TodayScreen
+                    key={visit.current.n}
+                    tasks={tasks} events={events} hrs={hrs} cap={cap} today={today} winH={winH} winW={winW}
+                    page='plan' viewOff={viewOff}
+                    overdueOpen={overdueOpen} setOverdueOpen={setOverdueOpen}
+                    moveTasks={moveTasks} toggle={toggle} toggleTop={toggleTop}
+                    openTaskTime={openTaskTime} openNewEvent={openNewEvent} openEditEvent={openEditEvent}
+                    openAiSheet={() => setSheet('ai')}
+                    onSetStatus={setEventStatus}
+                    onSetSlot={(t, d, start) => patchTask(t.id, { due_date: d, start_time: start, duration_min: t.duration_min || 60 })}
+                    onDeleteTask={t => remove(t.id)}
+                    onDeleteEvent={e => removeEvent(e.id)}
+                    planRef={planRef} scrolledRef={scrolledRef} refreshEl={refreshEl}
+                    dragging={!!drag} onDragStart={onDragStart} onDragMove={onDragMove} onDragEnd={onDragEnd}
+                  />
+                )}
               </View>
-            </Pressable>
-          )}
-        </Animated.View>
+              {viewOff !== 0 && (
+                <Pressable onPress={() => setViewOff(0)} accessibilityRole='button' style={{ position: 'absolute', right: 16, bottom: 6, height: 44, borderRadius: 22, paddingHorizontal: 16, justifyContent: 'center', backgroundColor: '#78e2c3' }}>
+                  <Text style={{ color: '#10241f', fontWeight: '800', fontSize: 15 }}>Back to today</Text>
+                </Pressable>
+              )}
+            </View>
+          </Hold>
+          <Hold {...hold(1)}>
+            <View style={{ flex: 1 }}>
+              <ScrollView ref={notesScrollRef} refreshControl={refreshEl} style={{ flex: 1 }} contentContainerStyle={[s.inner, { paddingBottom: 96 }]} keyboardShouldPersistTaps='handled' scrollEnabled={!drag}>
+                {ready(1) && matrixBox()}
+                {ready(1) && !quad && <NotesHub {...notesProps} />}
+              </ScrollView>
+              {!noteEditing && !quad && (
+                <Pressable onPress={() => setNoteTick(n => n + 1)} accessibilityRole='button' accessibilityLabel='New note' style={{ position: 'absolute', right: 16, bottom: 10 }}>
+                  <View style={{ width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', backgroundColor: '#78e2c3' }}>
+                    <Svg width={26} height={26} viewBox='0 0 24 24' color='#10241f'>
+                      <Path d='M11 5H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-5M18 3l3 3-9 9-4 1 1-4z' stroke='currentColor' strokeWidth={2} fill='none' strokeLinecap='round' strokeLinejoin='round' />
+                    </Svg>
+                  </View>
+                </Pressable>
+              )}
+            </View>
+          </Hold>
+          <ScrollView ref={recScrollRef} refreshControl={refreshEl} style={{ flex: 1 }} contentContainerStyle={[s.inner, { paddingBottom: 96 }]} keyboardShouldPersistTaps='handled' scrollEnabled={!drag}>
+            <Hold {...hold(2)}>
+              {ready(2) ? <View style={{ marginBottom: 4 }}>{matrixBox()}</View> : null}
+            </Hold>
+            <Recorder reloadTick={reloadTick} visible={recVisible} supabase={supabase} userId={session.user.id} geminiKey={geminiKey} onChanged={load} startTick={recTick} stopTick={stopTick} onState={onRecState} onDragStart={onDragStart} onDragMove={onDragMove} onDragEnd={onDragEnd} onMakeTask={makeTask} onPage={() => { if (recScrollRef.current) recScrollRef.current.scrollTo({ y: 0, animated: false }); }} />
+          </ScrollView>
+          <Hold {...hold(3)}>
+            <ScrollView refreshControl={refreshEl} style={{ flex: 1 }} contentContainerStyle={[s.inner, { flexGrow: 1, justifyContent: 'flex-end', paddingBottom: 96 }]} keyboardShouldPersistTaps='handled'>
+              {ready(3) && <PhotosHost visible={recVisible ? false : pageAt === 3} supabase={supabase} userId={session.user.id} geminiKey={geminiKey} onChanged={load} reloadTick={reloadTick} />}
+            </ScrollView>
+          </Hold>
+        </Pager>
 
         {!!pending && (
           <View style={s.banner}>

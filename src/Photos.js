@@ -205,7 +205,7 @@ export default function Photos({ visible, supabase, userId, geminiKey, onChanged
   };
 
   return (
-    <View style={visible ? null : { display: 'none' }}>
+    <View>
       <Text style={s.muted}>The AI reads each photo and suggests tasks.</Text>
       {!!err && <Text style={[s.small, { color: '#ff9797', marginTop: 8 }]}>{err}</Text>}
 

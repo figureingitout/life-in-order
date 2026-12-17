@@ -35,7 +35,7 @@ export default function SwipeRow({ children, onDelete, onLead, leadLabel, gap = 
 
   const pan = useRef(
     PanResponder.create({
-      onMoveShouldSetPanResponder: (_e, g) => Math.abs(g.dx) > 12 && Math.abs(g.dx) > Math.abs(g.dy) * 1.5 && (g.dx < 0 || openRef.current !== 0 || !!cbRef.current.onLead),
+      onMoveShouldSetPanResponder: (_e, g) => Math.abs(g.dx) > 8 && Math.abs(g.dx) > Math.abs(g.dy) * 1.5 && (g.dx < 0 || openRef.current !== 0 || !!cbRef.current.onLead),
       onPanResponderTerminationRequest: () => false,
       onPanResponderGrant: () => {
         if (closeOther && closeOther !== shut) closeOther();

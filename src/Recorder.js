@@ -787,7 +787,7 @@ export default function Recorder({ reloadTick, visible, supabase, userId, gemini
     const selecting = selMode === page.id;
     const menu = menuFor === 'tr';
     return (
-      <View style={visible ? null : { display: 'none' }}>
+      <View>
         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
           {!editingTr && (
             <Pressable onPress={() => closeTranscript(page.id)} accessibilityRole='button' accessibilityLabel='Back to recordings' style={{ minHeight: 44, justifyContent: 'center', paddingRight: 12 }}>
@@ -825,7 +825,7 @@ export default function Recorder({ reloadTick, visible, supabase, userId, gemini
   }
 
   return (
-    <View style={visible ? null : { display: 'none' }}>
+    <View>
       <Text style={s.muted}>The AI sums up each recording and suggests tasks.</Text>
 
       {!!err && <Text style={[s.small, { color: '#ff9797', marginTop: 8 }]}>{err}</Text>}
