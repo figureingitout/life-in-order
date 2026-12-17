@@ -1352,7 +1352,6 @@ function AppMain() {
     }, 300);
     return undefined;
   };
-  const micInk = recState.rec ? '#78e2c3' : '#10241f';
 
   const topFor = d => tasks.filter(t => t.top_date === d);
   const toggleTop = t => {
@@ -1825,14 +1824,15 @@ function AppMain() {
     </View>
   );
 
+  // Record looks like the other tabs: a gray icon. While recording it turns green with a small dot.
   const micEl = (
-    <Pressable onPress={micTap} accessibilityRole='button' accessibilityLabel={recState.rec ? 'Stop recording' : 'Record'} accessibilityHint='Tap twice quickly to open Audio' hitSlop={8} style={{ alignSelf: 'stretch', alignItems: 'center', marginTop: -12 }}>
-      <View style={{ width: 60, height: 60, borderRadius: 30, alignItems: 'center', justifyContent: 'center', backgroundColor: recState.rec ? '#26282c' : '#78e2c3', borderWidth: 3, borderColor: '#78e2c3' }}>
-        <View style={{ width: 20, height: 24 }}>
-          <View style={{ position: 'absolute', top: 0, left: 5, width: 10, height: 15, borderRadius: 5, backgroundColor: micInk }} />
-          <View style={{ position: 'absolute', top: 7, left: 1, width: 18, height: 10, borderBottomLeftRadius: 9, borderBottomRightRadius: 9, borderWidth: 2, borderTopWidth: 0, borderColor: micInk }} />
-          <View style={{ position: 'absolute', top: 17, left: 9, width: 2, height: 5, backgroundColor: micInk }} />
-        </View>
+    <Pressable onPress={micTap} accessibilityRole='button' accessibilityLabel={recState.rec ? 'Stop recording' : 'Record'} accessibilityHint='Tap twice quickly to open Audio' hitSlop={8} style={({ pressed }) => ({ alignSelf: 'stretch', minHeight: 52, paddingTop: 7, alignItems: 'center', opacity: pressed ? 0.6 : 1 })}>
+      <View>
+        <Svg width={26} height={26} viewBox='0 0 24 24' color={recState.rec ? '#78e2c3' : '#b3b9c2'}>
+          <Path d='M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z' stroke='currentColor' strokeWidth={2} fill={recState.rec ? 'currentColor' : 'none'} strokeLinejoin='round' />
+          <Path d='M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21' stroke='currentColor' strokeWidth={2} fill='none' strokeLinecap='round' />
+        </Svg>
+        {recState.rec && <View style={{ position: 'absolute', top: -1, right: -5, width: 8, height: 8, borderRadius: 4, backgroundColor: '#78e2c3' }} />}
       </View>
     </Pressable>
   );

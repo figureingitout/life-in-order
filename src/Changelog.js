@@ -3,6 +3,10 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.144', d: 'Dec 16, 2026', items: [
+    'The bottom bar is now Settings, Record, Today, Report. Record is a normal gray icon like the others.',
+    'While recording, the microphone turns green and shows a small dot. Tap to start or stop, and tap twice quickly to open Audio, as before.',
+  ] },
   { v: 'v0.0.143', d: 'Dec 16, 2026', items: [
     'New reminder button at the top of the Reminders page. Say what it is, pick the day and time, and choose Once, Daily, Weekdays or Weekly. Turn on Ring as an alarm if you want an alarm instead of a banner.',
     'Tap one of your own reminders or alarms in the list to change it. Remove takes it away.',
