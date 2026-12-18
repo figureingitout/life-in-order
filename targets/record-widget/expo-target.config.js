@@ -7,5 +7,5 @@ module.exports = {
   displayName: 'Record',
   bundleIdentifier: '.recordwidget',
   deploymentTarget: '18.0',
-  frameworks: ['SwiftUI', 'WidgetKit', 'AppIntents'],
+  frameworks: ['SwiftUI', 'WidgetKit', 'AppIntents', 'ActivityKit', 'AVFoundation'],
 };

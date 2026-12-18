@@ -3,6 +3,10 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v0.0.174', d: 'Dec 16, 2026', items: [
+    'Record without opening the app (needs the next iPhone build). Tap the Record widget on the Home Screen or Lock Screen, or the Record button in Control Center, and recording starts in the background. The time and a Stop button show on the Lock Screen and in the Dynamic Island.',
+    'Recordings made that way are uploaded and processed the next time you open the app, just like ones made in the app.',
+  ] },
   { v: 'v0.0.173', d: 'Dec 16, 2026', items: [
     'The Record buttons on the Lock Screen and in Control Center now use the same headphones icon as the app.',
     'New Home Screen Record widget, styled like the app: the headphones button on a dark card with the green ring. Tapping it opens the app and starts recording. (Comes with the next iPhone build.)',

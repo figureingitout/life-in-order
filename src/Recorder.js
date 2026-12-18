@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { View, Text, Pressable, Alert, Linking, PanResponder, Keyboard } from 'react-native';
+import { View, Text, Pressable, Alert, Linking, PanResponder, Keyboard, Platform, AppState } from 'react-native';
+import { Directory, Paths } from 'expo-file-system';
 import { callAI, AI_OFF } from './ai';
 import { useAudioRecorder, useAudioRecorderState, requestRecordingPermissionsAsync, setAudioModeAsync, createAudioPlayer, IOSOutputFormat, AudioQuality } from 'expo-audio';
 import { s } from './styles';
@@ -637,6 +638,39 @@ export default function Recorder({ events, reloadTick, visible, supabase, userId
       fail('Could not save the recording: ' + String((e && e.message) || e));
     }
   };
+
+  // Recordings made from the Record widget while the app was closed (iPhone only).
+  // The widget saves finished ones as Documents/widget-recordings/rec-<start>-<seconds>.m4a.
+  const pickingUp = useRef(false);
+  const pickUpWidget = async () => {
+    if (Platform.OS !== 'ios' || pickingUp.current) return;
+    pickingUp.current = true;
+    try {
+      const dir = new Directory(Paths.document, 'widget-recordings');
+      if (!dir.exists) return;
+      const files = dir.list().filter(f => /^rec-\d+-\d+\.m4a$/.test(f.name || ''));
+      for (const f of files) {
+        const m = f.name.match(/^rec-(\d+)-(\d+)\.m4a$/);
+        const at = new Date(Number(m[1]) * 1000);
+        const ins = await supabase.from('life_recordings').insert({ title: 'Conversation ' + niceDate(toStr(at)), duration_sec: Number(m[2]), consent_at: at.toISOString() }).select('id').single();
+        if (ins.error) break;
+        await uploadAndProcess(ins.data.id, f.uri);
+        const chk = await supabase.from('life_recordings').select('audio_path').eq('id', ins.data.id).single();
+        if (chk.data && chk.data.audio_path) {
+          try { f.delete(); } catch (e) {}
+        } else break;
+      }
+    } catch (e) {
+      // Try again next time the app opens.
+    } finally {
+      pickingUp.current = false;
+    }
+  };
+  useEffect(() => {
+    pickUpWidget();
+    const sub = AppState.addEventListener('change', st => { if (st === 'active') pickUpWidget(); });
+    return () => sub.remove();
+  }, []);
 
   useEffect(() => {
     const n = stopTick || 0;

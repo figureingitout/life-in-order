@@ -1,8 +1,9 @@
+import ActivityKit
 import AppIntents
 import SwiftUI
 import WidgetKit
 
-// Opening this link starts a recording in Life In Order.
+// Opening this link opens Life In Order and starts a recording (used by Siri and older shortcuts).
 let recordURL = URL(string: "lifeinorder://record")!
 
 struct RecordEntry: TimelineEntry {
@@ -25,11 +26,12 @@ let appGreen = Color(red: 0.471, green: 0.886, blue: 0.765)
 let appCard = Color(red: 0.114, green: 0.122, blue: 0.133)
 
 // The Lock Screen widget: a round headphones button, or a small "Record" bar.
+// Tapping it records in the background; the app does not open.
 struct RecordLockView: View {
   @Environment(\.widgetFamily) var family
 
   var body: some View {
-    Group {
+    Button(intent: StartRecordingIntent()) {
       if family == .accessoryRectangular {
         HStack(spacing: 6) {
           Image(systemName: "headphones")
@@ -42,7 +44,7 @@ struct RecordLockView: View {
         }
       }
     }
-    .widgetURL(recordURL)
+    .buttonStyle(.plain)
     .containerBackground(for: .widget) {}
   }
 }
@@ -61,15 +63,17 @@ struct RecordLockWidget: Widget {
 // The Home Screen widget: the app's headphones button on the app's dark card.
 struct RecordHomeView: View {
   var body: some View {
-    VStack(spacing: 10) {
+    Button(intent: StartRecordingIntent()) {
+      VStack(spacing: 10) {
       ZStack {
         Circle().stroke(appGreen, lineWidth: 2.5).frame(width: 64, height: 64)
         Image(systemName: "headphones").font(.system(size: 28, weight: .semibold)).foregroundStyle(appGray)
       }
       Text("Record").font(.system(size: 15, weight: .semibold)).foregroundStyle(appGreen)
+      }
+      .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
-    .frame(maxWidth: .infinity, maxHeight: .infinity)
-    .widgetURL(recordURL)
+    .buttonStyle(.plain)
     .containerBackground(appCard, for: .widget)
   }
 }
@@ -85,17 +89,7 @@ struct RecordHomeWidget: Widget {
   }
 }
 
-// The Control Center / Lock Screen control (iOS 18): opens the app and starts recording.
-struct StartRecordingIntent: AppIntent {
-  static var title: LocalizedStringResource = "Start recording"
-  static var description = IntentDescription("Opens Life In Order and starts a recording.")
-  static var openAppWhenRun: Bool = true
-
-  func perform() async throws -> some IntentResult & OpensIntent {
-    .result(opensIntent: OpenURLIntent(recordURL))
-  }
-}
-
+// The Control Center / Lock Screen control: records in the background; the app does not open.
 struct RecordControl: ControlWidget {
   var body: some ControlWidgetConfiguration {
     StaticControlConfiguration(kind: "RecordControl") {
@@ -108,11 +102,59 @@ struct RecordControl: ControlWidget {
   }
 }
 
+// While recording: the time and a Stop button on the Lock Screen and in the Dynamic Island.
+struct RecordingLiveActivity: Widget {
+  var body: some WidgetConfiguration {
+    ActivityConfiguration(for: RecordingAttributes.self) { context in
+      HStack(spacing: 12) {
+        Image(systemName: "headphones").font(.title2).foregroundStyle(appGreen)
+        VStack(alignment: .leading, spacing: 2) {
+          Text("Recording").font(.headline).foregroundStyle(.white)
+          Text(timerInterval: context.state.started...Date.distantFuture, countsDown: false)
+            .font(.subheadline.monospacedDigit()).foregroundStyle(appGray)
+        }
+        Spacer()
+        Button(intent: StopRecordingIntent()) {
+          Label("Stop", systemImage: "stop.fill").font(.headline)
+        }
+        .tint(.red)
+      }
+      .padding(16)
+      .activityBackgroundTint(appCard)
+      .activitySystemActionForegroundColor(appGreen)
+    } dynamicIsland: { context in
+      DynamicIsland {
+        DynamicIslandExpandedRegion(.leading) {
+          Image(systemName: "headphones").font(.title2).foregroundStyle(appGreen)
+        }
+        DynamicIslandExpandedRegion(.trailing) {
+          Text(timerInterval: context.state.started...Date.distantFuture, countsDown: false)
+            .font(.title3.monospacedDigit()).frame(maxWidth: 90)
+        }
+        DynamicIslandExpandedRegion(.bottom) {
+          Button(intent: StopRecordingIntent()) {
+            Label("Stop recording", systemImage: "stop.fill")
+          }
+          .tint(.red)
+        }
+      } compactLeading: {
+        Image(systemName: "headphones").foregroundStyle(appGreen)
+      } compactTrailing: {
+        Text(timerInterval: context.state.started...Date.distantFuture, countsDown: false)
+          .monospacedDigit().frame(maxWidth: 48)
+      } minimal: {
+        Image(systemName: "waveform").foregroundStyle(appGreen)
+      }
+    }
+  }
+}
+
 @main
 struct RecordWidgets: WidgetBundle {
   var body: some Widget {
     RecordLockWidget()
     RecordHomeWidget()
     RecordControl()
+    RecordingLiveActivity()
   }
 }

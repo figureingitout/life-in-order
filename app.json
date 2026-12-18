@@ -16,6 +16,7 @@
         "com.apple.developer.usernotifications.time-sensitive": true
       },
       "infoPlist": {
+        "NSSupportsLiveActivities": true,
         "NSAlarmKitUsageDescription": "Life In Order sets the alarms you ask for. For example, an alarm at the start of an appointment."
       },
       "config": {
