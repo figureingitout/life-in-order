@@ -3,6 +3,10 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v1.0.4', d: 'Dec 17, 2026', items: [
+    'Updates arrive faster. When a new version is ready, the app now says so with a Restart button, so you no longer have to close and reopen it twice.',
+    'Settings > Version also shows the date of the update you are on.',
+  ] },
   { v: 'v1.0.3', d: 'Dec 17, 2026', items: [
     'If the photo markup screen or the after-photo choice ever breaks, you now see "Something went wrong" with a Close button instead of the app closing, and the problem is noted so it can be fixed.',
   ] },
@@ -753,9 +757,20 @@ export const buildNumber = () => {
     return '';
   }
 };
+// When the update this phone is running was sent, for example "Dec 18". Empty for the version built into the app.
+const updateDate = () => {
+  try {
+    const U = require('expo-updates');
+    if (!U || U.isEmbeddedLaunch || !U.createdAt) return '';
+    return new Date(U.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  } catch (e) {
+    return '';
+  }
+};
 export const versionWithBuild = () => {
   const b = buildNumber();
-  return 'Version ' + VERSION.replace(/^v/, '') + (b && /^\d+$/.test(b) ? ' (build ' + b + ')' : '');
+  const u = updateDate();
+  return 'Version ' + VERSION.replace(/^v/, '') + (b && /^\d+$/.test(b) ? ' (build ' + b + ')' : '') + (u ? ', update ' + u : '');
 };
 
 function Entry({ e }) {

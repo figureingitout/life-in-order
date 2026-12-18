@@ -430,6 +430,35 @@ function AppMain() {
   useEffect(() => {
     if (session) initTrack(supabase, VERSION);
   }, [session && session.user.id]);
+  // New versions sent over the air: download in the background, then offer a restart to switch to it.
+  useEffect(() => {
+    if (Platform.OS === 'web' || __DEV__) return undefined;
+    let Updates = null;
+    try {
+      Updates = require('expo-updates');
+    } catch (e) {
+      return undefined;
+    }
+    if (!Updates || !Updates.isEnabled) return undefined;
+    let busy = false;
+    const check = async () => {
+      if (busy) return;
+      busy = true;
+      try {
+        const c = await Updates.checkForUpdateAsync();
+        if (c.isAvailable) {
+          const f = await Updates.fetchUpdateAsync();
+          if (f.isNew) setDid({ title: 'A new version is ready', sub: 'Restart to switch to it. It takes a second.', actions: [{ label: 'Restart', onPress: () => Updates.reloadAsync().catch(() => {}) }] });
+        }
+      } catch (e) {
+        // No connection: try again next time.
+      }
+      busy = false;
+    };
+    check();
+    const sub = AppState.addEventListener('change', st => { if (st === 'active') check(); });
+    return () => sub.remove();
+  }, []);
   // Things deleted more than 30 days ago go for good, once each time the app opens.
   useEffect(() => {
     if (session) purgeOld(supabase);
