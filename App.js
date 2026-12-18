@@ -26,7 +26,7 @@ import { Group, Row, Fold, SwitchRow } from './src/Group';
 import TodayScreen from './src/TodayScreen';
 import { TimeWheels, LengthWheel } from './src/Wheel';
 import { AIPanel, KeyCard, PhoneCalendarCard, FeedbackPanel, SiriPanel } from './src/Panels';
-import VersionHistory, { VersionList, VERSION } from './src/Changelog';
+import VersionHistory, { VersionList, VERSION, versionWithBuild } from './src/Changelog';
 import PageTabs from './src/PageTabs';
 import Pager, { Hold } from './src/Pager';
 import NotesHub from './src/NotesHub';
@@ -1885,7 +1885,7 @@ function AppMain() {
             <Row label='Arrange bottom tabs' value={'\u203a'} onPress={() => setArrangeOpen(true)} />
           </Group>
           <Group title='About'>
-            <Row label='Version' value={VERSION} />
+            <Row label='Version' value={versionWithBuild().replace(/^Version /, '')} />
             <Row label='Privacy policy' value={'\u203a'} onPress={openPrivacy} />
             {!!SUPPORT_EMAIL && <Row label='Email support' value={'\u203a'} onPress={openSupport} />}
             <Row label='Send feedback' value={'\u203a'} onPress={() => openSheet('feedback')} />

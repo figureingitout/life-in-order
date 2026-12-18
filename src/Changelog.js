@@ -3,6 +3,10 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v1.0.1', d: 'Dec 17, 2026', items: [
+    'Version numbers now match Apple. The app was 1.0 in TestFlight, so this is version 1.0.1, and each change from now on goes up by one (1.0.2, 1.0.3, and so on). Settings > Version also shows the build number Apple shows.',
+    'Earlier versions (v0.0.1 to v0.0.174) are kept below under Earlier development.',
+  ] },
   { v: 'v0.0.174', d: 'Dec 16, 2026', items: [
     'Record without opening the app (needs the next iPhone build). Tap the Record widget on the Home Screen or Lock Screen, or the Record button in Control Center, and recording starts in the background. The time and a Stop button show on the Lock Screen and in the Dynamic Island.',
     'Recordings made that way are uploaded and processed the next time you open the app, just like ones made in the app.',
@@ -728,9 +732,23 @@ export const CHANGELOG = [
   ] },
 ];
 
-// The newest entry at the top of CHANGELOG is the app version.
-// To release a new version, add one entry at the top. Nothing else to change.
+// The newest entry at the top of CHANGELOG is the app version, and it matches what Apple shows
+// (app.config.js reads it from here). To release a new version, add one entry at the top.
+// Entries starting with v0. are from before the app was on TestFlight.
 export const VERSION = CHANGELOG[0].v;
+
+// The build number Apple shows next to the version, for example "1.0.1 (7)". Empty in Expo Go and on the web.
+export const buildNumber = () => {
+  try {
+    return require('expo-application').nativeBuildVersion || '';
+  } catch (e) {
+    return '';
+  }
+};
+export const versionWithBuild = () => {
+  const b = buildNumber();
+  return 'Version ' + VERSION.replace(/^v/, '') + (b && /^\d+$/.test(b) ? ' (build ' + b + ')' : '');
+};
 
 function Entry({ e }) {
   return (
@@ -750,7 +768,12 @@ export function VersionList({ noTitle }) {
   return (
     <View>
       {!noTitle && <Text style={s.cardTitle}>Version history</Text>}
-      {CHANGELOG.map(e => <Entry key={e.v} e={e} />)}
+      {CHANGELOG.map((e, i) => (
+        <View key={e.v}>
+          {/^v0\./.test(e.v) && (i === 0 || !/^v0\./.test(CHANGELOG[i - 1].v)) && <Text style={[s.small, { marginTop: 22, color: '#78e2c3', fontWeight: '700' }]}>Earlier development</Text>}
+          <Entry e={e} />
+        </View>
+      ))}
     </View>
   );
 }
@@ -759,7 +782,7 @@ export default function VersionHistory() {
   const [open, setOpen] = React.useState(false);
   return (
     <View style={{ marginTop: 18, marginBottom: 10, paddingHorizontal: 8 }}>
-      <Text style={[s.small, { textAlign: 'center' }]}>{'Life In Order ' + VERSION}</Text>
+      <Text style={[s.small, { textAlign: 'center' }]}>{'Life In Order \u00b7 ' + versionWithBuild()}</Text>
       <Pressable onPress={() => setOpen(o => !o)} hitSlop={12}>
         <Text style={[s.small, { textAlign: 'center', marginTop: 10, fontSize: 12, opacity: 0.75 }]}>
           {open ? 'Hide version history' : 'Version history'}
