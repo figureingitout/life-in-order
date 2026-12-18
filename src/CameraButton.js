@@ -9,6 +9,7 @@ import { toStr, WEEKDAYS } from './util';
 import { buzzPick, buzzLift } from './haptics';
 import { track, photoStep } from './track';
 import Markup from './Markup';
+import Catch from './Catch';
 
 // The camera in the bar. Tap: take a picture, then Ask AI or Just save.
 // Hold it, or tap twice quickly: see your photos.
@@ -135,6 +136,7 @@ export default function CameraButton({ supabase, userId, geminiKey, onGallery, o
         </Svg>
       </Pressable>
       <Modal visible={stage === 'mark' || (stage === 'choose' && !!shot)} animationType='slide' presentationStyle='fullScreen' onRequestClose={() => (stage === 'mark' ? toChoose(raw) : !busy && close())}>
+        <Catch where='Camera' onClose={close}>
         {stage === 'mark' ? <Markup embedded visible uri={raw || ''} cancelLabel='Skip' onCancel={() => toChoose(raw)} onDone={u => toChoose(u)} /> : (
         <View style={[s.backdrop, { backgroundColor: '#111214' }]}>
           <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, justifyContent: 'flex-end' }}>
@@ -159,6 +161,7 @@ export default function CameraButton({ supabase, userId, geminiKey, onGallery, o
           </KeyboardAvoidingView>
         </View>
         )}
+        </Catch>
       </Modal>
     </View>
   );

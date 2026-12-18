@@ -3,6 +3,7 @@ import { View, Text, Pressable, Modal, Image, PanResponder, useWindowDimensions,
 import Svg, { Path, Line, Ellipse, Rect } from 'react-native-svg';
 import { captureRef } from 'react-native-view-shot';
 import { photoStep } from './track';
+import Catch from './Catch';
 import { Input } from './ui';
 import { buzzLift, buzzPick } from './haptics';
 import { recognize, tidy, alignLabels } from './shapes';
@@ -64,7 +65,19 @@ function Shape({ m }) {
 }
 
 // embedded: draw inside a pop-up the caller already shows, instead of opening a new one.
-export default function Markup({ uri, visible, onCancel, onDone, cancelLabel, embedded }) {
+// If drawing ever breaks, it shows "Something went wrong" instead of closing the app.
+export default function Markup(props) {
+  const { visible, onCancel, embedded } = props;
+  const inner = <Catch where='Markup' onClose={onCancel}><MarkupScreen {...props} embedded visible={visible} /></Catch>;
+  if (embedded) return visible ? inner : null;
+  return (
+    <Modal visible={visible} animationType='slide' onRequestClose={onCancel} presentationStyle='fullScreen'>
+      {visible ? inner : null}
+    </Modal>
+  );
+}
+
+function MarkupScreen({ uri, visible, onCancel, onDone, cancelLabel, embedded }) {
   const win = useWindowDimensions();
   const [size, setSize] = useState(null); // the photo's own width and height
   const [marks, setMarks] = useState([]);

@@ -3,6 +3,9 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v1.0.3', d: 'Dec 17, 2026', items: [
+    'If the photo markup screen or the after-photo choice ever breaks, you now see "Something went wrong" with a Close button instead of the app closing, and the problem is noted so it can be fixed.',
+  ] },
   { v: 'v1.0.2', d: 'Dec 17, 2026', items: [
     'Steadier camera. After you take a picture, marking it up and the Ask AI / Just save choice now open in one screen instead of two pop-ups in a row, and they wait for the camera to fully close first. Opening one pop-up while another was closing could freeze the app.',
     'The Team page walk-through waits the same way after each photo.',
