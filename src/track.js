@@ -88,6 +88,13 @@ export const trackScreen = name => {
   track('screen_view', { screen });
 };
 
+// Which step of taking and saving a photo the app reached (no photo content). Sent right away,
+// so it is still counted if the phone closes the app.
+export const photoStep = step => {
+  track('photo_step', { step });
+  flushTrack();
+};
+
 export const trackError = message => {
   const m = String(message || '').replace(/\s+/g, ' ').trim().slice(0, 200);
   if (m) track('error', { message: m });

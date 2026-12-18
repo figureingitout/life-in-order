@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { View, Text, Pressable, Modal, Image, PanResponder, useWindowDimensions, KeyboardAvoidingView, Platform, ActivityIndicator } from 'react-native';
 import Svg, { Path, Line, Ellipse, Rect } from 'react-native-svg';
 import { captureRef } from 'react-native-view-shot';
+import { photoStep } from './track';
 import { Input } from './ui';
 import { buzzLift, buzzPick } from './haptics';
 import { recognize, tidy, alignLabels } from './shapes';
@@ -62,7 +63,8 @@ function Shape({ m }) {
   return null;
 }
 
-export default function Markup({ uri, visible, onCancel, onDone, cancelLabel }) {
+// embedded: draw inside a pop-up the caller already shows, instead of opening a new one.
+export default function Markup({ uri, visible, onCancel, onDone, cancelLabel, embedded }) {
   const win = useWindowDimensions();
   const [size, setSize] = useState(null); // the photo's own width and height
   const [marks, setMarks] = useState([]);
@@ -286,6 +288,7 @@ export default function Markup({ uri, visible, onCancel, onDone, cancelLabel }) 
     setSaving(true);
     try {
       const out = await captureRef(shot, { format: 'jpg', quality: 0.85, result: 'tmpfile' });
+      photoStep('markup_saved');
       setSaving(false);
       onDone(out);
     } catch (e) {
@@ -301,8 +304,7 @@ export default function Markup({ uri, visible, onCancel, onDone, cancelLabel }) 
   );
   const outline = c => (c === '#000000' ? '#ffffff' : '#000000');
 
-  return (
-    <Modal visible={visible} animationType='slide' onRequestClose={onCancel} presentationStyle='fullScreen'>
+  const body = (
       <View style={{ flex: 1, backgroundColor: '#111214', paddingTop: Platform.OS === 'ios' ? 50 : 16 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingBottom: 10 }}>
           {pill(cancelLabel || 'Cancel', false, onCancel, cancelLabel === 'Skip' ? 'Skip marking up' : 'Cancel')}
@@ -375,6 +377,11 @@ export default function Markup({ uri, visible, onCancel, onDone, cancelLabel }) 
           </View>
         )}
       </View>
+  );
+  if (embedded) return visible ? body : null;
+  return (
+    <Modal visible={visible} animationType='slide' onRequestClose={onCancel} presentationStyle='fullScreen'>
+      {body}
     </Modal>
   );
 }

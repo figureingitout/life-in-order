@@ -1,5 +1,5 @@
 import React, { useState, useRef } from 'react';
-import { View, Text, Pressable, Modal, Image, KeyboardAvoidingView, Platform, ActivityIndicator } from 'react-native';
+import { View, Text, Pressable, Modal, Image, KeyboardAvoidingView, Platform, ActivityIndicator, InteractionManager } from 'react-native';
 import Svg, { Path, Circle } from 'react-native-svg';
 import * as ImagePicker from 'expo-image-picker';
 import { s } from './styles';
@@ -7,7 +7,7 @@ import { Btn, Input } from './ui';
 import { callAI } from './ai';
 import { toStr, WEEKDAYS } from './util';
 import { buzzPick, buzzLift } from './haptics';
-import { track } from './track';
+import { track, photoStep } from './track';
 import Markup from './Markup';
 
 // The camera in the bar. Tap: take a picture, then Ask AI or Just save.
@@ -47,18 +47,18 @@ export default function CameraButton({ supabase, userId, geminiKey, onGallery, o
   const [shot, setShot] = useState(null); // the picture to save (marked up or not)
   const [raw, setRaw] = useState(null); // the picture just taken, while it is being marked up
   const [stage, setStage] = useState(null); // 'mark', then 'choose'
-  // One pop-up at a time: the next opens once the last has closed.
+  // Marking up and the Ask AI / Just save choice share one pop-up, so no pop-up opens while another closes.
   const toChoose = uri => {
-    setStage(null);
-    setTimeout(() => {
-      setShot(uri);
-      setStage('choose');
-    }, 450);
+    photoStep('choose');
+    setShot(uri);
+    setStage('choose');
   };
+  // Open the pop-up only once the camera has fully closed.
   const gotShot = uri => {
+    photoStep('camera_back');
     setText('');
     setRaw(uri);
-    setTimeout(() => setStage('mark'), 500);
+    InteractionManager.runAfterInteractions(() => setTimeout(() => { photoStep('markup_open'); setStage('mark'); }, 700));
   };
   const close = () => {
     setStage(null);
@@ -76,6 +76,7 @@ export default function CameraButton({ supabase, userId, geminiKey, onGallery, o
     try {
       const perm = await ImagePicker.requestCameraPermissionsAsync();
       if (!perm.granted) return onSaved({ err: 'Camera access is off. Turn it on in Settings > Life In Order.' });
+      photoStep('camera_open');
       const pick = await ImagePicker.launchCameraAsync({ quality: 0.6 });
       if (pick.canceled || !pick.assets || !pick.assets[0]) return undefined;
       gotShot(pick.assets[0].uri);
@@ -115,9 +116,11 @@ export default function CameraButton({ supabase, userId, geminiKey, onGallery, o
     if (busy) return;
     setErr('');
     setBusy(read ? 'Sending to the AI...' : 'Saving...');
+    photoStep('save_start');
     const r = await savePhoto({ supabase, userId, geminiKey, uri: shot, note: text, read });
     setBusy('');
     if (r.err) return setErr(r.err);
+    photoStep('save_done');
     close();
     onSaved({ read });
     return undefined;
@@ -131,9 +134,9 @@ export default function CameraButton({ supabase, userId, geminiKey, onGallery, o
           <Circle cx={12} cy={13} r={3.5} stroke='currentColor' strokeWidth={2} fill='none' />
         </Svg>
       </Pressable>
-      <Markup visible={stage === 'mark'} uri={raw || ''} cancelLabel='Skip' onCancel={() => toChoose(raw)} onDone={u => toChoose(u)} />
-      <Modal visible={stage === 'choose' && !!shot} animationType='slide' transparent onRequestClose={() => !busy && close()}>
-        <View style={s.backdrop}>
+      <Modal visible={stage === 'mark' || (stage === 'choose' && !!shot)} animationType='slide' presentationStyle='fullScreen' onRequestClose={() => (stage === 'mark' ? toChoose(raw) : !busy && close())}>
+        {stage === 'mark' ? <Markup embedded visible uri={raw || ''} cancelLabel='Skip' onCancel={() => toChoose(raw)} onDone={u => toChoose(u)} /> : (
+        <View style={[s.backdrop, { backgroundColor: '#111214' }]}>
           <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, justifyContent: 'flex-end' }}>
             <View style={{ backgroundColor: '#26282c', borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 16, paddingBottom: 34 }}>
               {!!shot && <Image source={{ uri: shot }} style={{ width: '100%', height: 260, borderRadius: 12, backgroundColor: '#1d1f22' }} resizeMode='contain' />}
@@ -155,6 +158,7 @@ export default function CameraButton({ supabase, userId, geminiKey, onGallery, o
             </View>
           </KeyboardAvoidingView>
         </View>
+        )}
       </Modal>
     </View>
   );

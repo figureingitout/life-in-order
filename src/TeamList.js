@@ -1,12 +1,12 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { View, Text, Pressable, Modal, ScrollView, Image, KeyboardAvoidingView, Platform, Share } from 'react-native';
+import { View, Text, Pressable, Modal, ScrollView, Image, KeyboardAvoidingView, Platform, Share, InteractionManager } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { s } from './styles';
 import { Btn, Input } from './ui';
 import SwipeSheet from './SwipeSheet';
 import { deleteLater, notGone, LaterBar } from './later';
 import { softDelete, undelete } from './RecentlyDeleted';
-import { track } from './track';
+import { track, photoStep } from './track';
 import { callAI, AI_OFF } from './ai';
 import { toStr, addDays, niceDate, WEEKDAYS } from './util';
 import { shareReport, statusKey, STATUS_LABEL } from './teamPdf';
@@ -239,7 +239,9 @@ export default function TeamList({ visible, onClose, supabase, userId, geminiKey
       return;
     }
     setEd(null);
-    setShot(a.uri);
+    photoStep('team_camera_back');
+    // Open the markup only once the camera has fully closed.
+    InteractionManager.runAfterInteractions(() => setTimeout(() => setShot(a.uri), 700));
   };
   const finishShot = async uri => {
     setShot(null);

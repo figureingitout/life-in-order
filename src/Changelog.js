@@ -3,6 +3,11 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v1.0.2', d: 'Dec 17, 2026', items: [
+    'Steadier camera. After you take a picture, marking it up and the Ask AI / Just save choice now open in one screen instead of two pop-ups in a row, and they wait for the camera to fully close first. Opening one pop-up while another was closing could freeze the app.',
+    'The Team page walk-through waits the same way after each photo.',
+    'If the camera still has trouble, the app now notes which step it reached (no photo content), so the cause can be found.',
+  ] },
   { v: 'v1.0.1', d: 'Dec 17, 2026', items: [
     'Version numbers now match Apple. The app was 1.0 in TestFlight, so this is version 1.0.1, and each change from now on goes up by one (1.0.2, 1.0.3, and so on). Settings > Version also shows the build number Apple shows.',
     'Earlier versions (v0.0.1 to v0.0.174) are kept below under Earlier development.',
