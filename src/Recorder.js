@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { View, Text, Pressable, Alert, Linking, PanResponder, Keyboard, Platform, AppState } from 'react-native';
-import { Directory, Paths } from 'expo-file-system';
+import { View, Text, Pressable, Alert, Linking, PanResponder, Keyboard, Platform, AppState, Share } from 'react-native';
+import { Directory, File, Paths } from 'expo-file-system';
+import * as Sharing from 'expo-sharing';
 import { callAI, AI_OFF } from './ai';
 import { useAudioRecorder, useAudioRecorderState, requestRecordingPermissionsAsync, setAudioModeAsync, createAudioPlayer, IOSOutputFormat, AudioQuality } from 'expo-audio';
 import { s } from './styles';
@@ -129,6 +130,22 @@ export default function Recorder({ events, reloadTick, visible, supabase, userId
   const [err, setErr] = useState('');
   const [openId, setOpenId] = useState(null);
   const [menuFor, setMenuFor] = useState(null);
+  const [find, setFind] = useState(''); // words to find inside the open transcript
+  const [listQ, setListQ] = useState(''); // search across recordings
+  const [hits, setHits] = useState(null); // ids whose transcript has the words, from the server
+  useEffect(() => {
+    const q = listQ.trim();
+    if (q.length < 2) {
+      setHits(null);
+      return undefined;
+    }
+    const t = setTimeout(async () => {
+      const safe = q.replace(/[%_\\]/g, m => '\\' + m);
+      const r = await supabase.from('life_recordings').select('id').ilike('transcript', '%' + safe + '%').is('deleted_at', null).limit(200);
+      setHits(r.error ? [] : (r.data || []).map(x => x.id));
+    }, 300);
+    return () => clearTimeout(t);
+  }, [listQ]);
   const [trPage, setTrPage] = useState(null);
   const [trs, setTrs] = useState({});
   const [failed, setFailed] = useState(null);
@@ -732,7 +749,35 @@ export default function Recorder({ events, reloadTick, visible, supabase, userId
     setTrs(c => ({ ...c, [id]: r.data.transcript || '(no speech found)' }));
   };
 
+  // Save transcript: a text file for Files, Messages, Mail or AirDrop.
+  const saveTranscript = async r => {
+    setErr('');
+    let text = trs[r.id];
+    if (text == null) {
+      const q = await supabase.from('life_recordings').select('transcript').eq('id', r.id).single();
+      if (q.error) return setErr('Could not get the transcript: ' + q.error.message);
+      text = q.data.transcript || '';
+    }
+    if (!String(text).trim()) return setErr('This recording has no transcript yet.');
+    const when = new Date(r.created_at).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
+    const body = (r.title || 'Recording') + '\n' + when + (r.duration_sec ? ', ' + fmt(r.duration_sec) : '') + '\n\n' + String(text).trim() + '\n';
+    track('transcript_save');
+    try {
+      if (Platform.OS === 'web') throw new Error('web');
+      const safe = String(r.title || 'Transcript').replace(/[^\w\- ]+/g, '').trim().slice(0, 60) || 'Transcript';
+      const f = new File(Paths.cache, safe + '.txt');
+      if (f.exists) f.delete();
+      f.create();
+      await f.write(body);
+      if (!(await Sharing.isAvailableAsync())) throw new Error('no sharing');
+      await Sharing.shareAsync(f.uri, { mimeType: 'text/plain', UTI: 'public.plain-text', dialogTitle: r.title || 'Transcript' });
+    } catch (e) {
+      Share.share({ title: r.title || 'Transcript', message: body }).catch(() => {});
+    }
+    return undefined;
+  };
   const openTranscript = id => {
+    if (listQ.trim().length >= 2) setFind(listQ.trim());
     const rec = recs.find(x => x.id === id);
     namesFor(id, rec && rec.speakers).then(n => setRecNames(c => ({ ...c, [id]: n })));
     setMenuFor(null);
@@ -742,6 +787,7 @@ export default function Recorder({ events, reloadTick, visible, supabase, userId
   };
   const closeTranscript = id => {
     setMenuFor(null);
+    setFind('');
     setTrPage(null);
     if (onPage) onPage();
     if (trs[id] != null) showTranscript(id);
@@ -840,19 +886,43 @@ export default function Recorder({ events, reloadTick, visible, supabase, userId
     );
   };
 
+  // Words found are shown on a yellow background.
+  const mark = (p, q) => {
+    if (!q) return p;
+    const low = p.toLowerCase();
+    const out = [];
+    let at = 0;
+    for (let k = low.indexOf(q, 0); k >= 0; k = low.indexOf(q, at)) {
+      if (k > at) out.push(p.slice(at, k));
+      out.push(<Text key={k} style={{ backgroundColor: '#ffd180', color: '#1d1f22' }}>{p.slice(k, k + q.length)}</Text>);
+      at = k + q.length;
+    }
+    out.push(p.slice(at));
+    return out;
+  };
   const renderTranscript = (text, id, selecting) => {
     const turns = parseTranscript(text);
+    const fq = !selecting && find.trim().length >= 2 ? find.trim().toLowerCase() : '';
+    const hasQ = t => !fq || ((t.who || '') + '\n' + turnText(t)).toLowerCase().includes(fq);
+    const shown = turns.filter(hasQ).length;
     const picked = pickedOf(id);
     const rec = recs.find(x => x.id === id);
     const canPlay = !!(rec && rec.audio_path) && !selecting;
     return (
       <View style={{ marginTop: 8 }}>
+        {!selecting && (
+          <View style={{ marginBottom: 10 }}>
+            <Input style={[s.input, { marginBottom: 4 }]} value={find} onChangeText={setFind} placeholder='Find in this transcript' placeholderTextColor='#b2b8c1' returnKeyType='search' autoCorrect={false} clearButtonMode='while-editing' />
+            {!!fq && <Text style={s.small}>{shown ? shown + (shown === 1 ? ' part says ' : ' parts say ') + '"' + find.trim() + '"' : 'Not found in this transcript.'}</Text>}
+          </View>
+        )}
         {turns.map((t, i) => {
+          if (!hasQ(t)) return null;
           const on = selecting && picked.indexOf(i) >= 0;
           const now = !!playNow && playNow.id === id && playNow.i === i;
           const body = t.plain ? (
             t.plain.map((p, j) => (
-              <Text key={j} selectable={!selecting} style={[bodyStyle, j > 0 && { marginTop: 10 }]}>{p}</Text>
+              <Text key={j} selectable={!selecting} style={[bodyStyle, j > 0 && { marginTop: 10 }]}>{mark(p, fq)}</Text>
             ))
           ) : (
             <View style={{ borderLeftWidth: 4, borderLeftColor: t.color, backgroundColor: t.color + (now ? '40' : '1f'), borderRadius: 8, paddingLeft: 12, paddingRight: 10, paddingVertical: 10 }}>
@@ -868,7 +938,7 @@ export default function Recorder({ events, reloadTick, visible, supabase, userId
                 )}
               </View>
               {t.text.map((p, j) => (
-                <Text key={j} selectable={!selecting} style={[bodyStyle, { marginTop: j === 0 ? 2 : 10 }]}>{p}</Text>
+                <Text key={j} selectable={!selecting} style={[bodyStyle, { marginTop: j === 0 ? 2 : 10 }]}>{mark(p, fq)}</Text>
               ))}
             </View>
           );
@@ -985,6 +1055,12 @@ export default function Recorder({ events, reloadTick, visible, supabase, userId
 
   const recording = rs.isRecording;
   const page = recs.find(x => x.id === trPage);
+  // Search across recordings: the title, the summary, or (from the server) the transcript.
+  const matchRec = r => {
+    const q = listQ.trim().toLowerCase();
+    if (q.length < 2) return true;
+    return String(r.title || '').toLowerCase().includes(q) || String(r.summary || '').toLowerCase().includes(q) || (hits || []).includes(r.id);
+  };
 
   if (page) {
     const text = trs[page.id];
@@ -1007,6 +1083,7 @@ export default function Recorder({ events, reloadTick, visible, supabase, userId
         {menu && !selecting && !editingTr && (
           <MenuList items={[
             { label: 'Pick lines to make tasks', onPress: () => { setMenuFor(null); toggleSelMode(page.id); } },
+            { label: 'Save transcript', onPress: () => { setMenuFor(null); saveTranscript(page); } },
             { label: 'Edit the text', onPress: () => { setMenuFor(null); startEditTr(page.id); } },
             !!page.audio_path && { label: 'Redo the transcript', onPress: () => { setMenuFor(null); redo(page); } },
           ]} />
@@ -1063,8 +1140,14 @@ export default function Recorder({ events, reloadTick, visible, supabase, userId
         )}
       </View>
 
+      {recs.length > 0 && (
+        <View style={{ marginTop: 10 }}>
+          <Input style={[s.input, { marginBottom: 4 }]} value={listQ} onChangeText={setListQ} placeholder='Search recordings and transcripts' placeholderTextColor='#b2b8c1' returnKeyType='search' autoCorrect={false} clearButtonMode='while-editing' />
+          {listQ.trim().length >= 2 && <Text style={s.small}>{(() => { const n = recs.filter(r => matchRec(r)).length; return n ? n + (n === 1 ? ' recording' : ' recordings') + '. Open one to see where.' : hits == null ? 'Searching...' : 'Nothing found.'; })()}</Text>}
+        </View>
+      )}
       {ready && recs.length === 0 && <Text style={[s.muted, { marginTop: 12 }]}>No recordings yet.</Text>}
-      {recs.map(r => {
+      {recs.filter(r => matchRec(r)).map(r => {
         const open = openId === r.id;
         const sugg = r.suggestions || [];
         const stale = isStale(r);
@@ -1072,6 +1155,7 @@ export default function Recorder({ events, reloadTick, visible, supabase, userId
         const sz = sizeStr(r.audio_bytes);
         const items = [
           { label: 'Rename', onPress: () => { setOpenId(r.id); setEditT({ id: r.id, text: r.title }); } },
+          r.status === 'done' && { label: 'Save transcript', onPress: () => saveTranscript(r) },
           !!r.audio_path && { label: 'Save audio' + (sz ? ' (' + sz + ')' : ''), onPress: () => saveAudio(r) },
           !!r.audio_path && r.status === 'done' && { label: 'Redo the transcript', onPress: () => redo(r) },
           { label: 'Delete', danger: true, onPress: () => remove(r) },

@@ -3,6 +3,13 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v1.0.11', d: 'Dec 22, 2026', items: [
+    'Audio: Save transcript, in the three dots of a recording or of an open transcript. It makes a text file you can save to Files, or send by Messages, Mail or AirDrop.',
+  ] },
+  { v: 'v1.0.10', d: 'Dec 22, 2026', items: [
+    'Audio: a search box above your recordings finds words in titles, summaries and the full transcripts.',
+    'Inside a transcript, Find shows only the parts that say those words, with the words highlighted. Play still works on each part. Clear the box to see it all again.',
+  ] },
   { v: 'v1.0.9', d: 'Dec 22, 2026', items: [
     'Matrix: once something in Schedule has a date, it leaves the Schedule box and shows on that day instead. Open the box to see them under Scheduled.',
   ] },
