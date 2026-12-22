@@ -12,10 +12,10 @@ export const markerOf = line => {
 
 // at: where the cursor was when Return was pressed, if known.
 export const continueList = (prev, next, at) => {
-  if (next.length !== prev.length + 1) return null;
+  if (next.length !== prev.length + 1) return continueLoose(prev, next);
   let i = 0;
   while (i < prev.length && prev[i] === next[i]) i++;
-  if (next[i] !== '\n' || next.slice(i + 1) !== prev.slice(i)) return null;
+  if (next[i] !== '\n' || next.slice(i + 1) !== prev.slice(i)) return continueLoose(prev, next);
   // Next to other line breaks, the text alone does not say where the new one went.
   let lo = i;
   while (lo > 0 && prev[lo - 1] === '\n') lo--;
@@ -30,6 +30,23 @@ export const continueList = (prev, next, at) => {
   }
   const nextMark = mk.indent + (mk.num != null ? (mk.num + 1) + mk.sep : mk.mark === DONE ? OPEN : mk.mark) + ' ';
   return { text: prev.slice(0, i) + '\n' + nextMark + prev.slice(i), pos: i + 1 + nextMark.length };
+};
+
+// The iPhone keyboard can fix a word or add a space in the same change as Return.
+// Find the one new line break, take it out, and continue the list from there.
+const continueLoose = (prev, next) => {
+  let p = 0;
+  while (p < prev.length && p < next.length && prev[p] === next[p]) p++;
+  let q = 0;
+  while (q < prev.length - p && q < next.length - p && prev[prev.length - 1 - q] === next[next.length - 1 - q]) q++;
+  const removed = prev.slice(p, prev.length - q);
+  const added = next.slice(p, next.length - q);
+  if (added.length > 40 || removed.includes('\n') || added.split('\n').length !== 2) return null;
+  const k = added.indexOf('\n');
+  const base = prev.slice(0, p) + added.slice(0, k) + added.slice(k + 1) + prev.slice(prev.length - q);
+  const at = p + k;
+  const r = continueList(base, base.slice(0, at) + '\n' + base.slice(at), at);
+  return r;
 };
 
 const lineAt = (text, pos) => {

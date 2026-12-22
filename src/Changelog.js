@@ -3,6 +3,9 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v1.0.7', d: 'Dec 22, 2026', items: [
+    'Notes: pressing Return on a checklist line now always starts a new check below it, even when the iPhone keyboard fixes a word or adds a space at the same moment. Return on an empty check ends the list.',
+  ] },
   { v: 'v1.0.6', d: 'Dec 22, 2026', items: [
     'Team: a job can hold as many items as you like again. After the first photo, the next photo could get stuck and never open the markup screen. It now always opens.',
     'Team: every item has three dots on the right to mark it, share it or delete it. Holding the item still works too.',
