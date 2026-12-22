@@ -1301,6 +1301,8 @@ function AppMain() {
   const today = toStr(new Date());
   const quad = sel ? qOf(sel) : null;
   const inQuad = qid => tasks.filter(t => t.quadrant === qid);
+  // In Schedule, a task with a date is already scheduled: it shows on its day, not in the box.
+  const inBox = (qid, t) => !t.done && !(qid === 'schedule' && t.due_date);
   const openCount = tasks.filter(t => !t.done).length;
   const feedUrl = feedToken ? SUPABASE_URL + '/functions/v1/calendar-feed?t=' + feedToken : '';
   const siriUrl = SUPABASE_URL + '/functions/v1/siri-capture';
@@ -1777,7 +1779,7 @@ function AppMain() {
   const renderMatrix = (live, full) => (
     <View style={s.grid}>
       {Q.map(q => {
-        const open = inQuad(q.id).filter(t => !t.done);
+        const open = inQuad(q.id).filter(t => inBox(q.id, t));
         const hot = !!drag && drag.over === q.id;
         return (
           <Pressable key={q.id} ref={live ? r => { tileRefs.current[q.id] = r; } : undefined} onPress={() => setSel(q.id)} accessibilityRole='button' accessibilityLabel={q.action + ', ' + q.label + ', ' + open.length + ' open'} style={[s.tile, { borderTopColor: q.color, minHeight: full ? 150 : 0, padding: full ? 12 : 8, marginBottom: 8, borderRadius: 12 }, hot && { borderWidth: 2, borderColor: q.color, backgroundColor: q.color + '33' }]}>
@@ -1798,8 +1800,9 @@ function AppMain() {
 
   const renderQuadrant = () => {
     const list = inQuad(quad.id);
-    const openL = list.filter(t => !t.done);
+    const openL = list.filter(t => inBox(quad.id, t));
     const doneL = list.filter(t => t.done);
+    const schedL = list.filter(t => !t.done && !inBox(quad.id, t)).sort((a, b) => String(a.due_date).localeCompare(String(b.due_date)));
     return (
       <View>
         <Pressable onPress={() => setSel(null)} accessibilityRole='button' style={[s.backBtn, { paddingVertical: 10 }]}>
@@ -1812,8 +1815,15 @@ function AppMain() {
             <Btn solid label='Team list' a11y='Open the Team list: work for your team, with photos' onPress={() => goTodayView('team')} />
           </View>
         )}
-        {openL.length === 0 && <Text style={[s.muted, { marginTop: 12 }]}>{doneL.length > 0 ? 'All done here.' : 'Nothing here yet.'}</Text>}
+        {openL.length === 0 && <Text style={[s.muted, { marginTop: 12 }]}>{schedL.length > 0 ? 'Everything here has a day.' : doneL.length > 0 ? 'All done here.' : 'Nothing here yet.'}</Text>}
         {openL.map(t => taskCard(t))}
+        {schedL.length > 0 && <Text style={[s.small, { marginTop: 14, marginBottom: 6 }]}>{'Scheduled (' + schedL.length + ')'}</Text>}
+        {schedL.map(t => (
+          <View key={'sc' + t.id}>
+            <Text style={[s.small, { color: '#78e2c3', marginBottom: 2 }]}>{(t.due_date === today ? 'Today' : niceDate(t.due_date)) + (t.start_time ? ', ' + fmtTime(t.start_time) : '')}</Text>
+            {taskCard(t)}
+          </View>
+        ))}
         {doneL.length > 0 && <Text style={[s.small, { marginTop: 14, marginBottom: 6 }]}>{'Completed (' + doneL.length + ')'}</Text>}
         {doneL.map(t => taskCard(t))}
         <View style={s.card}>
