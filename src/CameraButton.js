@@ -1,5 +1,5 @@
 import React, { useState, useRef } from 'react';
-import { View, Text, Pressable, Modal, Image, KeyboardAvoidingView, Platform, ActivityIndicator, InteractionManager } from 'react-native';
+import { View, Text, Pressable, Modal, Image, KeyboardAvoidingView, Platform, ActivityIndicator } from 'react-native';
 import Svg, { Path, Circle } from 'react-native-svg';
 import * as ImagePicker from 'expo-image-picker';
 import { s } from './styles';
@@ -59,7 +59,8 @@ export default function CameraButton({ supabase, userId, geminiKey, onGallery, o
     photoStep('camera_back');
     setText('');
     setRaw(uri);
-    InteractionManager.runAfterInteractions(() => setTimeout(() => { photoStep('markup_open'); setStage('mark'); }, 700));
+    // A plain timer: waiting for "interactions to finish" could wait forever and leave the screen stuck.
+    setTimeout(() => { photoStep('markup_open'); setStage('mark'); }, 700);
   };
   const close = () => {
     setStage(null);

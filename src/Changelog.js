@@ -3,6 +3,12 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v1.0.6', d: 'Dec 22, 2026', items: [
+    'Team: a job can hold as many items as you like again. After the first photo, the next photo could get stuck and never open the markup screen. It now always opens.',
+    'Team: every item has three dots on the right to mark it, share it or delete it. Holding the item still works too.',
+    'Team: + Without photo adds an item by typing only.',
+    'Team: the Running list is always at the top, for quick things that are not part of a job. + New list starts a named list (a job without an address).',
+  ] },
   { v: 'v1.0.5', d: 'Dec 22, 2026', items: [
     'Every speaker in a transcript gets their own color. There are now 12 clearly different colors, given out in the order people first speak, so two people no longer share one.',
   ] },

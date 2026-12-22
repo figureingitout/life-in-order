@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { View, Text, Pressable, Modal, ScrollView, Image, KeyboardAvoidingView, Platform, Share, InteractionManager } from 'react-native';
+import { View, Text, Pressable, Modal, ScrollView, Image, KeyboardAvoidingView, Platform, Share } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { s } from './styles';
 import { Btn, Input } from './ui';
@@ -11,7 +11,8 @@ import { callAI, AI_OFF } from './ai';
 import { toStr, addDays, niceDate, WEEKDAYS } from './util';
 import { shareReport, statusKey, STATUS_LABEL } from './teamPdf';
 import Markup from './Markup';
-import { holdMenu } from './HoldMenu';
+import { holdMenu, openMenu } from './HoldMenu';
+import { DotsBtn } from './MenuList';
 
 // The Team page is a punch list: jobs (a site or project), each with punch items.
 // Walk a site, snap each thing that needs fixing, mark it up, then share a PDF report.
@@ -77,7 +78,7 @@ export default function TeamList({ visible, onClose, supabase, userId, geminiKey
   const liveJobs = notGone(jobs);
   const keyOf = it => (it.job_id && liveJobs.some(j => j.id === it.job_id) ? it.job_id : NO_JOB);
   const job = jobKey && jobKey !== NO_JOB ? liveJobs.find(j => j.id === jobKey) || null : null;
-  const jobName = k => (k === NO_JOB ? 'Not in a job' : (liveJobs.find(j => j.id === k) || {}).name || 'Job');
+  const jobName = k => (k === NO_JOB ? 'Running list' : (liveJobs.find(j => j.id === k) || {}).name || 'Job');
   const inJob = k => items.filter(it => keyOf(it) === k);
   const numbers = k => {
     const n = {};
@@ -240,11 +241,12 @@ export default function TeamList({ visible, onClose, supabase, userId, geminiKey
     }
     setEd(null);
     photoStep('team_camera_back');
-    // Open the markup only once the camera has fully closed.
-    InteractionManager.runAfterInteractions(() => setTimeout(() => setShot(a.uri), 700));
+    // Open the markup once the camera has closed. A plain timer: waiting for "interactions to finish" could wait forever.
+    setTimeout(() => setShot(a.uri), 700);
   };
   const finishShot = async uri => {
     setShot(null);
+    if (!uri) return;
     setErr('');
     setBusy('Saving the photo...');
     try {
@@ -510,7 +512,7 @@ export default function TeamList({ visible, onClose, supabase, userId, geminiKey
         {liveJobs.length > 0 && (
           <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
             {liveJobs.map(j => chip(j.name, ed.job_id === j.id, () => upd({ job_id: j.id }), null, j.id))}
-            {chip('No job', keyOf(ed) === NO_JOB, () => upd({ job_id: null }), null, NO_JOB)}
+            {chip('Running list', keyOf(ed) === NO_JOB, () => upd({ job_id: null }), null, NO_JOB)}
           </View>
         )}
 
@@ -550,15 +552,16 @@ export default function TeamList({ visible, onClose, supabase, userId, geminiKey
   const jobEditor = () => (
     <View>
       <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 4 }}>{backLink(jobEd.id ? jobEd.name || 'Job' : 'Jobs', () => setJobEd(null))}</View>
-      <Text style={[s.cardTitle, { marginBottom: 6 }]}>{jobEd.id ? 'Edit job' : 'New job'}</Text>
-      <Input style={[s.input, { fontSize: 18, fontWeight: '700' }]} placeholder='Job name (for example, Smith kitchen remodel)' placeholderTextColor='#b2b8c1' value={jobEd.name} onChangeText={v => setJobEd(j => ({ ...j, name: v }))} />
+      <Text style={[s.cardTitle, { marginBottom: 6 }]}>{jobEd.id ? 'Edit' : 'New job or list'}</Text>
+      {!jobEd.id && <Text style={[s.small, { marginBottom: 8 }]}>For a plain list, just give it a name.</Text>}
+      <Input style={[s.input, { fontSize: 18, fontWeight: '700' }]} placeholder='Name (for example, Smith kitchen remodel)' placeholderTextColor='#b2b8c1' value={jobEd.name} onChangeText={v => setJobEd(j => ({ ...j, name: v }))} />
       <Input style={s.input} placeholder='Address (optional)' placeholderTextColor='#b2b8c1' value={jobEd.address} onChangeText={v => setJobEd(j => ({ ...j, address: v }))} />
       <Input style={s.input} placeholder='Client (optional)' placeholderTextColor='#b2b8c1' value={jobEd.client} onChangeText={v => setJobEd(j => ({ ...j, client: v }))} />
       <View style={[s.row, { marginTop: 8 }]}>
-        <Btn solid label={jobEd.id ? 'Save' : 'Create job'} onPress={saveJob} />
-        {!!jobEd.id && <Btn label='Delete job' color='#ff8a8a' onPress={() => removeJob(jobEd)} />}
+        <Btn solid label={jobEd.id ? 'Save' : 'Create'} onPress={saveJob} />
+        {!!jobEd.id && <Btn label='Delete' color='#ff8a8a' onPress={() => removeJob(jobEd)} />}
       </View>
-      {!!jobEd.id && <Text style={[s.small, { marginTop: 10 }]}>Deleting a job keeps its items. They move to Not in a job.</Text>}
+      {!!jobEd.id && <Text style={[s.small, { marginTop: 10 }]}>Deleting it keeps its items. They move to the Running list.</Text>}
     </View>
   );
 
@@ -584,13 +587,13 @@ export default function TeamList({ visible, onClose, supabase, userId, geminiKey
       <View>
         <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 6 }}>
           <Text style={[s.cardTitle, { flex: 1, marginBottom: 0 }]}>Punch list</Text>
-          <Btn solid label='+ New job' disabled={missing} onPress={() => { setErr(''); setJobEd({ id: null, name: '', address: '', client: '' }); }} />
+          <Btn solid label='+ New list' disabled={missing} a11y='Start a new job or list' onPress={() => { setErr(''); setJobEd({ id: null, name: '', address: '', client: '' }); }} />
         </View>
         <Text style={[s.small, { marginBottom: 10 }]}>Walk a job, snap each thing that needs fixing, mark it up, then share a PDF report.</Text>
         {missing && <Text style={[s.small, { color: '#ffd180', marginBottom: 10 }]}>{NEEDS_DB}</Text>}
-        {ready && !missing && liveJobs.length === 0 && loose.length === 0 && <Text style={s.muted}>No jobs yet. Tap + New job to start one.</Text>}
+        {!missing && card(NO_JOB, 'Running list', 'Quick things that are not part of a job', loose, null)}
         {liveJobs.map(j => card(j.id, j.name, [j.address, j.client].filter(Boolean).join(' · '), inJob(j.id), j))}
-        {loose.length > 0 && card(NO_JOB, 'Not in a job', '', loose, null)}
+        {ready && !missing && liveJobs.length === 0 && <Text style={s.muted}>Tap + New list to start a job or a named list.</Text>}
       </View>
     );
   };
@@ -609,12 +612,13 @@ export default function TeamList({ visible, onClose, supabase, userId, geminiKey
       (groups[k] = groups[k] || []).push(it);
     });
     const keys = Object.keys(groups).sort((a, b) => (a === 'No location') - (b === 'No location') || a.localeCompare(b));
+    const itemMenu = it => STATUSES.filter(x => x.k !== statusKey(it.status)).map(x => ({ label: 'Mark ' + STATUS_LABEL[x.k].toLowerCase(), onPress: () => setStatus(it, x.k) })).concat([{ label: 'Edit', onPress: () => open(it) }, { label: 'Share', onPress: () => report([it], { title: it.title || 'Punch item', sub: jobName(jobKey), k: jobKey }) }, { label: 'Delete', danger: true, onPress: () => remove(it) }]);
     const row = it => {
       const p = (it.photo_paths || [])[0];
       const pr = priOf(it.priority);
       return (
         <View key={it.id} style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#36393f', borderRadius: 14, marginBottom: 8, padding: 8 }}>
-          <Pressable onPress={() => open(it)} onLongPress={() => holdMenu(it.title, STATUSES.filter(x => x.k !== statusKey(it.status)).map(x => ({ label: 'Mark ' + STATUS_LABEL[x.k].toLowerCase(), onPress: () => setStatus(it, x.k) })).concat([{ label: 'Edit', onPress: () => open(it) }, { label: 'Share', onPress: () => report([it], { title: it.title || 'Punch item', sub: jobName(jobKey), k: jobKey }) }, { label: 'Delete', danger: true, onPress: () => remove(it) }]))} delayLongPress={400} accessibilityRole='button' accessibilityHint='Press and hold for more' style={{ flex: 1, flexDirection: 'row', alignItems: 'center' }}>
+          <Pressable onPress={() => open(it)} onLongPress={() => holdMenu(it.title, itemMenu(it))} delayLongPress={400} accessibilityRole='button' accessibilityHint='Press and hold for more' style={{ flex: 1, flexDirection: 'row', alignItems: 'center' }}>
             {p && urls[p] ? <Image source={{ uri: urls[p] }} style={{ width: 52, height: 52, borderRadius: 8, backgroundColor: '#1d1f22' }} /> : <View style={{ width: 52, height: 52, borderRadius: 8, backgroundColor: '#1d1f22', alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: '#b3b9c2', fontSize: 13 }}>{'#' + nums[it.id]}</Text></View>}
             <View style={{ flex: 1, marginLeft: 10, marginRight: 8 }}>
               <Text style={[s.body, { fontSize: 16 }, !isOpen(it) && { color: '#b1b7c0' }]} numberOfLines={2}><Text style={{ color: '#b3b9c2' }}>{'#' + nums[it.id] + '  '}</Text>{it.title}</Text>
@@ -627,6 +631,7 @@ export default function TeamList({ visible, onClose, supabase, userId, geminiKey
             </View>
           </Pressable>
           {statusPill(it)}
+          <DotsBtn label={'More for ' + (it.title || 'this item')} onPress={() => openMenu(it.title || 'Punch item', itemMenu(it))} />
         </View>
       );
     };
@@ -649,6 +654,7 @@ export default function TeamList({ visible, onClose, supabase, userId, geminiKey
         <View style={{ flexDirection: 'row', marginTop: 8, marginRight: -6 }}>{STATUSES.map(tile)}</View>
         <View style={[s.row, { marginTop: 10 }]}>
           <Btn solid label='+ Add item' disabled={missing || !!busy} a11y='Take a photo of something that needs fixing' onPress={walk} />
+          <Btn label='+ Without photo' color='#d2d6dc' disabled={missing || !!busy} a11y='Add an item by typing' onPress={() => { setErr(''); open(blank('')); }} />
           <Btn label='Share report' color='#7ab8ff' disabled={!!busy || !all.length} a11y='Share a PDF report of this job' onPress={() => reportMenu(jobKey)} />
         </View>
         {(who.length > 1 || where.length > 1) && (
