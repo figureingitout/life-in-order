@@ -97,7 +97,7 @@ function CaptureBar({ busy, draft, onSubmit, nav, cam }) {
     <View style={s.capture}>
       <View style={{ flex: 1, minWidth: 0, marginRight: busy || has || nav ? 8 : 0, justifyContent: 'center' }}>
       <Input
-        style={[s.input, { marginBottom: 0, paddingRight: cam && !busy && !has ? 46 : undefined }]}
+        style={[s.input, { marginBottom: 0, paddingRight: cam && !busy ? 46 : undefined }]}
         placeholder={busy ? 'Working on it...' : 'Ask or add anything'}
         placeholderTextColor='#b2b8c1'
         accessibilityLabel='Ask, add, search or send feedback'
@@ -107,7 +107,7 @@ function CaptureBar({ busy, draft, onSubmit, nav, cam }) {
         returnKeyType='send'
         editable={!busy}
       />
-      {!busy && !has && !!cam && <View style={{ position: 'absolute', right: 2, top: 0, bottom: 0, justifyContent: 'center' }}>{cam}</View>}
+      {!busy && !!cam && <View style={{ position: 'absolute', right: 2, top: 0, bottom: 0, justifyContent: 'center' }}>{cam}</View>}
       </View>
       {busy ? <ActivityIndicator color='#78e2c3' style={{ marginRight: 8 }} /> : has ? <Btn solid label='Send' onPress={submit} /> : null}
       {!busy && !has && nav}
@@ -1963,9 +1963,11 @@ function AppMain() {
       userId={session.user.id}
       geminiKey={geminiKey}
       inline
+      draft={capDraft}
       onGallery={() => setGalleryOpen(true)}
       onSaved={r => {
         if (r.err) return setErr(r.err);
+        if (r.usedDraft) setBarKey(n => n + 1);
         if (r.read) return setGalleryOpen(true);
         return setDid({ title: 'Photo saved', sub: 'Hold the camera to see your photos.', actions: [{ label: 'Show', onPress: () => setGalleryOpen(true) }] });
       }}

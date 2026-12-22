@@ -3,6 +3,10 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v1.0.8', d: 'Dec 22, 2026', items: [
+    'AI bar: the camera now stays in the bar while you type. Type your question, tap the camera, and the photo goes with that question.',
+    'AI bar: tapping the camera asks Take a photo, Choose from library, or See my photos.',
+  ] },
   { v: 'v1.0.7', d: 'Dec 22, 2026', items: [
     'Notes: pressing Return on a checklist line now always starts a new check below it, even when the iPhone keyboard fixes a word or adds a space at the same moment. Return on an empty check ends the list.',
   ] },

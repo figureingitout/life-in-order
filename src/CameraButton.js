@@ -10,6 +10,7 @@ import { buzzPick, buzzLift } from './haptics';
 import { track, photoStep } from './track';
 import Markup from './Markup';
 import Catch from './Catch';
+import { openMenu } from './HoldMenu';
 
 // The camera in the bar. Tap: take a picture, then Ask AI or Just save.
 // Hold it, or tap twice quickly: see your photos.
@@ -44,7 +45,7 @@ export const savePhoto = async ({ supabase, userId, geminiKey, uri, note, read }
   }
 };
 
-export default function CameraButton({ supabase, userId, geminiKey, onGallery, onSaved, inline }) {
+export default function CameraButton({ supabase, userId, geminiKey, onGallery, onSaved, inline, draft }) {
   const [shot, setShot] = useState(null); // the picture to save (marked up or not)
   const [raw, setRaw] = useState(null); // the picture just taken, while it is being marked up
   const [stage, setStage] = useState(null); // 'mark', then 'choose'
@@ -57,7 +58,8 @@ export default function CameraButton({ supabase, userId, geminiKey, onGallery, o
   // Open the pop-up only once the camera has fully closed.
   const gotShot = uri => {
     photoStep('camera_back');
-    setText('');
+    // Whatever is typed in the bar becomes the question for this photo.
+    setText((draft && draft.current ? String(draft.current) : '').slice(0, 300));
     setRaw(uri);
     // A plain timer: waiting for "interactions to finish" could wait forever and leave the screen stuck.
     setTimeout(() => { photoStep('markup_open'); setStage('mark'); }, 700);
@@ -73,6 +75,21 @@ export default function CameraButton({ supabase, userId, geminiKey, onGallery, o
   const last = useRef(0);
   const wait = useRef(null);
 
+  // From the photo library.
+  const choose = async () => {
+    setErr('');
+    try {
+      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!perm.granted) return onSaved({ err: 'Photo access is off. Turn it on in Settings > Life In Order.' });
+      photoStep('library_open');
+      const pick = await ImagePicker.launchImageLibraryAsync({ quality: 0.6 });
+      if (pick.canceled || !pick.assets || !pick.assets[0]) return undefined;
+      gotShot(pick.assets[0].uri);
+    } catch (e) {
+      onSaved({ err: 'Could not open your photos: ' + String((e && e.message) || e) });
+    }
+    return undefined;
+  };
   const take = async () => {
     setErr('');
     try {
@@ -94,19 +111,16 @@ export default function CameraButton({ supabase, userId, geminiKey, onGallery, o
     }
     return undefined;
   };
+  // Tap: take a photo, choose one, or see your photos. The camera opens once the menu has closed.
   const tap = () => {
-    const now = Date.now();
-    if (now - last.current < 320) {
-      clearTimeout(wait.current);
-      last.current = 0;
-      buzzLift();
-      return onGallery();
-    }
-    last.current = now;
     buzzPick();
-    // Wait a moment in case a second tap is coming.
-    wait.current = setTimeout(take, 320);
-    return undefined;
+    const later = fn => () => setTimeout(fn, 450);
+    const q = draft && draft.current && String(draft.current).trim();
+    openMenu(q ? 'Add a photo to your question' : 'Photo', [
+      { label: 'Take a photo', onPress: later(take) },
+      { label: 'Choose from library', onPress: later(choose) },
+      { label: 'See my photos', onPress: onGallery },
+    ]);
   };
   const hold = () => {
     clearTimeout(wait.current);
@@ -123,14 +137,16 @@ export default function CameraButton({ supabase, userId, geminiKey, onGallery, o
     setBusy('');
     if (r.err) return setErr(r.err);
     photoStep('save_done');
+    const usedDraft = !!(draft && draft.current && text && String(draft.current).trim() === text.trim());
+    if (usedDraft) draft.current = '';
     close();
-    onSaved({ read });
+    onSaved({ read, usedDraft });
     return undefined;
   };
 
   return (
     <View>
-      <Pressable onPress={tap} onLongPress={hold} delayLongPress={350} accessibilityRole='button' accessibilityLabel='Camera' accessibilityHint='Tap to take a picture. Press and hold, or tap twice, to see your photos.' hitSlop={4} style={({ pressed }) => (inline ? { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.5 : 1 } : { width: 44, height: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center', marginLeft: 6, backgroundColor: '#2c2f34', opacity: pressed ? 0.6 : 1 })}>
+      <Pressable onPress={tap} onLongPress={hold} delayLongPress={350} accessibilityRole='button' accessibilityLabel='Camera' accessibilityHint='Tap to take or choose a photo. Press and hold to see your photos.' hitSlop={4} style={({ pressed }) => (inline ? { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.5 : 1 } : { width: 44, height: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center', marginLeft: 6, backgroundColor: '#2c2f34', opacity: pressed ? 0.6 : 1 })}>
         <Svg width={22} height={22} viewBox='0 0 24 24' color='#b3b9c2'>
           <Path d='M4 8h3l1.5-2.5h7L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z' stroke='currentColor' strokeWidth={2} fill='none' strokeLinejoin='round' />
           <Circle cx={12} cy={13} r={3.5} stroke='currentColor' strokeWidth={2} fill='none' />
