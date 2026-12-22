@@ -3,6 +3,11 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v1.0.13', d: 'Dec 22, 2026', items: [
+    'Day: long appointments like a work shift (3 hours or more) now show as a blue band down the side of the time slots, from their start to their end, instead of one card in the first half hour.',
+    'The time slots beside the band stay free, so you can tap + to add work tasks during the shift. Tap the shift name at the top of the band to open it.',
+    'If the same long appointment was added twice, it shows once.', 'The hours bar counts a shift once. Tasks you add during the shift are not counted again or shown as overlaps.',
+  ] },
   { v: 'v1.0.12', d: 'Dec 22, 2026', items: [
     'Record widgets (Lock Screen, Home Screen and Control Center): one tap opens Life In Order and starts recording straight away. You can then lock your phone and it keeps recording. Apple does not let apps start the microphone while they are closed, so the app has to open for a moment.',
     'Photos are made smaller (about 1600 pixels on the long side) before they are saved or sent to the AI, so the AI reads them faster and they upload quicker.',

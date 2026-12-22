@@ -57,11 +57,24 @@ for (let m = 0; m <= 1410; m += 30) SLOTS.push(m);
 export const slotMin = t => Math.floor(mins(t) / 30) * 30;
 export const slotText = m => fmtTime(hhmm(Math.floor(m / 60), m % 60));
 
+// A long appointment (3 hours or more, like a work shift) is counted once. Tasks inside it are
+// work done during it, so they add no hours and are not overlaps. The same appointment twice counts once.
 export const loadOf = (tasks, events, d) => {
+  const seen = {};
+  const evs = events.filter(e => {
+    if (e.event_date !== d || !e.start_time) return false;
+    const k = (e.title || '').trim().toLowerCase() + '|' + e.start_time + '|' + e.duration_min;
+    if (seen[k]) return false;
+    seen[k] = true;
+    return true;
+  }).map(e => ({ s: mins(e.start_time), e: mins(e.start_time) + (e.duration_min || 60), long: (e.duration_min || 0) >= 180 }));
+  const frames = evs.filter(x => x.long);
+  const inFrame = x => frames.some(f => f !== x && x.s >= f.s && x.e <= f.e);
   const sp = tasks
     .filter(t => t.due_date === d && t.start_time && !t.done)
     .map(t => ({ s: mins(t.start_time), e: mins(t.start_time) + (t.duration_min || 60) }))
-    .concat(events.filter(e => e.event_date === d && e.start_time).map(e => ({ s: mins(e.start_time), e: mins(e.start_time) + (e.duration_min || 60) })))
+    .concat(evs)
+    .filter(x => !inFrame(x))
     .sort((a, b) => a.s - b.s);
   let tot = 0;
   let over = 0;
