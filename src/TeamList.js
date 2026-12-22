@@ -13,6 +13,7 @@ import { shareReport, statusKey, STATUS_LABEL } from './teamPdf';
 import Markup from './Markup';
 import { holdMenu, openMenu } from './HoldMenu';
 import { DotsBtn } from './MenuList';
+import { shrinkPhoto } from './shrink';
 
 // The Team page is a punch list: jobs (a site or project), each with punch items.
 // Walk a site, snap each thing that needs fixing, mark it up, then share a PDF report.
@@ -201,7 +202,7 @@ export default function TeamList({ visible, onClose, supabase, userId, geminiKey
     }
     const got = camera ? await ImagePicker.launchCameraAsync({ quality: 0.6 }) : await ImagePicker.launchImageLibraryAsync({ quality: 0.6 });
     if (got.canceled || !got.assets || !got.assets[0]) return null;
-    return got.assets[0];
+    return shrinkPhoto(got.assets[0]);
   };
 
   const addPhoto = async camera => {

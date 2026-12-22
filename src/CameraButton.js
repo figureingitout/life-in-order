@@ -11,6 +11,7 @@ import { track, photoStep } from './track';
 import Markup from './Markup';
 import Catch from './Catch';
 import { openMenu } from './HoldMenu';
+import { shrinkPhoto } from './shrink';
 
 // The camera in the bar. Tap: take a picture, then Ask AI or Just save.
 // Hold it, or tap twice quickly: see your photos.
@@ -84,7 +85,7 @@ export default function CameraButton({ supabase, userId, geminiKey, onGallery, o
       photoStep('library_open');
       const pick = await ImagePicker.launchImageLibraryAsync({ quality: 0.6 });
       if (pick.canceled || !pick.assets || !pick.assets[0]) return undefined;
-      gotShot(pick.assets[0].uri);
+      gotShot((await shrinkPhoto(pick.assets[0])).uri);
     } catch (e) {
       onSaved({ err: 'Could not open your photos: ' + String((e && e.message) || e) });
     }
@@ -98,7 +99,7 @@ export default function CameraButton({ supabase, userId, geminiKey, onGallery, o
       photoStep('camera_open');
       const pick = await ImagePicker.launchCameraAsync({ quality: 0.6 });
       if (pick.canceled || !pick.assets || !pick.assets[0]) return undefined;
-      gotShot(pick.assets[0].uri);
+      gotShot((await shrinkPhoto(pick.assets[0])).uri);
     } catch (e) {
       // No camera (a simulator or computer): pick from the library instead.
       try {

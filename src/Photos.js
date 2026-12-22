@@ -10,6 +10,7 @@ import { DotsBtn } from './MenuList';
 import { openMenu, holdMenu } from './HoldMenu';
 import { deleteLater, notGone } from './later';
 import { softDelete } from './RecentlyDeleted';
+import { shrinkPhoto } from './shrink';
 import { track } from './track';
 import Markup from './Markup';
 
@@ -84,7 +85,7 @@ export default function Photos({ visible, supabase, userId, geminiKey, onChanged
       const opts = { quality: 0.7 };
       const pick = fromCamera ? await ImagePicker.launchCameraAsync(opts) : await ImagePicker.launchImageLibraryAsync(opts);
       if (pick.canceled || !pick.assets || !pick.assets[0]) return;
-      const a = pick.assets[0];
+      const a = await shrinkPhoto(pick.assets[0]);
       const raw = String(a.uri || '').split('?')[0].split('.').pop().toLowerCase();
       const ext = EXTS[raw] ? raw : 'jpg';
       setBusy('Saving...');

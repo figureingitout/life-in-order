@@ -3,6 +3,10 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v1.0.12', d: 'Dec 22, 2026', items: [
+    'Record widgets (Lock Screen, Home Screen and Control Center): one tap opens Life In Order and starts recording straight away. You can then lock your phone and it keeps recording. Apple does not let apps start the microphone while they are closed, so the app has to open for a moment.',
+    'Photos are made smaller (about 1600 pixels on the long side) before they are saved or sent to the AI, so the AI reads them faster and they upload quicker.',
+  ] },
   { v: 'v1.0.11', d: 'Dec 22, 2026', items: [
     'Audio: Save transcript, in the three dots of a recording or of an open transcript. It makes a text file you can save to Files, or send by Messages, Mail or AirDrop.',
   ] },

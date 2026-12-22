@@ -3,8 +3,20 @@ import AppIntents
 import SwiftUI
 import WidgetKit
 
-// Opening this link opens Life In Order and starts a recording (used by Siri and older shortcuts).
+// Opening this link opens Life In Order and starts a recording.
 let recordURL = URL(string: "lifeinorder://record")!
+
+// Apple does not let apps start the microphone while they are closed, so the Record buttons
+// open the app, which starts recording at once. It keeps recording after the phone is locked.
+struct OpenRecordIntent: AppIntent {
+  static var title: LocalizedStringResource = "Record"
+  static var description = IntentDescription("Opens Life In Order and starts a recording.")
+  static var openAppWhenRun: Bool = true
+
+  func perform() async throws -> some IntentResult & OpensIntent {
+    .result(opensIntent: OpenURLIntent(recordURL))
+  }
+}
 
 struct RecordEntry: TimelineEntry {
   let date: Date
@@ -26,12 +38,12 @@ let appGreen = Color(red: 0.471, green: 0.886, blue: 0.765)
 let appCard = Color(red: 0.114, green: 0.122, blue: 0.133)
 
 // The Lock Screen widget: a round headphones button, or a small "Record" bar.
-// Tapping it records in the background; the app does not open.
+// Tapping it opens the app, which starts recording at once.
 struct RecordLockView: View {
   @Environment(\.widgetFamily) var family
 
   var body: some View {
-    Button(intent: StartRecordingIntent()) {
+    Group {
       if family == .accessoryRectangular {
         HStack(spacing: 6) {
           Image(systemName: "headphones")
@@ -44,7 +56,7 @@ struct RecordLockView: View {
         }
       }
     }
-    .buttonStyle(.plain)
+    .widgetURL(recordURL)
     .containerBackground(for: .widget) {}
   }
 }
@@ -63,7 +75,7 @@ struct RecordLockWidget: Widget {
 // The Home Screen widget: the app's headphones button on the app's dark card.
 struct RecordHomeView: View {
   var body: some View {
-    Button(intent: StartRecordingIntent()) {
+    Group {
       VStack(spacing: 10) {
       ZStack {
         Circle().stroke(appGreen, lineWidth: 2.5).frame(width: 64, height: 64)
@@ -73,7 +85,7 @@ struct RecordHomeView: View {
       }
       .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
-    .buttonStyle(.plain)
+    .widgetURL(recordURL)
     .containerBackground(appCard, for: .widget)
   }
 }
@@ -89,11 +101,11 @@ struct RecordHomeWidget: Widget {
   }
 }
 
-// The Control Center / Lock Screen control: records in the background; the app does not open.
+// The Control Center / Lock Screen control: opens the app, which starts recording at once.
 struct RecordControl: ControlWidget {
   var body: some ControlWidgetConfiguration {
     StaticControlConfiguration(kind: "RecordControl") {
-      ControlWidgetButton(action: StartRecordingIntent()) {
+      ControlWidgetButton(action: OpenRecordIntent()) {
         Label("Record", systemImage: "headphones")
       }
     }
