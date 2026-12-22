@@ -3,6 +3,9 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v1.0.5', d: 'Dec 22, 2026', items: [
+    'Every speaker in a transcript gets their own color. There are now 12 clearly different colors, given out in the order people first speak, so two people no longer share one.',
+  ] },
   { v: 'v1.0.4', d: 'Dec 17, 2026', items: [
     'Updates arrive faster. When a new version is ready, the app now says so with a Restart button, so you no longer have to close and reopen it twice.',
     'Settings > Version also shows the date of the update you are on.',

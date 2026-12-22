@@ -30,7 +30,9 @@ const SPEECH = {
   web: { mimeType: 'audio/webm', bitsPerSecond: 32000 },
 };
 const COLS = 'id,created_at,title,duration_sec,status,error,summary,suggestions,audio_path,speakers,audio_bytes';
-const SPK = ['#78e2c3', '#7ab8ff', '#ffd180', '#ff9797', '#b6afff', '#f2a6e8'];
+// One color per speaker, in the order they first speak. 12 clearly different colors.
+const SPK = ['#78e2c3', '#7ab8ff', '#ffd180', '#ff9797', '#b6afff', '#f2a6e8', '#9be37a', '#ffad66', '#5fd4f0', '#e0c3ff', '#ff6fae', '#d9e36a'];
+const spkKey = w => String(w || '').trim().replace(/\s+/g, ' ').toLowerCase();
 const TURN = /^\[?(\d{1,2}:\d{2}(?::\d{2})?)\]?\s*([^:\n]{1,40}):\s*([\s\S]*)$/;
 const TURN_HEAD = /^(\[?\d{1,2}:\d{2}(?::\d{2})?\]?\s*)([^:\n]{1,40})(:)/;
 
@@ -73,8 +75,9 @@ const parseTranscript = text => {
     const m = p.match(TURN);
     if (!m) return { plain: splitParas(p) };
     const who = m[2].trim();
-    if (names.indexOf(who) < 0) names.push(who);
-    return { time: m[1], who, text: splitParas(m[3]), color: SPK[names.indexOf(who) % SPK.length] };
+    const k = spkKey(who);
+    if (names.indexOf(k) < 0) names.push(k);
+    return { time: m[1], who, text: splitParas(m[3]), color: SPK[names.indexOf(k) % SPK.length] };
   });
   return turns;
 };
