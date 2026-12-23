@@ -46,7 +46,8 @@ export const endedNoOutcome = events => {
 const STORE = 'life_in_order_reminders';
 const ASKED = 'life_in_order_reminders_asked';
 export const LEADS = [5, 10, 15, 30, 60];
-let prefs = { on: true, lead: 15, sound: true, items: {} };
+// morning: null (off) or 'HH:MM', for a summary of the day's top three things.
+let prefs = { on: true, lead: 15, sound: true, items: {}, morning: null };
 const subs = new Set();
 export const onRemind = f => {
   subs.add(f);
@@ -106,6 +107,16 @@ export const shouldOfferRemind = async () => {
 };
 export const markRemindAsked = () => AsyncStorage.setItem(ASKED, '1');
 
+const RANK = { do: 0, schedule: 1, limit: 2, drop: 3 };
+// The day's top three: appointments with a time first, then tasks for that day, most important first.
+export const topThree = (ds, events, tasks) => {
+  const ev = (events || []).filter(e => e.event_date === ds && !e.status).sort((a, b) => String(a.start_time || '99').localeCompare(String(b.start_time || '99')))
+    .map(e => (e.start_time ? clock(parse(ds, e.start_time)) + ' ' : '') + e.title);
+  const tk = (tasks || []).filter(t => !t.done && t.due_date === ds).sort((a, b) => (RANK[a.quadrant] ?? 4) - (RANK[b.quadrant] ?? 4) || String(a.start_time || '99').localeCompare(String(b.start_time || '99')))
+    .map(t => (t.start_time ? clock(parse(ds, t.start_time)) + ' ' : '') + t.title);
+  return ev.concat(tk).slice(0, 3);
+};
+
 const PREFIX = 'lio|';
 const WEEK = 7 * 24 * 3600 * 1000;
 const MAX = 60; // iOS keeps at most 64 waiting notifications.
@@ -137,6 +148,15 @@ const wanted = (events, tasks, room) => {
     if (t.done || !t.due_date || !t.start_time) return;
     before('task:' + t.id, parse(t.due_date, t.start_time), t.title, 'Planned for', t.prep_min);
   });
+  if (prefs.morning) {
+    const d0 = new Date();
+    for (let i = 0; i < 7; i++) {
+      const d = new Date(d0.getFullYear(), d0.getMonth(), d0.getDate() + i);
+      const ds = d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate());
+      const top = topThree(ds, events, tasks);
+      add(parse(ds, prefs.morning), top.length ? 'Today: ' + top.length + (top.length === 1 ? ' thing' : ' things') + ' first' : 'Good morning', top.length ? top.join('\n') : 'Nothing planned yet. Open Life In Order to plan your day.');
+    }
+  }
   return items.sort((a, b) => a.at - b.at).slice(0, room);
 };
 

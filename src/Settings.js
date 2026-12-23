@@ -81,6 +81,7 @@ export function availHours(hrs, ds, cap) {
   return Math.max(0, mins) / 60;
 }
 
+const MORNINGS = ['05:00', '06:00', '07:00', '08:00', '09:00'];
 function RemindSettings({ openReminders }) {
   const [p, setP] = useState(remindPrefs());
   const [perm, setPerm] = useState('granted');
@@ -90,6 +91,11 @@ function RemindSettings({ openReminders }) {
   }, []);
   const turn = async v => {
     setRemind({ on: v });
+    if (v && perm === 'ask') setPerm(await askRemindPerm());
+  };
+  // A banner each morning with the day's top three things. Off until you turn it on.
+  const morning = async v => {
+    setRemind({ morning: v ? '07:00' : null });
     if (v && perm === 'ask') setPerm(await askRemindPerm());
   };
   const note = perm === 'denied' ? 'Notifications are off for Life In Order. To get reminders, allow them in the iPhone Settings app, under Notifications.' : perm === 'missing' ? 'Reminders are not available here.' : p.on ? 'A banner before each appointment and each task with a time. Hold an item to change it just for that one.' : 'Off. You will not get banners before things start.';
@@ -102,6 +108,12 @@ function RemindSettings({ openReminders }) {
         </View>
       )}
       {p.on && <SwitchRow label='Play a sound' value={!!p.sound} onChange={v => setRemind({ sound: v })} />}
+      <SwitchRow label='Morning summary' value={!!p.morning} onChange={morning} />
+      {!!p.morning && (
+        <View style={{ paddingVertical: 8 }}>
+          <Segmented items={MORNINGS.map(v => ({ id: v, label: mt(Number(v.slice(0, 2)) * 60 + Number(v.slice(3))) }))} value={p.morning} onChange={v => setRemind({ morning: v })} />
+        </View>
+      )}
       <Row label='Upcoming reminders and alarms' value={'\u203a'} onPress={openReminders} />
     </Group>
   );

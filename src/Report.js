@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { Empty } from './Welcome';
 import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 import { Stat, BarRow, Segmented } from './ui';
@@ -59,6 +60,7 @@ function Simple({ tasks, openCount }) {
   const byA = ['Work', 'Personal'].map(a => ({ a, n: last30.filter(t => t.area === a).length }));
   const maxA = Math.max(1, ...byA.map(x => x.n));
   const recent = doneT.slice().sort((a, b) => b.when - a.when).slice(0, 8);
+  if (!tasks.length) return <Empty title='Your report' text='This page shows what you finish each day and week, and where your time goes. Add a task in the bar below and check it off to get started.' />;
   return (
     <View>
       <Text style={s.muted}>What you finished</Text>

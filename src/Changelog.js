@@ -3,6 +3,14 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v1.0.15', d: 'Dec 22, 2026', items: [
+    'New accounts get a short setup: what you will use the app for (personal, work or both), one try of the AI that turns what you type into a task or appointment, and an offer of the guide.',
+    'A one-minute guide to the app: the bar, the camera, recording, the Matrix and press-and-hold. Skip it any time. See it again in Settings > Getting started > How to use Life In Order. If you already use the app, a small banner offers it once.',
+    'Settings > Getting started: hide pages and tabs you do not use (Notes, Reminders, Team, Matrix, Report, Audio). Picking Personal hides Team. Day, Today and Settings always stay.',
+    'Empty pages now say what they are for, with a button to start: Day, Notes, Audio, Matrix and Report.',
+    'Morning summary: turn it on in Settings > Reminders and pick a time. Each morning a banner shows your top three things for the day.',
+    'Settings > Privacy policy now opens the privacy page on the web.',
+  ] },
   { v: 'v1.0.14', d: 'Dec 22, 2026', items: [
     'AI bar: every request now has a time limit, so the bar never stays stuck on "Working on it". If it fails, it tries once more by itself.',
     'If the AI still cannot answer, what you typed stays on screen with a Try again button. Ask AI has a Try again button too.',

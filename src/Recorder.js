@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { Empty } from './Welcome';
 import { View, Text, Pressable, Alert, Linking, PanResponder, Keyboard, Platform, AppState, Share } from 'react-native';
 import { Directory, File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
@@ -1146,7 +1147,7 @@ export default function Recorder({ events, reloadTick, visible, supabase, userId
           {listQ.trim().length >= 2 && <Text style={s.small}>{(() => { const n = recs.filter(r => matchRec(r)).length; return n ? n + (n === 1 ? ' recording' : ' recordings') + '. Open one to see where.' : hits == null ? 'Searching...' : 'Nothing found.'; })()}</Text>}
         </View>
       )}
-      {ready && recs.length === 0 && <Text style={[s.muted, { marginTop: 12 }]}>No recordings yet.</Text>}
+      {ready && recs.length === 0 && <Empty pic='mic' title='Recordings' text='Record a meeting, a call or a thought. You get a transcript, a short summary and suggested tasks. Tap the record button to start.' />}
       {recs.filter(r => matchRec(r)).map(r => {
         const open = openId === r.id;
         const sugg = r.suggestions || [];

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { Empty } from './Welcome';
 import { View, Text, Pressable, Alert, Modal } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Input, Btn } from './ui';
@@ -192,7 +193,8 @@ export default function NotesHub({ supabase, userId, notes, reload, winW, onEdit
       {notes.length > 0 && (
         <Input style={field} placeholder='Search notes' placeholderTextColor='#b2b8c1' value={find} onChangeText={setFind} clearButtonMode='while-editing' autoCorrect={false} returnKeyType='search' accessibilityLabel='Search notes' />
       )}
-      {list.length === 0 && !words.length && <Text style={{ color: '#b4bac3', fontSize: 16, textAlign: 'center', marginTop: 30 }}>{notes.length === 0 ? 'No notes yet.' : 'Nothing in this folder.'}</Text>}
+      {list.length === 0 && !words.length && notes.length > 0 && <Text style={{ color: '#b4bac3', fontSize: 16, textAlign: 'center', marginTop: 30 }}>Nothing in this folder.</Text>}
+      {notes.length === 0 && <Empty title='Notes' text='Write anything: meeting notes, lists and checklists. You can draw right on a note, and the AI can turn a note into tasks with their dates.' action='New note' onPress={newNote} />}
 
       {groups.map(g => (
         <View key={g.label} style={{ marginTop: 16 }}>

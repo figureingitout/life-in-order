@@ -28,6 +28,7 @@ import { TimeWheels, LengthWheel } from './src/Wheel';
 import { AIPanel, KeyCard, PhoneCalendarCard, FeedbackPanel, SiriPanel } from './src/Panels';
 import VersionHistory, { VersionList, VERSION, SHOWN, versionWithBuild, updateLine } from './src/Changelog';
 import PageTabs from './src/PageTabs';
+import { loadSetup, saveSetup, Setup, Tour, TourBanner, Empty, PROFILES, HIDEABLE } from './src/Welcome';
 import Pager, { Hold } from './src/Pager';
 import NotesHub from './src/NotesHub';
 import PhotosHost from './src/PhotosHost';
@@ -356,6 +357,10 @@ function AppMain() {
       return undefined;
     }
     const bad = t.error || n.error || r.error || c.error || f.error || sr.error || pn.error || lg.error || ev.error;
+    if (!firstRef.current && !t.error && !pn.error && !ev.error) {
+      firstRef.current = true;
+      setFirstData({ n: t.data.length + pn.data.length + ev.data.length });
+    }
     if (!t.error) setTasks(t.data);
     if (!n.error) setNotes(n.data);
     if (!c.error) setCorrections(c.data);
@@ -529,6 +534,21 @@ function AppMain() {
 
   const uid = session ? session.user.id : null;
   const [aiOk, setAiOk] = useState(null);
+  // First-time help (src/Welcome.js): setup for a new account, the guide, and which pages show.
+  const [setupS, setSetupS] = useState(null);
+  const [firstData, setFirstData] = useState(null); // how much the account already had at the first load
+  const firstRef = useRef(false);
+  const [tourOpen, setTourOpen] = useState(false);
+  useEffect(() => {
+    setSetupS(null);
+    setFirstData(null);
+    firstRef.current = false;
+    if (uid) loadSetup().then(setSetupS);
+  }, [uid]);
+  // Someone who already has tasks, notes or appointments skips setup, and is offered the guide once.
+  useEffect(() => {
+    if (setupS && !setupS.done && firstData && firstData.n > 0) setSetupS(saveSetup({ done: true, profile: 'both' }));
+  }, [setupS, firstData]);
   useEffect(() => {
     let live = true;
     setAiOk(null);
@@ -1133,6 +1153,49 @@ function AppMain() {
     return !!hitNow;
   };
 
+  // The "Try it once" step of setup: adds one thing with the AI and says what it became.
+  const trySetup = async text => {
+    const now = new Date();
+    const opts = { body: { mode: 'capture', route: false, text, today: toStr(now), weekday: WEEKDAYS[now.getDay()], corrections: [] } };
+    if (geminiKey) opts.headers = { 'x-gemini-key': geminiKey };
+    const { data } = await callAI(supabase, 'ai-sort', opts);
+    if (!data || data.error || !data.quadrant) return { err: aiMessage(data, 'The AI could not sort that right now.') };
+    const due = data.due_date || null;
+    if (data.kind === 'appointment' && due) {
+      const r = await supabase.from('life_events').insert({ title: data.title || text, event_date: due, start_time: data.start_time || null, duration_min: data.duration_min || 60 }).select().single();
+      if (r.error) return { err: 'Could not save it: ' + r.error.message };
+      load();
+      return { title: 'Added appointment, ' + niceDate(due) + (data.start_time ? ', ' + rangeStr(data.start_time, data.duration_min || 60) : ''), sub: r.data.title };
+    }
+    const r = await supabase.from('life_tasks').insert({ title: data.title || text, quadrant: data.quadrant, area: data.area || 'Personal', due_date: due, ai_quadrant: data.quadrant, ai_area: data.area || 'Personal' }).select().single();
+    if (r.error) return { err: 'Could not save it: ' + r.error.message };
+    track('task_add', { from: 'setup' });
+    load();
+    return { title: 'Added to ' + qOf(data.quadrant).action + (due ? ', due ' + niceDate(due) : ''), sub: r.data.title };
+  };
+  const doneSetup = ({ profile, tour }) => {
+    const p = PROFILES.find(x => x.id === profile) || PROFILES[2];
+    setSetupS(saveSetup({ done: true, profile: p.id, hidden: p.hidden, tourOffered: true }));
+    track('settings_change', { key: 'setup_' + p.id });
+    if (tour) setTourOpen(true);
+  };
+  const hiddenL = (setupS && setupS.hidden) || [];
+  const setHidden = list => {
+    setSetupS(saveSetup({ hidden: list }));
+    track('settings_change', { key: 'pages_shown' });
+    if (list.includes(tab)) setTab('Today');
+    if (page !== 'plan' && list.includes(notesView)) setPage('plan');
+  };
+  const showPage = id => {
+    if (hiddenL.includes(id)) setHidden(hiddenL.filter(x => x !== id));
+  };
+  const setProfile = id => {
+    const p = PROFILES.find(x => x.id === id) || PROFILES[2];
+    setSetupS(saveSetup({ profile: p.id }));
+    setHidden(p.hidden);
+  };
+  const tourSeen = () => setSetupS(saveSetup({ tourOffered: true }));
+
   // Asks a question about everything in the app. The answer is only text, nothing is changed.
   const askAnswer = async text => {
     const q = text.trim();
@@ -1300,7 +1363,7 @@ function AppMain() {
 
   const barStyle = 'light-content';
 
-  if (session === undefined || (session && aiOk === null)) {
+  if (session === undefined || (session && (aiOk === null || setupS === null))) {
     return (
       <SafeAreaView style={[s.app, { justifyContent: 'center' }]}>
         <ActivityIndicator color='#78e2c3' />
@@ -1339,6 +1402,7 @@ function AppMain() {
   }
 
   if (aiOk === 'ask') return <AiConsent onAnswer={answerAi} />;
+  if (setupS && !setupS.done && firstData && firstData.n === 0) return <Setup aiOn={aiOk === 'yes'} onTry={trySetup} onDone={doneSetup} />;
 
   const today = toStr(new Date());
   const quad = sel ? qOf(sel) : null;
@@ -1359,6 +1423,7 @@ function AppMain() {
 
   // Day / Notes / Audio / Photos row under the title
   const goTodayView = v => {
+    showPage(v === 'record' ? 'Audio' : v);
     if (v === 'record') {
       setTab('Audio');
       setSel(null);
@@ -1959,13 +2024,16 @@ function AppMain() {
 
   // The Day / Notes / Reminders / Team pages. Audio is its own screen, outside the pages.
   const pagerOn = tab === 'Today' && !recVisible;
-  const pageAt = page === 'plan' ? 0 : notesView === 'reminders' ? 2 : notesView === 'team' ? 3 : notesView === 'matrix' ? 4 : 1;
-  trackScreen(recVisible ? 'audio' : pagerOn ? ['day', 'notes', 'reminders', 'team', 'matrix'][pageAt] : String(tab).toLowerCase());
+  const PAGE_IDS = ['plan', 'notes', 'reminders', 'team', 'matrix'].filter(id => id === 'plan' || !hiddenL.includes(id));
+  const at = id => PAGE_IDS.indexOf(id);
+  const pageAt = Math.max(0, at(page === 'plan' ? 'plan' : notesView));
+  trackScreen(recVisible ? 'audio' : pagerOn ? (PAGE_IDS[pageAt] === 'plan' ? 'day' : PAGE_IDS[pageAt]) : String(tab).toLowerCase());
   const goPage = i => {
     track('page_swipe');
     setTab('Today');
-    setPage(i === 0 ? 'plan' : 'notes');
-    if (i > 0) setNotesView(['notes', 'reminders', 'team', 'matrix'][i - 1]);
+    const id = PAGE_IDS[i] || 'plan';
+    setPage(id === 'plan' ? 'plan' : 'notes');
+    if (id !== 'plan') setNotesView(id);
   };
   const hold = i => ({ live: pagerOn && pageAt === i, awake: pagerOn, moving: pagerMoving });
   const ready = i => warm || pageAt === i;
@@ -1991,6 +2059,13 @@ function AppMain() {
           <Group title='Account' note={'Signed in as ' + (session.user.email || '')}>
             <Row label='Sign out' onPress={() => supabase.auth.signOut()} />
             <Row label='Delete account' danger onPress={() => openSheet('delete')} />
+          </Group>
+          <Group title='Getting started' note='Hidden pages and tabs come back when you turn them on here.'>
+            <Row label='How to use Life In Order' value={'\u203a'} onPress={() => setTourOpen(true)} />
+            <View style={{ paddingVertical: 8 }}>
+              <Segmented items={PROFILES.map(p => ({ id: p.id, label: p.label.replace(' life', '') }))} value={(setupS && setupS.profile) || 'both'} onChange={setProfile} />
+            </View>
+            {HIDEABLE.map(h => <SwitchRow key={h.id} label={'Show ' + h.label} value={!hiddenL.includes(h.id)} onChange={v => setHidden(v ? hiddenL.filter(x => x !== h.id) : hiddenL.concat([h.id]))} />)}
           </Group>
           <Group title='Your data'>
             <Row label='Recently deleted' value={'\u203a'} onPress={() => setBinOpen(true)} />
@@ -2098,7 +2173,7 @@ function AppMain() {
     <>
       <View style={[s.inner, { paddingBottom: 0 }]}>
         {titleEl}
-        {pagerOn && <PageTabs value={['plan', 'notes', 'reminders', 'team', 'matrix'][pageAt]} onChange={goTodayView} x={slideX} width={winW} />}
+        {pagerOn && <PageTabs tabs={PAGE_IDS} value={PAGE_IDS[pageAt]} onChange={goTodayView} x={slideX} width={winW} />}
         {notices}
       </View>
       {!pagerOn && !recVisible && (
@@ -2124,6 +2199,8 @@ function AppMain() {
           <Hold {...hold(0)}>
             <View style={{ flex: 1 }}>
               <View style={[s.inner, { flex: 1 }]}>
+                {!!setupS && setupS.done && !setupS.tourOffered && <TourBanner onTour={() => { tourSeen(); setTourOpen(true); }} onClose={tourSeen} />}
+                {tab === 'Today' && ready(0) && viewOff === 0 && tasks.length === 0 && events.length === 0 && <Empty pic='bar' title='Your day' text='Type anything in the bar below, like "dentist Friday at 3" or "call Sam". Or tap + next to a time to plan it.' />}
                 {tab === 'Today' && ready(0) && (
                   <TodayScreen
                     key={visit.current.n}
@@ -2150,10 +2227,10 @@ function AppMain() {
               )}
             </View>
           </Hold>
-          <Hold {...hold(1)}>
+          {at('notes') >= 0 && <Hold {...hold(at('notes'))}>
             <View style={{ flex: 1 }}>
               <ScrollView ref={notesScrollRef} refreshControl={refreshEl} style={{ flex: 1 }} contentContainerStyle={[s.inner, { paddingBottom: 96 }]} keyboardShouldPersistTaps='handled' scrollEnabled={!drag}>
-                {ready(1) && <NotesHub {...notesProps} />}
+                {ready(at('notes')) && <NotesHub {...notesProps} />}
               </ScrollView>
               {!noteEditing && (
                 <Pressable onPress={() => setNoteTick(n => n + 1)} accessibilityRole='button' accessibilityLabel='New note' style={{ position: 'absolute', right: 16, bottom: 10 }}>
@@ -2165,27 +2242,28 @@ function AppMain() {
                 </Pressable>
               )}
             </View>
-          </Hold>
-          <Hold {...hold(2)}>
+          </Hold>}
+          {at('reminders') >= 0 && <Hold {...hold(at('reminders'))}>
             <ScrollView refreshControl={refreshEl} style={{ flex: 1 }} contentContainerStyle={[s.inner, { paddingBottom: 96 }]} keyboardShouldPersistTaps='handled'>
-              {ready(2) && <ReminderList visible={pagerOn && pageAt === 2} tasks={tasks} events={events} />}
+              {ready(at('reminders')) && <ReminderList visible={pagerOn && pageAt === at('reminders')} tasks={tasks} events={events} />}
             </ScrollView>
-          </Hold>
-          <Hold {...hold(3)}>
+          </Hold>}
+          {at('team') >= 0 && <Hold {...hold(at('team'))}>
             <ScrollView refreshControl={refreshEl} style={{ flex: 1 }} contentContainerStyle={[s.inner, { paddingBottom: 96 }]} keyboardShouldPersistTaps='handled'>
-              {(ready(3) || !!teamReq) && <TeamList inline visible={pagerOn && pageAt === 3} req={teamReq} onClose={() => {}} supabase={supabase} userId={session.user.id} geminiKey={geminiKey} />}
+              {(ready(at('team')) || !!teamReq) && <TeamList inline visible={pagerOn && pageAt === at('team')} req={teamReq} onClose={() => {}} supabase={supabase} userId={session.user.id} geminiKey={geminiKey} />}
             </ScrollView>
-          </Hold>
-          <Hold {...hold(4)}>
+          </Hold>}
+          {at('matrix') >= 0 && <Hold {...hold(at('matrix'))}>
             <ScrollView refreshControl={refreshEl} style={{ flex: 1 }} contentContainerStyle={[s.inner, { paddingBottom: 96 }]} keyboardShouldPersistTaps='handled' scrollEnabled={!drag}>
-              {ready(4) && (quad ? renderQuadrant() : (
+              {ready(at('matrix')) && (quad ? renderQuadrant() : (
                 <>
+                  {openCount === 0 && <Empty pic='matrix' title='What matters most' text='Tasks you add are sorted into four boxes: do now, schedule, hand off or limit, and reconsider. Type a task in the bar below, then drag tasks between boxes to change them.' />}
                   <Text style={[s.small, { marginBottom: 10 }]}>What matters most. Tap a box to see all of it. To move a task, press and hold it anywhere and drag it onto a box.</Text>
                   {renderMatrix(false, true)}
                 </>
               ))}
             </ScrollView>
-          </Hold>
+          </Hold>}
         </Pager>
 
         {!!pending && (
@@ -2213,7 +2291,7 @@ function AppMain() {
 
         <CaptureBar key={'bar' + barKey} busy={capBusy} draft={capDraft} onSubmit={barSubmit} nav={pageLocked ? navEl : null} cam={camEl} />
       </KeyboardAvoidingView>
-      <TabBar active={recVisible ? 'Audio' : tab === 'Matrix' ? 'Today' : tab} onSelect={tabSelect} record={micEl} order={tabOrder} onArrange={() => setArrangeOpen(true)} />
+      <TabBar active={recVisible ? 'Audio' : tab === 'Matrix' ? 'Today' : tab} onSelect={tabSelect} record={micEl} order={tabOrder.filter(k => !hiddenL.includes(k))} onArrange={() => setArrangeOpen(true)} />
 
       {!!drag && drag.moved && (tab === 'Today' || recVisible) && (
         <Animated.View pointerEvents='none' style={{ position: 'absolute', bottom: 150, left: 12, right: 12, padding: 8, borderRadius: 16, backgroundColor: '#26282df2', borderWidth: 1, borderColor: '#585d66', opacity: dragFade }}>
@@ -2245,6 +2323,7 @@ function AppMain() {
           </ScrollView>
         </View>
       </Modal>
+      <Tour visible={tourOpen} onClose={() => setTourOpen(false)} />
       <ArrangeTabs visible={arrangeOpen} order={tabOrder} onChange={changeTabs} onClose={() => setArrangeOpen(false)} />
       <MenuHost />
 

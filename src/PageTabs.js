@@ -3,7 +3,7 @@ import { View, Pressable, Animated } from 'react-native';
 import { buzzPick } from './haptics';
 import { radius, font } from './tokens';
 
-const TABS = [
+const ALL = [
   { id: 'plan', label: 'Day' },
   { id: 'notes', label: 'Notes' },
   { id: 'reminders', label: 'Reminders' },
@@ -13,7 +13,9 @@ const TABS = [
 const label = { position: 'absolute', left: 2, right: 2, textAlign: 'center', fontSize: Math.min(font.button, 14) };
 
 // The Day / Notes / Photos / Reminders / Team row. The green part follows the page as it slides.
-export default function PageTabs({ value, onChange, x, width }) {
+// tabs: the page ids to show, in order (pages can be hidden in Settings).
+export default function PageTabs({ value, onChange, x, width, tabs }) {
+  const TABS = tabs ? ALL.filter(t => tabs.includes(t.id)) : ALL;
   const [w, setW] = useState(0);
   const one = w / TABS.length;
   const end = -(TABS.length - 1) * width;
