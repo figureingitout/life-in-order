@@ -1,6 +1,6 @@
 import { Linking } from 'react-native';
 
-export const PRIVACY_URL = 'https://github.com/figureingitout/life-in-order/blob/pc-work/PRIVACY.md';
+export const PRIVACY_URL = 'https://figureingitout.github.io/life-in-order/privacy.html';
 // The address people can write to for help.
 export const SUPPORT_EMAIL = 'builtbycommonsense@gmail.com';
 
