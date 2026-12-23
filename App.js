@@ -26,7 +26,7 @@ import { Group, Row, Fold, SwitchRow } from './src/Group';
 import TodayScreen from './src/TodayScreen';
 import { TimeWheels, LengthWheel } from './src/Wheel';
 import { AIPanel, KeyCard, PhoneCalendarCard, FeedbackPanel, SiriPanel } from './src/Panels';
-import VersionHistory, { VersionList, VERSION, versionWithBuild } from './src/Changelog';
+import VersionHistory, { VersionList, VERSION, SHOWN, versionWithBuild, updateLine } from './src/Changelog';
 import PageTabs from './src/PageTabs';
 import Pager, { Hold } from './src/Pager';
 import NotesHub from './src/NotesHub';
@@ -1289,7 +1289,7 @@ function AppMain() {
             <Pressable onPress={openPrivacy} accessibilityRole='link' style={{ minHeight: 44, alignItems: 'center', justifyContent: 'center' }}>
               <Text style={{ color: '#78e2c3', fontSize: 15, fontWeight: '600' }}>Privacy policy</Text>
             </Pressable>
-            <Text style={s.notice}>{VERSION}</Text>
+            <Text style={s.notice}>{SHOWN()}</Text>
           </View>
         </KeyboardAvoidingView>
       </SafeAreaView>
@@ -1867,9 +1867,9 @@ function AppMain() {
         ) : (
           <Text style={[s.title, { marginBottom: 0, flex: 1 }]} numberOfLines={1}>{tab}</Text>
         )}
-        <Pressable onPress={() => setVerOpen(true)} hitSlop={10} accessibilityRole='button' accessibilityLabel={'Life In Order. Version history. This is ' + VERSION} style={{ alignItems: 'flex-end' }}>
+        <Pressable onPress={() => setVerOpen(true)} hitSlop={10} accessibilityRole='button' accessibilityLabel={'Life In Order. Version history. This is ' + SHOWN()} style={{ alignItems: 'flex-end' }}>
           <Text style={{ color: '#78e2c3', fontSize: 10, fontWeight: '800', letterSpacing: 1 }}>LIFE / IN ORDER</Text>
-          <Text style={{ color: '#78e2c3', fontSize: 12, fontWeight: '700' }}>{VERSION}</Text>
+          <Text style={{ color: '#78e2c3', fontSize: 12, fontWeight: '700' }}>{SHOWN()}</Text>
         </Pressable>
       </View>
       {tab === 'Matrix' && !quad && <Text style={s.muted}>{openCount + ' open tasks. Tap a box to open it.'}</Text>}
@@ -1925,6 +1925,7 @@ function AppMain() {
           </Group>
           <Group title='About'>
             <Row label='Version' value={versionWithBuild().replace(/^Version /, '')} />
+            {!!updateLine() && <Row label='Update' value={updateLine()} />}
             <Row label='Privacy policy' value={'\u203a'} onPress={openPrivacy} />
             {!!SUPPORT_EMAIL && <Row label='Email support' value={'\u203a'} onPress={openSupport} />}
             <Row label='Send feedback' value={'\u203a'} onPress={() => openSheet('feedback')} />

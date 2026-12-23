@@ -48,6 +48,10 @@ export default function NoteEditor({ supabase, note, folders, pinned, onPin, onS
   const tapTimer = useRef(null);
   const quiet = useRef(0);
   const enterAt = useRef(null);
+  // The latest note text, even before React draws it again.
+  const cur = useRef(start.body || '');
+  // A list line just added on Return, in case the keyboard puts its own text back.
+  const added = useRef(null);
   const focusAt = useRef(0);
   const closing = useRef(false);
   const gone = useRef(false);
@@ -160,15 +164,31 @@ export default function NoteEditor({ supabase, note, folders, pinned, onPin, onS
     if (i < 0) return setTitle(v);
     const rest = v.slice(i + 1);
     setTitle(v.slice(0, i));
-    if (rest) setBody(b => (b ? rest + '\n' + b : rest));
+    if (rest) setBody(b => (cur.current = b ? rest + '\n' + b : rest));
     return toBody();
   };
   const changeBody = v => {
     hush();
-    const c = continueList(body, v, enterAt.current);
+    const a = added.current;
+    // The iPhone keyboard can send its own text again right after Return,
+    // which would wipe out the new circle, bullet or number. Put it back.
+    if (a && Date.now() < a.until && v === a.from) {
+      cur.current = a.text;
+      setBody(a.text);
+      cursorTo(a.pos, a.pos);
+      return;
+    }
+    added.current = null;
+    const at = enterAt.current;
     enterAt.current = null;
-    setBody(c ? c.text : v);
-    if (c) cursorTo(c.pos, c.pos);
+    const c = continueList(cur.current, v, at) || (body !== cur.current ? continueList(body, v, at) : null);
+    const text = c ? c.text : v;
+    cur.current = text;
+    setBody(text);
+    if (c) {
+      added.current = { from: v, text: c.text, pos: c.pos, until: Date.now() + 1500 };
+      cursorTo(c.pos, c.pos);
+    }
   };
   // Deleting back past the start of the note joins its first line to the title.
   const bodyKey = e => {
@@ -176,6 +196,7 @@ export default function NoteEditor({ supabase, note, folders, pinned, onPin, onS
     if (e.nativeEvent.key !== 'Backspace' || sel.current.start !== 0 || sel.current.end !== 0) return;
     const p = splitNote(body);
     setTitle(title + p.title);
+    cur.current = p.body;
     setBody(p.body);
     if (titleRef.current) titleRef.current.focus();
   };
@@ -189,6 +210,7 @@ export default function NoteEditor({ supabase, note, folders, pinned, onPin, onS
       const r = toggleCheck(body, s.start);
       if (!r) return;
       buzzPick();
+      cur.current = r.text;
       setBody(r.text);
       // When this tap is what opened the keyboard, put it away again.
       if (Date.now() - focusAt.current < 500) Keyboard.dismiss();
@@ -199,6 +221,7 @@ export default function NoteEditor({ supabase, note, folders, pinned, onPin, onS
     buzzPick();
     const at = where.current === 'body' ? sel.current : { start: body.length, end: body.length };
     const r = applyList(body, at, kind);
+    cur.current = r.text;
     setBody(r.text);
     if (where.current !== 'body' || !typing) toBody();
     cursorTo(r.start, r.end);

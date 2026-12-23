@@ -779,10 +779,31 @@ export const CHANGELOG = [
   ] },
 ];
 
-// The newest entry at the top of CHANGELOG is the app version, and it matches what Apple shows
-// (app.config.js reads it from here). To release a new version, add one entry at the top.
+// The newest entry at the top of CHANGELOG is the newest code. app.config.js reads it, so the next
+// build Apple gets carries that number. Updates sent over the air between builds add entries here too,
+// but they do not change the number Apple shows for the app already on the phone.
 // Entries starting with v0. are from before the app was on TestFlight.
 export const VERSION = CHANGELOG[0].v;
+
+const num = v => String(v || '').replace(/^v/, '').split('.').map(n => parseInt(n, 10) || 0);
+const newer = (a, b) => {
+  const x = num(a), y = num(b);
+  for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0);
+  return false;
+};
+// The version Apple and TestFlight show for the app on this phone, for example "1.0.12".
+// In Expo Go and on the web there is no Apple version, so it falls back to the newest code.
+export const appleVersion = () => {
+  try {
+    const A = require('expo-application');
+    if (A && A.applicationId === 'com.figureingitout.lifeinorder' && A.nativeApplicationVersion) return A.nativeApplicationVersion;
+  } catch (e) {}
+  return VERSION.replace(/^v/, '');
+};
+// What the top of the screen shows: the Apple version, for example "v1.0.12".
+export const SHOWN = () => 'v' + appleVersion();
+// Is this change log entry newer than the Apple version, so it came by update?
+export const byUpdate = v => newer(v, appleVersion());
 
 // The build number Apple shows next to the version, for example "1.0.1 (7)". Empty in Expo Go and on the web.
 export const buildNumber = () => {
@@ -802,10 +823,16 @@ const updateDate = () => {
     return '';
   }
 };
+// "1.0.12 (8)", the same as TestFlight shows.
 export const versionWithBuild = () => {
   const b = buildNumber();
+  return 'Version ' + appleVersion() + (b && /^\d+$/.test(b) ? ' (' + b + ')' : '');
+};
+// The update on top of that build, for example "Dec 22 (v1.0.13)". Empty when there is none.
+export const updateLine = () => {
   const u = updateDate();
-  return 'Version ' + VERSION.replace(/^v/, '') + (b && /^\d+$/.test(b) ? ' (build ' + b + ')' : '') + (u ? ', update ' + u : '');
+  if (!u) return '';
+  return u + (byUpdate(VERSION) ? ' (' + VERSION + ')' : '');
 };
 
 function Entry({ e }) {
@@ -813,6 +840,7 @@ function Entry({ e }) {
     <View style={{ marginTop: 14 }}>
       <Text style={[s.small, { color: '#edf1f8', fontWeight: '700' }]}>
         {e.v}
+        {byUpdate(e.v) && <Text style={{ fontWeight: '400', color: '#78e2c3' }}>{'  ·  update'}</Text>}
         {!!e.d && <Text style={{ fontWeight: '400', color: '#95a5bc' }}>{'  ·  ' + e.d}</Text>}
       </Text>
       {e.items.map((t, i) => (
@@ -841,6 +869,7 @@ export default function VersionHistory() {
   return (
     <View style={{ marginTop: 18, marginBottom: 10, paddingHorizontal: 8 }}>
       <Text style={[s.small, { textAlign: 'center' }]}>{'Life In Order \u00b7 ' + versionWithBuild()}</Text>
+      {!!updateLine() && <Text style={[s.small, { textAlign: 'center', fontSize: 12, opacity: 0.75, marginTop: 2 }]}>{'Update ' + updateLine()}</Text>}
       <Pressable onPress={() => setOpen(o => !o)} hitSlop={12}>
         <Text style={[s.small, { textAlign: 'center', marginTop: 10, fontSize: 12, opacity: 0.75 }]}>
           {open ? 'Hide version history' : 'Version history'}
