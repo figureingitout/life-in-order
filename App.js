@@ -45,7 +45,7 @@ import { guessMode, askKind, readFeedback, readNote, wantsAdd, readTeam } from '
 import { REPEATS, kindOf, ruleFor, nextDate, nextAfter, copyTo, lastOf, missing } from './src/repeat';
 import { easeLists } from './src/motion';
 import { buzzPick, buzzTap, buzzLift, buzzDone } from './src/haptics';
-import { callAI, readAiChoice, saveAiChoice, forgetAiChoice } from './src/ai';
+import { callAI, aiMessage, readAiChoice, saveAiChoice, forgetAiChoice } from './src/ai';
 import AiConsent from './src/AiConsent';
 import DeleteAccount from './src/DeleteAccount';
 import { SUPPORT_EMAIL, openPrivacy, openSupport } from './src/links';
@@ -61,6 +61,14 @@ const supabase = createClient(
   'sb_publishable_JJzQJmTJjSoTWl4y209OWg_uwmXjYOl',
   { auth: { storage: AsyncStorage, autoRefreshToken: true, persistSession: true, detectSessionInUrl: false } }
 );
+// Phones pause the app in the background, so the sign-in is refreshed when it comes back.
+// Otherwise the first AI request after a while can fail with an expired sign-in.
+if (Platform.OS !== 'web') {
+  AppState.addEventListener('change', st => {
+    if (st === 'active') supabase.auth.startAutoRefresh();
+    else supabase.auth.stopAutoRefresh();
+  });
+}
 
 const IMPS = [['normal', 'Normal'], ['important', 'Important'], ['critical', 'Critical']];
 const PREP_SHORT = [[0, 'None'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [480, '8h']];
@@ -81,6 +89,7 @@ const fetchAll = async query => {
 // The one bar for everything. It works out what was meant: something to add, find, ask, note down, or tell us about the app.
 function CaptureBar({ busy, draft, onSubmit, nav, cam }) {
   const [text, setText] = useState(draft.current);
+  const [sent, setSent] = useState('');
   const has = !!text.trim();
   const change = v => {
     draft.current = v;
@@ -91,6 +100,7 @@ function CaptureBar({ busy, draft, onSubmit, nav, cam }) {
     if (busy || !v) return;
     draft.current = '';
     setText('');
+    setSent(v);
     onSubmit(v, guessMode(v));
   };
   return (
@@ -101,7 +111,7 @@ function CaptureBar({ busy, draft, onSubmit, nav, cam }) {
         placeholder={busy ? 'Working on it...' : 'Ask or add anything'}
         placeholderTextColor='#b2b8c1'
         accessibilityLabel='Ask, add, search or send feedback'
-        value={text}
+        value={busy && !text ? sent : text}
         onChangeText={change}
         onSubmitEditing={submit}
         returnKeyType='send'
@@ -255,6 +265,8 @@ function AppMain() {
   const [aiText, setAiText] = useState('');
   const [aiBusy, setAiBusy] = useState(false);
   const [aiErr, setAiErr] = useState('');
+  const [aiUndo, setAiUndo] = useState(null); // { label, run }: puts back what was just approved
+  const lastAsk = useRef(null); // repeats the last question to the AI that did not work
   const [aiSummary, setAiSummary] = useState('');
   const [aiAnswer, setAiAnswer] = useState(null);
   const [aiOut, setAiOut] = useState([]);
@@ -748,6 +760,14 @@ function AppMain() {
     if (!r.error) await logCorrection(t, q, a);
   };
 
+  const lastCap = useRef(null); // repeats the last request to the AI bar that did not work
+  const retryCap = () => {
+    const f = lastCap.current;
+    lastCap.current = null;
+    setPending(null);
+    setCapMsg('');
+    if (f) f();
+  };
   const notSaved = (body, silent, error) => {
     if (silent) setErr(error.message);
     else {
@@ -773,7 +793,8 @@ function AppMain() {
       setCapBusy(false);
       if (!silent) {
         setPending(body);
-        setCapMsg((data && (data.aiOff ? data.error : data.detail) ? (data.aiOff ? data.error : data.detail) : 'The AI could not sort that list right now.') + ' Pick a box yourself.');
+        lastCap.current = () => captureList(body, count, false, forcedDate, dayHint);
+        setCapMsg(aiMessage(data, 'The AI could not sort that list right now.') + (data && data.aiOff ? '' : ' Tap Try again, or pick a box yourself.'));
       }
       return false;
     }
@@ -851,11 +872,10 @@ function AppMain() {
     }
     if (error || !data || data.error || !data.quadrant) {
       setCapBusy(false);
-      let msg = 'The AI could not sort that right now.';
-      if (data && (data.aiOff ? data.error : data.detail)) msg = data.aiOff ? data.error : data.detail;
       if (!silent) {
+        lastCap.current = () => captureNote(body, false, forcedDate, route, dayHint);
         setPending(body);
-        setCapMsg(msg + ' Pick a box yourself.');
+        setCapMsg(aiMessage(data, 'The AI could not sort that right now.') + (data && data.aiOff ? ' Pick a box yourself.' : ' Tap Try again, or pick a box yourself.'));
       }
       return false;
     }
@@ -900,6 +920,7 @@ function AppMain() {
   };
 
   const placePending = async qid => {
+    lastCap.current = null;
     const title = pending;
     setPending(null);
     setCapMsg('');
@@ -1116,6 +1137,7 @@ function AppMain() {
   const askAnswer = async text => {
     const q = text.trim();
     if (!q) return undefined;
+    setAiUndo(null);
     setAiBusy(true);
     setAiErr('');
     setAiAnswer(null);
@@ -1126,18 +1148,19 @@ function AppMain() {
     const now = new Date();
     const opts = { body: { text: q, today: toStr(now), weekday: WEEKDAYS[now.getDay()], time: hhmm(now.getHours(), now.getMinutes()), tz: now.getTimezoneOffset() } };
     if (geminiKey) opts.headers = { 'x-gemini-key': geminiKey };
-    const { data, error } = await callAI(supabase, 'ai-ask', opts);
+    lastAsk.current = () => askAnswer(q);
+    const { data } = await callAI(supabase, 'ai-ask', opts);
     setAiBusy(false);
-    if (data && data.answer) return setAiAnswer({ q, text: data.answer, items: Array.isArray(data.items) ? data.items : [] });
-    let j = data;
-    if (error && error.context && error.context.json) {
-      try { j = await error.context.json(); } catch (e) {}
+    if (data && data.answer) {
+      lastAsk.current = null;
+      return setAiAnswer({ q, text: data.answer, items: Array.isArray(data.items) ? data.items : [] });
     }
-    if (j && j.error) return setAiErr(j.error + (j.detail ? ': ' + j.detail : ''));
-    return setAiErr('Could not reach the AI. Check your connection and tap Ask to try again.');
+    return setAiErr(aiMessage(data, 'Could not reach the AI. Check your connection and try again.'));
   };
   const askAI = async (mode, said) => {
     const askText = said == null ? aiText : said;
+    lastAsk.current = () => askAI(mode, askText);
+    setAiUndo(null);
     setAiBusy(true);
     setAiErr('');
     setAiAnswer(null);
@@ -1162,36 +1185,53 @@ function AppMain() {
     body.weekday = WEEKDAYS[now.getDay()];
     const opts = { body };
     if (geminiKey) opts.headers = { 'x-gemini-key': geminiKey };
-    const { data, error } = await callAI(supabase, 'ai-sort', opts);
+    const { data } = await callAI(supabase, 'ai-sort', opts);
     setAiBusy(false);
-    if (error) {
-      let msg = error.message;
-      try {
-        const j = await error.context.json();
-        if (j && j.error) msg = j.error + (j.detail ? ': ' + j.detail : '');
-      } catch (e) {}
-      return setAiErr(msg);
-    }
-    if (data && data.error) return setAiErr(data.error + (data.detail ? ': ' + data.detail : ''));
+    if (!data || data.error) return setAiErr(aiMessage(data));
+    lastAsk.current = null;
     setAiSummary(data.summary || '');
     setAiOut((data.suggestions || []).map((x, i) => ({ ...x, key: 'sg' + i })));
     setAiPlan((data.plan || []).map((x, i) => ({ ...x, key: 'pl' + i })));
     setAiRoutines((data.routines || []).map((x, i) => ({ ...x, key: 'rt' + i })));
   };
+  // After you approve something the AI suggested, one tap puts it back the way it was.
+  const backOut = (label, undoIt, restore) => setAiUndo({ label, run: async () => {
+    setAiUndo(null);
+    await undoIt();
+    if (restore) restore();
+    track('undo_used', { from: 'ai' });
+    await load();
+  } });
   const approve = async sg => {
-    if (sg.task_id) await adjust(tasks.find(t => t.id === sg.task_id) || { id: sg.task_id }, sg.quadrant, sg.area);
-    else await run(supabase.from('life_tasks').insert({ title: sg.title, quadrant: sg.quadrant, area: sg.area, due_date: sg.due_date || null }));
+    if (sg.task_id) {
+      const t = tasks.find(x => x.id === sg.task_id) || { id: sg.task_id };
+      await adjust(t, sg.quadrant, sg.area);
+      if (t.quadrant) backOut('Moved "' + (t.title || sg.title) + '"', () => supabase.from('life_tasks').update({ quadrant: t.quadrant, area: t.area || 'Personal' }).eq('id', t.id), () => setAiOut(c => [sg].concat(c)));
+    } else {
+      const r = await supabase.from('life_tasks').insert({ title: sg.title, quadrant: sg.quadrant, area: sg.area, due_date: sg.due_date || null }).select('id').single();
+      if (r.error) return setErr(r.error.message);
+      backOut('Added "' + sg.title + '"', () => supabase.from('life_tasks').delete().eq('id', r.data.id), () => setAiOut(c => [sg].concat(c)));
+      await load();
+    }
     setAiOut(c => c.filter(x => x.key !== sg.key));
+    return undefined;
   };
   const reject = sg => setAiOut(c => c.filter(x => x.key !== sg.key));
+  const keepTimes = ids => tasks.filter(t => ids.includes(t.id)).map(t => ({ id: t.id, start_time: t.start_time || null, duration_min: t.duration_min || null, due_date: t.due_date || null }));
+  const putTimes = list => Promise.all(list.map(o => supabase.from('life_tasks').update({ start_time: o.start_time, duration_min: o.duration_min, due_date: o.due_date }).eq('id', o.id)));
   const approvePlan = async p => {
+    const before = keepTimes([p.task_id]);
     const r = await supabase.from('life_tasks').update({ start_time: p.start_time, duration_min: p.duration_min, due_date: toStr(new Date()) }).eq('id', p.task_id);
+    if (!r.error) backOut('Scheduled 1 task', () => putTimes(before), () => setAiPlan(c => [p].concat(c)));
     if (r.error) return setErr(r.error.message);
     setAiPlan(c => c.filter(x => x.key !== p.key));
     await load();
   };
   const approveAllPlan = async () => {
     const day = toStr(new Date());
+    const all = aiPlan.slice();
+    const before = keepTimes(all.map(p => p.task_id));
+    backOut('Scheduled ' + all.length + (all.length === 1 ? ' task' : ' tasks'), () => putTimes(before), () => setAiPlan(all));
     for (const p of aiPlan) {
       const r = await supabase.from('life_tasks').update({ start_time: p.start_time, duration_min: p.duration_min, due_date: day }).eq('id', p.task_id);
       if (r.error) {
@@ -1210,6 +1250,7 @@ function AppMain() {
       const st = await supabase.from('life_routine_steps').insert(rows);
       if (st.error) setErr(st.error.message);
     }
+    backOut('Added routine "' + rt.title + '"', () => supabase.from('life_routines').delete().eq('id', r.data.id), () => setAiRoutines(c => [rt].concat(c)));
     await load();
     setAiRoutines(c => c.filter(x => x.key !== rt.key));
   };
@@ -1235,6 +1276,7 @@ function AppMain() {
 
   const openSheet = which => {
     setFbMsg('');
+    setAiUndo(null);
     setSheet(which);
   };
 
@@ -1839,7 +1881,33 @@ function AppMain() {
     );
   };
 
-  const notesProps = { notes: pins, supabase, reload: load, userId: session.user.id, onSaved: noteSaved, onDelete: removeNote, onMakeTask: makeTask, newTick: noteTick, openReq: noteReq, onEditing: setNoteEditing, onDragStart, onDragMove, onDragEnd };
+  // "Make tasks from note": the AI finds the tasks in a note, with due dates; you pick which to add.
+  const noteAi = {
+    suggest: async text => {
+      const now = new Date();
+      const opts = { body: { mode: 'sort', text, today: toStr(now), weekday: WEEKDAYS[now.getDay()] } };
+      if (geminiKey) opts.headers = { 'x-gemini-key': geminiKey };
+      const { data } = await callAI(supabase, 'ai-sort', opts);
+      const list = data && Array.isArray(data.suggestions) ? data.suggestions.filter(x => x && x.title && x.quadrant) : [];
+      if (!list.length) return { err: data && data.error ? aiMessage(data) : 'The AI did not find any tasks in this note.' };
+      return { list: list.map(x => ({ title: x.title, quadrant: x.quadrant, area: x.area || 'Personal', due_date: x.due_date || null })) };
+    },
+    add: async list => {
+      const rows = list.map(x => ({ title: x.title, quadrant: x.quadrant, area: x.area, due_date: x.due_date, ai_quadrant: x.quadrant, ai_area: x.area }));
+      const ins = await supabase.from('life_tasks').insert(rows).select('id');
+      if (ins.error) return { err: 'Could not add them: ' + ins.error.message };
+      track('task_add', { from: 'note_ai', n: rows.length });
+      load();
+      return { ids: (ins.data || []).map(x => x.id) };
+    },
+    undo: async ids => {
+      const r = await supabase.from('life_tasks').delete().in('id', ids);
+      if (r.error) setErr('Could not undo it: ' + r.error.message);
+      else track('undo_used', { from: 'note_ai' });
+      load();
+    },
+  };
+  const notesProps = { noteAi: aiOk === 'yes' ? noteAi : null, notes: pins, supabase, reload: load, userId: session.user.id, onSaved: noteSaved, onDelete: removeNote, onMakeTask: makeTask, newTick: noteTick, openReq: noteReq, onEditing: setNoteEditing, onDragStart, onDragMove, onDragEnd };
   // Typed under an answer: usually another question, but it can also be something to add.
   const askOrAdd = text => {
     if (!wantsAdd(text)) return askAnswer(text);
@@ -1847,7 +1915,12 @@ function AppMain() {
     setAiText('');
     return barSubmit(text.trim(), 'add');
   };
-  const aiProps = { aiAnswer, askAnswer: askOrAdd, pickAnswer, aiErr, aiBusy, aiText, setAiText, askAI, openCount, aiSummary, aiOut, approve, reject, aiPlan, setAiPlan, approvePlan, approveAllPlan, aiRoutines, approveRoutine, rejectRoutine };
+  const retryAsk = () => {
+    const f = lastAsk.current;
+    lastAsk.current = null;
+    if (f) f();
+  };
+  const aiProps = { aiUndo, onRetry: lastAsk.current && aiErr && !aiBusy ? retryAsk : null, aiAnswer, askAnswer: askOrAdd, pickAnswer, aiErr, aiBusy, aiText, setAiText, askAI, openCount, aiSummary, aiOut, approve, reject, aiPlan, setAiPlan, approvePlan, approveAllPlan, aiRoutines, approveRoutine, rejectRoutine };
   const keyProps = { geminiKey, keyDraft, setKeyDraft, saveKey, clearKey };
   const fbProps = { fbKind, setFbKind, fbText, setFbText, fbMsg, fbBusy, sendFeedback };
   const siriProps = { siriToken, siriUrl, createSiri, resetSiri, removeSiri };
@@ -2123,7 +2196,8 @@ function AppMain() {
               {Q.map(x => (
                 <Btn key={x.id} keep label={x.action} color={x.color} onPress={() => placePending(x.id)} />
               ))}
-              <Btn label='Cancel' color='#d2d6dc' onPress={() => { setPending(null); setCapMsg(''); clearDraft(); }} />
+              {!!lastCap.current && <Btn solid keep label='Try again' color='#78e2c3' onPress={retryCap} />}
+              <Btn label='Cancel' color='#d2d6dc' onPress={() => { lastCap.current = null; setPending(null); setCapMsg(''); clearDraft(); }} />
             </View>
           </View>
         )}

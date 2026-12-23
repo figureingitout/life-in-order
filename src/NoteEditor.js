@@ -1,13 +1,13 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { View, Text, TextInput, Pressable, Alert, AppState, Keyboard, KeyboardAvoidingView, Platform, SafeAreaView, Share } from 'react-native';
+import { View, Text, TextInput, Pressable, Alert, AppState, Keyboard, KeyboardAvoidingView, Platform, SafeAreaView, Share, ScrollView, ActivityIndicator } from 'react-native';
 import Svg, { Path, Circle } from 'react-native-svg';
 import { Btn } from './ui';
 import MenuList, { DotsBtn } from './MenuList';
-import DrawEditor, { DrawingView, parseDrawing } from './Draw';
+import DrawEditor, { DrawingView, parseDrawing, parseInk, withInk, InkLayer } from './Draw';
 import { continueList, applyList, checkAt, toggleCheck } from './listTools';
 import { splitNote, joinNote, pickedLines, fullDate, stripMark } from './noteTools';
 import { buzzPick } from './haptics';
-import { Q } from './util';
+import { Q, qOf, niceDate } from './util';
 import { track } from './track';
 
 const ln = { stroke: 'currentColor', strokeWidth: 2, fill: 'none', strokeLinecap: 'round', strokeLinejoin: 'round' };
@@ -21,7 +21,7 @@ const ICONS = {
 
 // A note on its own full screen. The first line is the title. It saves by itself while you type.
 // note: { id, text, folder, drawing, at }
-export default function NoteEditor({ supabase, note, folders, pinned, onPin, onSaved, onErased, onDelete, onClose, onMakeTask, winW }) {
+export default function NoteEditor({ supabase, note, folders, pinned, onPin, onSaved, onErased, onDelete, onClose, onMakeTask, noteAi, winW }) {
   const start = splitNote(note.text);
   const [title, setTitle] = useState(start.title);
   const [body, setBody] = useState(start.body);
@@ -29,7 +29,11 @@ export default function NoteEditor({ supabase, note, folders, pinned, onPin, onS
   const [drawing, setDrawing] = useState(note.drawing);
   const [typing, setTyping] = useState(false);
   const [menu, setMenu] = useState(null); // 'more' or 'folder'
-  const [drawOpen, setDrawOpen] = useState(false);
+  const [drawOpen, setDrawOpen] = useState(false); // the older sketch screen, for sketches made before
+  const [inking, setInking] = useState(false); // drawing right on the note
+  const [area, setArea] = useState({ w: 0, h: 0 });
+  const [scrollTop, setScrollTop] = useState(0);
+  const [aiTasks, setAiTasks] = useState(null); // { busy, err, list, added }
   const [taskOpen, setTaskOpen] = useState(false);
   const [taskMsg, setTaskMsg] = useState('');
   const [warn, setWarn] = useState('');
@@ -242,6 +246,35 @@ export default function NoteEditor({ supabase, note, folders, pinned, onPin, onS
     }, 2000);
   };
 
+  // Meeting notes to tasks: the AI reads the whole note and suggests tasks with their due dates.
+  const aiFromNote = async () => {
+    const text = joinNote(title, body).trim();
+    if (!text) return setAiTasks({ err: 'Write something in the note first.' });
+    Keyboard.dismiss();
+    setAiTasks({ busy: true });
+    const r = await noteAi.suggest(text);
+    if (gone.current) return undefined;
+    if (r.err) return setAiTasks({ err: r.err });
+    return setAiTasks({ list: r.list.map(x => ({ ...x, keep: true })) });
+  };
+  const addAiTasks = async () => {
+    const keep = aiTasks.list.filter(x => x.keep);
+    setAiTasks(c => ({ ...c, busy: true, err: '' }));
+    const r = await noteAi.add(keep);
+    if (gone.current) return;
+    if (r.err) setAiTasks(c => ({ ...c, busy: false, err: r.err }));
+    else {
+      buzzPick();
+      setAiTasks(c => ({ ...c, busy: false, added: { ids: r.ids, n: keep.length } }));
+    }
+  };
+  const undoAiTasks = async () => {
+    const a = aiTasks && aiTasks.added;
+    if (!a) return;
+    await noteAi.undo(a.ids);
+    if (!gone.current) setAiTasks(c => ({ ...c, added: null }));
+  };
+
   const folderName = (folders.find(f => f.id === folder) || { name: 'Not filed' }).name;
   const d = drawing ? parseDrawing(drawing) : null;
   const sketchW = d ? Math.min(winW - 40, Math.round((240 * d.w) / d.h)) : 0;
@@ -268,7 +301,7 @@ export default function NoteEditor({ supabase, note, folders, pinned, onPin, onS
           )}
         </View>
 
-        <View style={{ flex: 1, paddingHorizontal: 20, width: '100%', maxWidth: 740, alignSelf: 'center' }}>
+        <View onLayout={e => setArea({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })} style={{ flex: 1, paddingHorizontal: 20, width: '100%', maxWidth: 740, alignSelf: 'center' }}>
           <Text style={{ color: warn ? '#ff9797' : '#b4bac3', fontSize: 12, textAlign: 'center', marginBottom: 6 }}>{warn || fullDate(note.at)}</Text>
           <TextInput
             ref={titleRef}
@@ -294,6 +327,9 @@ export default function NoteEditor({ supabase, note, folders, pinned, onPin, onS
             onKeyPress={bodyKey}
             selection={forceSel || undefined}
             onSelectionChange={selChange}
+            onScroll={e => setScrollTop(Math.max(0, e.nativeEvent.contentOffset.y))}
+            scrollEventThrottle={16}
+            editable={!inking}
             onFocus={() => { where.current = 'body'; focusAt.current = Date.now(); setTyping(true); }}
             onBlur={() => setTyping(false)}
             multiline
@@ -307,6 +343,7 @@ export default function NoteEditor({ supabase, note, folders, pinned, onPin, onS
               <DrawingView drawing={drawing} width={sketchW} />
             </Pressable>
           )}
+          <InkLayer drawing={drawing} onChange={ink => setDrawing(cur => withInk(cur, ink))} active={inking} onDone={() => setInking(false)} width={area.w} height={area.h} scrollTop={scrollTop} />
         </View>
 
         {taskOpen && (
@@ -321,7 +358,7 @@ export default function NoteEditor({ supabase, note, folders, pinned, onPin, onS
           {tool('check', 'Checklist', () => list('check'))}
           {tool('bullet', 'Bullets', () => list('bullet'))}
           {tool('num', 'Numbers', () => list('num'))}
-          {tool('draw', 'Sketch', () => { Keyboard.dismiss(); setDrawOpen(true); })}
+          {tool('draw', 'Draw', () => { Keyboard.dismiss(); setTaskOpen(false); setInking(v => !v); }, inking)}
           {tool('task', 'Make task', () => setTaskOpen(v => !v), taskOpen)}
         </View>
 
@@ -334,14 +371,53 @@ export default function NoteEditor({ supabase, note, folders, pinned, onPin, onS
                   { label: pinned(idRef.current) ? 'Unpin' : 'Pin to the top', onPress: async () => { setMenu(null); await save(); if (idRef.current) onPin(idRef.current); } },
                   { label: 'Folder: ' + folderName, onPress: () => setMenu('folder') },
                   { label: 'Share', onPress: () => { setMenu(null); if (doc.current.text.trim()) Share.share({ message: doc.current.text }).catch(() => {}); } },
-                  !!drawing && { label: 'Remove the sketch', onPress: () => { setMenu(null); setDrawing(null); } },
+                  !!noteAi && { label: 'Make tasks from note', onPress: () => { setMenu(null); aiFromNote(); } },
+                  !!parseInk(drawing) && { label: 'Clear the drawing', onPress: () => { setMenu(null); setDrawing(cur => withInk(cur, null)); } },
+                  !!d && { label: 'Remove the sketch', onPress: () => { setMenu(null); setDrawing(cur => withInk(null, parseInk(cur))); } },
                   { label: 'Delete', danger: true, onPress: trash },
                 ]} />
             </View>
           </Pressable>
         )}
       </KeyboardAvoidingView>
-      <DrawEditor visible={drawOpen} initial={drawing} onSave={v => { setDrawOpen(false); setDrawing(v || null); }} onCancel={() => setDrawOpen(false)} />
+      {!!aiTasks && (
+        <View style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'flex-end' }}>
+          <View style={{ backgroundColor: '#2c2e33', borderTopLeftRadius: 18, borderTopRightRadius: 18, padding: 16, paddingBottom: 30, maxHeight: '80%' }}>
+            <Text style={{ color: '#f5f7fb', fontSize: 20, fontWeight: '800', marginBottom: 8 }}>Tasks from this note</Text>
+            {aiTasks.busy && (
+              <View style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 14 }}>
+                <ActivityIndicator color='#78e2c3' />
+                <Text style={{ color: '#d2d6dc', fontSize: 15, marginLeft: 10 }}>The AI is reading your note...</Text>
+              </View>
+            )}
+            {!!aiTasks.err && <Text style={{ color: '#ff9797', fontSize: 15, marginBottom: 10 }}>{aiTasks.err}</Text>}
+            {!!aiTasks.added && <Text style={{ color: '#78e2c3', fontSize: 15, marginBottom: 10 }}>{'Added ' + aiTasks.added.n + (aiTasks.added.n === 1 ? ' task.' : ' tasks.')}</Text>}
+            {!!aiTasks.list && !aiTasks.added && (
+              <ScrollView style={{ marginBottom: 10 }}>
+                {aiTasks.list.map((t, i) => {
+                  const q = qOf(t.quadrant);
+                  return (
+                    <Pressable key={i} onPress={() => setAiTasks(c => ({ ...c, list: c.list.map((x, j) => (j === i ? { ...x, keep: !x.keep } : x)) }))} accessibilityRole='checkbox' accessibilityState={{ checked: t.keep }} style={{ flexDirection: 'row', alignItems: 'center', minHeight: 52, borderBottomWidth: 1, borderBottomColor: '#3c4047' }}>
+                      <Text style={{ color: t.keep ? '#78e2c3' : '#8d939c', fontSize: 22, width: 34 }}>{t.keep ? '\u2611' : '\u2610'}</Text>
+                      <View style={{ flex: 1 }}>
+                        <Text style={{ color: '#edf1f8', fontSize: 16 }}>{t.title}</Text>
+                        <Text style={{ color: q.color, fontSize: 13 }}>{q.action + (t.due_date ? ' \u00b7 due ' + niceDate(t.due_date) : '')}</Text>
+                      </View>
+                    </Pressable>
+                  );
+                })}
+              </ScrollView>
+            )}
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
+              {!!aiTasks.list && !aiTasks.added && <Btn solid label={'Add ' + aiTasks.list.filter(x => x.keep).length + ' tasks'} disabled={!aiTasks.list.some(x => x.keep)} onPress={addAiTasks} />}
+              {!!aiTasks.err && <Btn solid label='Try again' onPress={aiFromNote} />}
+              {!!aiTasks.added && <Btn label='Undo' color='#ffd180' onPress={undoAiTasks} />}
+              <Btn label={aiTasks.added ? 'Done' : 'Cancel'} color='#d2d6dc' onPress={() => setAiTasks(null)} />
+            </View>
+          </View>
+        </View>
+      )}
+      <DrawEditor visible={drawOpen} initial={drawing} onSave={v => { setDrawOpen(false); setDrawing(cur => (v ? JSON.stringify({ ...JSON.parse(v), ...(parseInk(cur) ? { ink: parseInk(cur) } : {}) }) : withInk(null, parseInk(cur)))); }} onCancel={() => setDrawOpen(false)} />
     </SafeAreaView>
   );
 }

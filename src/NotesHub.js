@@ -13,7 +13,7 @@ const PIN_KEY = 'life_in_order_pinned_notes_';
 const box = { backgroundColor: '#36393f', borderRadius: 14, overflow: 'hidden' };
 const field = { backgroundColor: '#36393f', color: '#f2f6ff', borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, fontSize: 17 };
 
-export default function NotesHub({ supabase, userId, notes, reload, winW, onEditing, newTick, openReq, onSaved, onDelete, onMakeTask, onDragStart, onDragMove, onDragEnd }) {
+export default function NotesHub({ supabase, userId, notes, reload, winW, onEditing, newTick, openReq, onSaved, onDelete, onMakeTask, noteAi, onDragStart, onDragMove, onDragEnd }) {
   const [folders, setFolders] = useState([]);
   const [view, setView] = useState('list'); // 'list' or 'folders'
   const [sel, setSel] = useState('all'); // 'all', 'none' or a folder id
@@ -148,6 +148,7 @@ export default function NotesHub({ supabase, userId, notes, reload, winW, onEdit
           onDelete={onDelete}
           onClose={() => setOpen(null)}
           onMakeTask={onMakeTask}
+          noteAi={noteAi}
           winW={winW}
         />
       )}

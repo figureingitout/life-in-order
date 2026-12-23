@@ -8,12 +8,21 @@ const SHOW_ROUTINES = false;
 
 const ITEM_NAMES = { task: 'Task', event: 'Appointment', note: 'Note', recording: 'Recording', photo: 'Photo' };
 
-export function AIPanel({ aiAnswer, askAnswer, pickAnswer, aiErr, aiBusy, aiText, setAiText, askAI, openCount, aiSummary, aiOut, approve, reject, aiPlan, setAiPlan, approvePlan, approveAllPlan, aiRoutines, approveRoutine, rejectRoutine }) {
+export function AIPanel({ aiUndo, onRetry, aiAnswer, askAnswer, pickAnswer, aiErr, aiBusy, aiText, setAiText, askAI, openCount, aiSummary, aiOut, approve, reject, aiPlan, setAiPlan, approvePlan, approveAllPlan, aiRoutines, approveRoutine, rejectRoutine }) {
   return (
     <View>
       <Text style={s.cardTitle}>Ask AI</Text>
       <View>
         {!!aiErr && <Text style={[s.small, { color: '#ff9797', marginBottom: 8 }]}>{aiErr}</Text>}
+        {!!onRetry && <View style={[s.row, { marginBottom: 8 }]}><Btn solid color='#78e2c3' label='Try again' onPress={onRetry} /></View>}
+        {!!aiUndo && (
+          <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#345249', borderRadius: 12, paddingLeft: 12, marginBottom: 10 }}>
+            <Text style={[s.small, { flex: 1, color: '#edf1f8' }]} numberOfLines={2}>{aiUndo.label}</Text>
+            <Pressable onPress={aiUndo.run} accessibilityRole='button' accessibilityLabel={'Undo. ' + aiUndo.label} style={{ minHeight: 44, paddingHorizontal: 14, justifyContent: 'center' }}>
+              <Text style={{ color: '#78e2c3', fontSize: 16, fontWeight: '700' }}>Undo</Text>
+            </Pressable>
+          </View>
+        )}
         {!!aiAnswer && (
           <View accessibilityLiveRegion='polite' style={{ backgroundColor: '#345249', borderRadius: 14, padding: 14, marginBottom: 12 }}>
             <Text style={[s.small, { marginBottom: 6 }]}>{aiAnswer.q}</Text>

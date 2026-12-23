@@ -3,6 +3,16 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v1.0.14', d: 'Dec 22, 2026', items: [
+    'AI bar: every request now has a time limit, so the bar never stays stuck on "Working on it". If it fails, it tries once more by itself.',
+    'If the AI still cannot answer, what you typed stays on screen with a Try again button. Ask AI has a Try again button too.',
+    'The sign-in is refreshed when you come back to the app, so the first AI request after a while no longer fails.',
+    'Ask AI: after you approve a suggestion, a plan or a routine, an Undo button puts it back the way it was.',
+    'Notes: tap Draw to draw right on the note, over the text too. Pick a color, use the eraser or Undo, and tap Done to type again. The drawing moves with the text when you scroll. Older sketches still show under the text.',
+    'Notes: "Make tasks from note" in the three dots. The AI finds the tasks in the note with their due dates (like "by 12/28"). Untick any you do not want, then add them. Undo takes them back out.',
+    'Checklists, bullets and numbers: Return now starts a new line even when the iPhone keyboard sends its own text right after.',
+    'The version at the top and in Settings is now the same as TestFlight, for example 1.0.12 (8). An update shows on its own line in Settings, and newer entries in Version history are marked "update".',
+  ] },
   { v: 'v1.0.13', d: 'Dec 22, 2026', items: [
     'Day: long appointments like a work shift (3 hours or more) now show as a blue band down the side of the time slots, from their start to their end, instead of one card in the first half hour.',
     'The time slots beside the band stay free, so you can tap + to add work tasks during the shift. Tap the shift name at the top of the band to open it.',

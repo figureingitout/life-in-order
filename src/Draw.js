@@ -28,9 +28,158 @@ export const parseDrawing = str => {
   return null;
 };
 
+// Ink is drawn right on a note, over the text. It is kept in the same drawing field as the older
+// sketches: { w, h, strokes } is a sketch shown under the text, and ink: { w, h, strokes } is on the note
+// itself, in points of a note w wide, from the top of the note.
+export const parseInk = str => {
+  try {
+    const d = typeof str === 'string' ? JSON.parse(str) : str;
+    if (d && d.ink && Array.isArray(d.ink.strokes) && d.ink.w) return d.ink;
+  } catch (e) {}
+  return null;
+};
+// The drawing field with this ink, keeping any older sketch. Null when there is nothing left.
+export const withInk = (str, ink) => {
+  let o = {};
+  try {
+    o = (typeof str === 'string' ? JSON.parse(str) : str) || {};
+  } catch (e) {}
+  const sketch = Array.isArray(o.strokes) && o.strokes.length > 0 && o.w && o.h;
+  const out = sketch ? { w: o.w, h: o.h, strokes: o.strokes } : { w: 0, h: 0, strokes: [] };
+  if (ink && ink.strokes && ink.strokes.length) out.ink = ink;
+  if (!sketch && !out.ink) return null;
+  return JSON.stringify(out);
+};
+
+export const INK = ['#ffffff', '#ffd180', '#ff8a8a', '#7ab8ff', '#78e2c3'];
+const nums = d => (String(d).match(/-?\d+(?:\.\d+)?/g) || []).map(Number);
+const nearStroke = (st, x, y, r) => {
+  const n = nums(st.d);
+  for (let i = 0; i + 1 < n.length; i += 2) if (Math.abs(n[i] - x) < r && Math.abs(n[i + 1] - y) < r) return true;
+  return false;
+};
+
+// Draws on top of a note. scrollTop is how far the note text has scrolled, so the ink moves with it.
+export function InkLayer({ drawing, onChange, active, onDone, width, height, scrollTop }) {
+  const ink = parseInk(drawing);
+  const base = ink ? ink.w : Math.max(1, width);
+  const k = width / base;
+  const [live, setLive] = useState(null);
+  const [color, setColor] = useState(INK[0]);
+  const [erase, setErase] = useState(false);
+  const st = useRef({});
+  st.current = { ink, base, k, color, erase, scrollTop, onChange };
+  const pts = useRef([]);
+  const startAt = useRef([0, 0]);
+  const history = useRef([]);
+  const commit = next => {
+    history.current.push(st.current.ink);
+    if (history.current.length > 50) history.current.shift();
+    st.current.onChange(next);
+  };
+  const eraseAt = (x, y) => {
+    const c = st.current;
+    if (!c.ink) return;
+    const left = c.ink.strokes.filter(s => !nearStroke(s, x, y, 16 / c.k));
+    if (left.length !== c.ink.strokes.length) commit({ ...c.ink, strokes: left });
+  };
+  const finish = () => {
+    const p = pts.current;
+    pts.current = [];
+    setLive(null);
+    const c = st.current;
+    if (c.erase || !p.length) return;
+    const maxY = p.reduce((m, q) => Math.max(m, q[1]), 0);
+    const prev = c.ink || { w: c.base, h: 0, strokes: [] };
+    commit({ w: prev.w, h: Math.ceil(Math.max(prev.h, maxY + 10)), strokes: prev.strokes.concat([{ c: c.color, w: 3, d: toPath(p) }]) });
+  };
+  const pan = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: () => true,
+      onPanResponderTerminationRequest: () => false,
+      onPanResponderGrant: e => {
+        const c = st.current;
+        const x = e.nativeEvent.locationX / c.k;
+        const y = (e.nativeEvent.locationY + c.scrollTop) / c.k;
+        startAt.current = [x, y];
+        if (c.erase) return eraseAt(x, y);
+        pts.current = [[r1(x), r1(y)]];
+        return setLive(pts.current.slice());
+      },
+      onPanResponderMove: (_e, g) => {
+        const c = st.current;
+        const x = startAt.current[0] + g.dx / c.k;
+        const y = startAt.current[1] + g.dy / c.k;
+        if (c.erase) return eraseAt(x, y);
+        pts.current.push([r1(x), r1(y)]);
+        return setLive(pts.current.slice());
+      },
+      onPanResponderRelease: () => finish(),
+      onPanResponderTerminate: () => finish(),
+    })
+  ).current;
+  const undo = () => {
+    if (!history.current.length) return;
+    st.current.onChange(history.current.pop() || null);
+  };
+  if (!width || !height || (!ink && !active)) return null;
+  const top = scrollTop / k;
+  const vb = '0 ' + r1(top) + ' ' + base + ' ' + r1(height / k);
+  const dot = c => (
+    <Pressable key={c} onPress={() => { setColor(c); setErase(false); }} accessibilityRole='button' accessibilityLabel={'Pen color ' + c} style={{ width: 40, height: 44, alignItems: 'center', justifyContent: 'center' }}>
+      <View style={{ width: 26, height: 26, borderRadius: 13, backgroundColor: c, borderWidth: 3, borderColor: !erase && color === c ? '#78e2c3' : '#4a4e56' }} />
+    </Pressable>
+  );
+  const tool = (label, onPress, on) => (
+    <Pressable onPress={onPress} accessibilityRole='button' style={{ minHeight: 44, paddingHorizontal: 9, justifyContent: 'center' }}>
+      <Text style={{ color: on ? '#78e2c3' : '#d2d6dc', fontSize: 15, fontWeight: on ? '800' : '600' }}>{label}</Text>
+    </Pressable>
+  );
+  return (
+    <View pointerEvents='box-none' style={{ position: 'absolute', left: 0, top: 0, width, height }}>
+      <View pointerEvents={active ? 'auto' : 'none'} {...(active ? pan.panHandlers : null)} style={{ position: 'absolute', left: 0, top: 0, width, height }}>
+        <Svg pointerEvents='none' width={width} height={height} viewBox={vb}>
+          {(ink ? ink.strokes : []).map((s, i) => (
+            <Path key={i} d={s.d} stroke={s.c} strokeWidth={s.w} strokeLinecap='round' strokeLinejoin='round' fill='none' />
+          ))}
+          {!!live && <Path d={toPath(live)} stroke={color} strokeWidth={3} strokeLinecap='round' strokeLinejoin='round' fill='none' />}
+        </Svg>
+      </View>
+      {active && (
+        <View style={{ position: 'absolute', left: 0, right: 0, bottom: 8, alignItems: 'center' }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#1d1f22', borderRadius: 24, borderWidth: 1, borderColor: '#4a4e56', paddingHorizontal: 6 }}>
+            {INK.map(dot)}
+            {tool('Eraser', () => setErase(v => !v), erase)}
+            {tool('Undo', undo)}
+            <Pressable onPress={onDone} accessibilityRole='button' style={{ minHeight: 44, paddingHorizontal: 12, justifyContent: 'center' }}>
+              <Text style={{ color: '#78e2c3', fontSize: 16, fontWeight: '800' }}>Done</Text>
+            </Pressable>
+          </View>
+        </View>
+      )}
+    </View>
+  );
+}
+
 export function DrawingView({ drawing, width }) {
   const d = typeof drawing === 'string' ? parseDrawing(drawing) : drawing;
-  if (!d) return null;
+  if (!d) {
+    // A note with only ink: a small picture of it for the notes list.
+    const ink = parseInk(drawing);
+    if (!ink) return null;
+    const w = Math.max(60, width);
+    const h = Math.max(30, Math.round((ink.h * w) / ink.w));
+    return (
+      <View pointerEvents='none' style={{ width: w, height: h, backgroundColor: '#26282c', borderRadius: 8, overflow: 'hidden' }}>
+        <Svg width={w} height={h} viewBox={'0 0 ' + ink.w + ' ' + Math.max(ink.h, 1)}>
+          {ink.strokes.map((st, i) => (
+            <Path key={i} d={st.d} stroke={st.c} strokeWidth={st.w} strokeLinecap='round' strokeLinejoin='round' fill='none' />
+          ))}
+        </Svg>
+      </View>
+    );
+  }
   const w = Math.max(100, width);
   const h = Math.round((d.h * w) / d.w);
   return (
