@@ -39,3 +39,6 @@ Ready in the app since v0.0.127: AI permission screen and off switch, delete acc
 ## Good to know
 - The app is set to iPhone only. iPads can still run it. Full iPad support would need iPad screenshots and testing.
 - A paid Google key also stops Google from using what is sent to improve its products.
+
+## Next TestFlight build
+- [ ] New app icon approved Dec 23: assets/icon-v3.png (three blue arrows). At the next build, point "icon" in app.json at it (and the Android foreground). It is kept out of app.json until then, because changing the icon changes the runtime, and updates would stop reaching build 8.
