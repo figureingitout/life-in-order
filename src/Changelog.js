@@ -3,6 +3,9 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v1.0.16', d: 'Dec 22, 2026', items: [
+    'New app icon: three blue arrows pointing up.',
+  ] },
   { v: 'v1.0.15', d: 'Dec 22, 2026', items: [
     'New accounts get a short setup: what you will use the app for (personal, work or both), one try of the AI that turns what you type into a task or appointment, and an offer of the guide.',
     'A one-minute guide to the app: the bar, the camera, recording, the Matrix and press-and-hold. Skip it any time. See it again in Settings > Getting started > How to use Life In Order. If you already use the app, a small banner offers it once.',

@@ -5,7 +5,7 @@
     "scheme": "lifeinorder",
     "version": "1.0.1",
     "orientation": "portrait",
-    "icon": "./assets/icon.png",
+    "icon": "./assets/icon-v3.png",
     "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": false,
@@ -26,7 +26,7 @@
     "android": {
       "adaptiveIcon": {
         "backgroundColor": "#E6EEF9",
-        "foregroundImage": "./assets/icon.png"
+        "foregroundImage": "./assets/icon-v3.png"
       },
       "permissions": [
         "android.permission.RECORD_AUDIO",
