@@ -45,10 +45,11 @@ export const endOf = (t, dur) => {
   return hhmm(Math.floor(tot / 60), tot % 60);
 };
 export const rangeStr = (t, dur) => fmtTime(t) + ' - ' + fmtTime(endOf(t, dur || 60));
-export const durLabel = d => (d % 60 === 0 ? d / 60 + 'h' : d < 60 ? d + 'm' : (d / 60).toFixed(1) + 'h');
+export const durLabel = d => (d < 60 ? d + 'm' : d % 60 === 0 ? d / 60 + 'h' : Math.floor(d / 60) + 'h ' + (d % 60) + 'm');
 export const HOURS = [6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22];
 export const HOURS_ALL = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23];
-export const DURS = [15, 30, 45, 60, 90, 120, 180, 240];
+// Lengths on the wheel. Any other length can be set by picking the end time.
+export const DURS = [15, 30, 45, 60, 90, 120, 150, 180, 240, 300, 360, 420, 480, 540, 600, 660, 720, 780, 840, 900, 960, 1080, 1200, 1440];
 export const CAPS = [6, 8, 10, 12];
 export const BUB = 56;
 export const SNAP = 80;
@@ -85,4 +86,36 @@ export const loadOf = (tasks, events, d) => {
     maxE = Math.max(maxE, x.e);
   });
   return { hours: tot / 60, over };
+};
+
+// Reads a time range out of typed words, like "5am to 4pm", "from 5 to 4:30pm" or "9-11:30am".
+// Gives { start: 'HH:MM', dur: minutes } or null. Used so "starts 5am, goes to 4pm" is 11 hours
+// even if the AI guesses a shorter length.
+export const spanFromText = text => {
+  const t = String(text || '').toLowerCase().replace(/\./g, '');
+  const re = /(?:^|[^\d:])(\d{1,2})(?::(\d{2}))?\s*(am|pm|a|p)?\s*(?:-|–|to|until|till|til|through|thru|and goes to|goes to|ends at|ending at)\s*(?:about\s*|around\s*)?(\d{1,2})(?::(\d{2}))?\s*(am|pm|a|p)?\b/;
+  const m = t.match(re);
+  if (!m) return null;
+  let [, h1, m1, ap1, h2, m2, ap2] = m;
+  h1 = +h1; h2 = +h2; m1 = +(m1 || 0); m2 = +(m2 || 0);
+  if (h1 > 23 || h2 > 23 || m1 > 59 || m2 > 59) return null;
+  const big = h1 > 12 || h2 > 12;
+  if (!ap1 && !ap2 && !big) return null; // "2 to 3 boxes" is not a time
+  const to24 = (h, ap) => (ap ? (h % 12) + (ap[0] === 'p' ? 12 : 0) : h);
+  let s, e;
+  if (big) { s = h1 * 60 + m1; e = h2 * 60 + m2; }
+  else if (ap1 && ap2) { s = to24(h1, ap1) * 60 + m1; e = to24(h2, ap2) * 60 + m2; }
+  else if (ap2) {
+    e = to24(h2, ap2) * 60 + m2;
+    s = to24(h1, ap2) * 60 + m1;
+    if (s >= e) s = to24(h1, ap2[0] === 'p' ? 'am' : 'pm') * 60 + m1;
+  } else {
+    s = to24(h1, ap1) * 60 + m1;
+    e = to24(h2, ap1) * 60 + m2;
+    if (e <= s) e = to24(h2, ap1[0] === 'p' ? 'am' : 'pm') * 60 + m2;
+  }
+  let dur = e - s;
+  if (dur <= 0) dur += 1440;
+  const pad = n => String(n).padStart(2, '0');
+  return { start: pad(Math.floor(s / 60)) + ':' + pad(s % 60) + ':00', dur };
 };

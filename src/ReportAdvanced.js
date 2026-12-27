@@ -13,10 +13,18 @@ const dayText = n => (n === 1 ? '1 day' : n + ' days');
 const pctText = v => (v == null ? '-' : v + '%');
 
 const SOFT = ['life_tasks', 'life_events', 'life_notes', 'life_recordings', 'life_photos', 'life_team_items'];
+// Family members can read some of each other's tasks and appointments, so ask for your own only.
+const OWN = ['life_tasks', 'life_events'];
 const pull = async (supabase, table, cols) => {
   const rows = [];
+  let me = null;
+  if (OWN.includes(table)) {
+    const ss = await supabase.auth.getSession();
+    me = ss && ss.data && ss.data.session ? ss.data.session.user.id : null;
+  }
   for (let i = 0; ; i += 1000) {
     let q = supabase.from(table).select(cols);
+    if (me) q = q.eq('user_id', me);
     if (SOFT.includes(table)) q = q.is('deleted_at', null);
     const r = await q.order('created_at').order('id').range(i, i + 999);
     if (r.error) throw new Error(r.error.message);

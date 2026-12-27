@@ -4,6 +4,7 @@ import { s } from './styles';
 import { Btn } from './ui';
 import DayCard from './DayCard';
 import DayRows from './DayRows';
+import { familyOn, FamilyFilter } from './family';
 import WeekCard, { weekInfo } from './WeekCard';
 import { holdTask, holdEvent } from './HoldMenu';
 import DragGrip from './DragGrip';
@@ -18,6 +19,7 @@ export default function TodayScreen({
   moveTasks, toggle, toggleTop, openTaskTime, openNewEvent, openEditEvent, openAiSheet,
   planRef, scrolledRef, refreshEl, onSetStatus, onDeleteTask, onDeleteEvent, onSetSlot,
   onDragStart, onDragMove, onDragEnd, dragging,
+  famPeople = [], famItems, famPick = 'all', onFamPick,
 }) {
   const [openCard, setOpenCard] = React.useState(null);
   const [outcomeOpen, setOutcomeOpen] = React.useState(false);
@@ -139,7 +141,8 @@ export default function TodayScreen({
     setOutcomeOpen(o => id === 'outcome' && !o);
     setOpenCard(c => (c === id || (id !== 'day' && id !== 'week') ? null : id));
   };
-  const week = weekInfo(tasks, events, today);
+  // This week starts on the day being looked at, so other days show their own week too.
+  const week = weekInfo(tasks, events, day);
   const hour = new Date().getHours();
   const dueLeft = tasks.filter(t => t.due_date === today && !t.done).length;
   const apptsToday = events.filter(e => e.event_date === today).length;
@@ -149,7 +152,7 @@ export default function TodayScreen({
     onPlan && overdueAll.length > 0 && { id: 'late', title: 'Not finished', sub: many(overdueAll.length, 'task'), color: '#ff9797', open: overdueOpen },
     onPlan && needOutcome.length > 0 && { id: 'outcome', title: 'Appointments', sub: needOutcome.length + ' to confirm', color: '#edf1f8', open: outcomeOpen },
     onPlan && viewOff === 0 && { id: 'day', title: hour >= 17 ? 'Evening recap' : hour < 12 ? 'Good morning' : 'Good afternoon', sub: hour >= 17 ? doneToday + ' done, ' + dueLeft + ' left' : apptsToday + ' appt, ' + many(dueLeft, 'task'), color: '#edf1f8', open: openCard === 'day' },
-    onPlan && viewOff === 0 && { id: 'week', title: 'This week', sub: week.items.length + (week.startNow.length > 0 ? ' items, ' + week.startNow.length + ' to prep' : ' in 7 days'), color: '#edf1f8', open: openCard === 'week' },
+    onPlan && { id: 'week', title: viewOff === 0 ? 'This week' : 'Week ahead', sub: week.items.length + (week.startNow.length > 0 ? ' items, ' + week.startNow.length + ' to prep' : ' in 7 days'), color: '#edf1f8', open: openCard === 'week' },
   ].filter(Boolean);
 
   return (
@@ -217,11 +220,11 @@ export default function TodayScreen({
           onToggle={() => openChip('day')}
         />
       )}
-      {onPlan && viewOff === 0 && openCard === 'week' && (
+      {onPlan && openCard === 'week' && (
         <WeekCard
           tasks={tasks}
           events={events}
-          today={today}
+          today={day}
           winH={winH}
           open
           onToggle={() => openChip('week')}
@@ -257,7 +260,12 @@ export default function TodayScreen({
         <DayRows
           ds={day}
           boxStyle={{ flex: 1 }}
-          head={allDayEv.map(e => eventCard(e))}
+          head={<>
+            <FamilyFilter people={famPeople} pick={famPick} onPick={onFamPick} />
+            {famPick === 'all' || famPick === 'me' ? allDayEv.map(e => eventCard(e)) : null}
+          </>}
+          fam={famItems && famPick !== 'me' ? familyOn(famItems, famPeople, day, famPick) : []}
+          mine={famPick === 'all' || famPick === 'me'}
           foot={todoOpen.length > 0 ? (
             <View>
               <Text style={[s.small, { marginTop: 10 }]}>{'No time yet (' + todoOpen.length + ')'}</Text>

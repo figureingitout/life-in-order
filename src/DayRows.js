@@ -12,7 +12,14 @@ export default function DayRows({
   ds, head, foot, boxStyle, tasks, events, hrs, today, planRef, scrolledRef,
   onNewEvent, onEditTask, onEditEvent, onToggle, onDeleteTask, onDeleteEvent,
   onDragStart, onDragMove, onDragEnd, dragging, slotApi, hotSlot, refreshEl, ww,
+  fam = [], mine = true,
 }) {
+  // Viewing only a family member's day: leave your own items out.
+  if (!mine) {
+    tasks = [];
+    events = [];
+    foot = null;
+  }
   const nowD = new Date();
   const nowSlot = Math.floor((nowD.getHours() * 60 + nowD.getMinutes()) / 30) * 30;
   const w = dayWin(hrs, ds);
@@ -35,6 +42,9 @@ export default function DayRows({
     .filter(t => t.due_date === ds && t.start_time)
     .map(t => ({ kind: 'task', start: t.start_time, obj: t }))
     .concat(events.filter(e => e.event_date === ds && e.start_time && !isLong(e)).map(e => ({ kind: 'event', start: e.start_time, obj: e })));
+  // Family items: read-only, in that person's color, at their time.
+  fam.filter(x => x.obj.start_time).forEach(x => entries.push({ kind: 'fam', start: x.obj.start_time, obj: x.obj, who: x.who, isEvent: x.kind === 'event' }));
+  const famNoTime = fam.filter(x => !x.obj.start_time);
   const inSlot = m => entries.filter(x => slotMin(x.start) === m);
   const hideOn = hrs.on && hrs.hide && w && !w.off;
   const rows = hideOn ? SLOTS.filter(m => isAvail(hrs, ds, m) || inSlot(m).length > 0 || !!bandAt(m)) : SLOTS;
@@ -43,6 +53,15 @@ export default function DayRows({
   const tgt = hit == null ? rows[rows.length - 1] : hit;
 
   const rowEntry = x => {
+    if (x.kind === 'fam') {
+      const o = x.obj;
+      return (
+        <View key={'f' + o.id} accessible accessibilityLabel={x.who.label + ': ' + o.title + ', ' + rangeStr(o.start_time, o.duration_min || 60)} style={[s.event, { marginBottom: 6, borderLeftWidth: 4, borderLeftColor: x.who.color, backgroundColor: x.who.color + '1f' }]}>
+          <Text style={s.body}>{o.title}</Text>
+          <Text style={[s.small, { color: x.who.color }]}>{x.who.label + '  ' + rangeStr(o.start_time, o.duration_min || 60)}</Text>
+        </View>
+      );
+    }
     if (x.kind === 'task') {
       const t = x.obj;
       const q = qOf(t.quadrant);
@@ -75,6 +94,12 @@ export default function DayRows({
         onScroll={e => { if (slotApi) slotApi.current.scrollY = e.nativeEvent.contentOffset.y; }}
       >
         {head}
+        {famNoTime.map(x => (
+          <View key={'fn' + x.obj.id} accessible style={[s.event, { marginBottom: 6, borderLeftWidth: 4, borderLeftColor: x.who.color, backgroundColor: x.who.color + '1f' }]}>
+            <Text style={s.body}>{x.obj.title}</Text>
+            <Text style={[s.small, { color: x.who.color }]}>{x.who.label + (x.kind === 'event' ? '  All day' : '  No set time')}</Text>
+          </View>
+        ))}
         {rows.map(m => {
           const list = inSlot(m);
           const av = isAvail(hrs, ds, m);

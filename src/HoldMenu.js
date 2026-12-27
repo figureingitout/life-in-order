@@ -5,11 +5,14 @@ import { alarmMenuItem } from './Alarms';
 import { remindFor, setRemindFor, remindPrefs, leadText } from './Alerts';
 
 // One menu for the whole app. Holding an item opens it, and so do its three dots.
-let show = null;
+// A screen that opens over the app (like Photos) has its own MenuHost, and the newest one shows the menu.
+// With only the app's one, the menu opened hidden behind Photos and stayed "open", which blocked the app.
+const hosts = [];
 let isUp = false;
 export const menuOpen = () => isUp;
 // items: [{ label, onPress, danger }]
 export const openMenu = (title, items, note) => {
+  const show = hosts[hosts.length - 1];
   if (show) show({ title, note, items: items.filter(Boolean) });
 };
 // Remind me: a different reminder time for one task or appointment.
@@ -53,13 +56,15 @@ export function MenuHost() {
   const [menu, setMenu] = useState(null);
   const [up, setUp] = useState(false);
   useEffect(() => {
-    show = m => {
+    const show = m => {
       isUp = true;
       setMenu(m);
       setUp(true);
     };
+    hosts.push(show);
     return () => {
-      show = null;
+      const i = hosts.indexOf(show);
+      if (i >= 0) hosts.splice(i, 1);
       isUp = false;
     };
   }, []);

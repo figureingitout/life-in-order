@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import EdgeBack from './EdgeBack';
 import { View, Text, TextInput, Pressable, Alert, AppState, Keyboard, KeyboardAvoidingView, Platform, SafeAreaView, Share, ScrollView, ActivityIndicator } from 'react-native';
 import Svg, { Path, Circle } from 'react-native-svg';
 import { Btn } from './ui';
@@ -33,6 +34,7 @@ export default function NoteEditor({ supabase, note, folders, pinned, onPin, onS
   const [inking, setInking] = useState(false); // drawing right on the note
   const [area, setArea] = useState({ w: 0, h: 0 });
   const [scrollTop, setScrollTop] = useState(0);
+  const hasInk = React.useMemo(() => !!parseInk(drawing), [drawing]);
   const [aiTasks, setAiTasks] = useState(null); // { busy, err, list, added }
   const [taskOpen, setTaskOpen] = useState(false);
   const [taskMsg, setTaskMsg] = useState('');
@@ -59,6 +61,15 @@ export default function NoteEditor({ supabase, note, folders, pinned, onPin, onS
   const focusAt = useRef(0);
   const closing = useRef(false);
   const gone = useRef(false);
+  // The last saved copy, told to the notes list when you leave. Telling it on every save redrew the
+  // whole app while you typed, which made typing stutter.
+  const last = useRef(null);
+  const untold = useRef(false);
+  const tell = () => {
+    if (untold.current && last.current) cb.current.onSaved(last.current);
+    untold.current = false;
+  };
+  const scrollY = useRef(0);
   const cb = useRef({});
   cb.current = { onSaved, onErased, onDelete, onClose };
 
@@ -83,10 +94,14 @@ export default function NoteEditor({ supabase, note, folders, pinned, onPin, onS
       if (!gone.current) timer.current = setTimeout(save, 5000);
       return false;
     }
+    const isNew = !idRef.current;
     idRef.current = r.data.id;
     saved.current = key;
     setWarn('');
-    cb.current.onSaved(r.data);
+    last.current = r.data;
+    untold.current = true;
+    // A new note goes in the list right away, so it is there even if the app closes.
+    if (isNew || gone.current) tell();
     return true;
   };
   const save = () => {
@@ -118,13 +133,20 @@ export default function NoteEditor({ supabase, note, folders, pinned, onPin, onS
   const leave = () => {
     gone.current = true;
     clearTimeout(timer.current);
+    tell();
     cb.current.onClose();
+  };
+  // Waits a moment after telling the list, so deleting uses the newest words for Undo.
+  const after = fn => {
+    tell();
+    setTimeout(fn, 60);
   };
   const close = async () => {
     if (closing.current) return;
     closing.current = true;
     Keyboard.dismiss();
-    const ok = await save();
+    // Already saved (it saves while you type): close right away instead of waiting on the internet.
+    const ok = JSON.stringify(doc.current) === saved.current ? true : await save();
     closing.current = false;
     if (!ok) {
       Alert.alert('This note is not saved', 'The app could not reach your account. Stay here and it keeps trying.', [
@@ -135,7 +157,10 @@ export default function NoteEditor({ supabase, note, folders, pinned, onPin, onS
     }
     const d = doc.current;
     // Everything was erased, so the note goes too. Undo brings back the last saved words.
-    if (idRef.current && !d.text.trim() && !d.drawing) cb.current.onErased(idRef.current);
+    if (idRef.current && !d.text.trim() && !d.drawing) {
+      const id = idRef.current;
+      return after(() => { cb.current.onErased(id); leave(); });
+    }
     leave();
   };
   const trash = async () => {
@@ -143,8 +168,7 @@ export default function NoteEditor({ supabase, note, folders, pinned, onPin, onS
     Keyboard.dismiss();
     await save();
     const id = idRef.current;
-    if (id) cb.current.onDelete(id);
-    leave();
+    after(() => { if (id) cb.current.onDelete(id); leave(); });
   };
 
   const hush = ms => {
@@ -327,7 +351,12 @@ export default function NoteEditor({ supabase, note, folders, pinned, onPin, onS
             onKeyPress={bodyKey}
             selection={forceSel || undefined}
             onSelectionChange={selChange}
-            onScroll={e => setScrollTop(Math.max(0, e.nativeEvent.contentOffset.y))}
+            onScroll={e => {
+              // Redraw only when there is drawing on the note to keep in step. Redrawing on every
+              // scroll made scrolling a long note jerky.
+              scrollY.current = Math.max(0, e.nativeEvent.contentOffset.y);
+              if (inking || hasInk) setScrollTop(scrollY.current);
+            }}
             scrollEventThrottle={16}
             editable={!inking}
             onFocus={() => { where.current = 'body'; focusAt.current = Date.now(); setTyping(true); }}
@@ -358,7 +387,7 @@ export default function NoteEditor({ supabase, note, folders, pinned, onPin, onS
           {tool('check', 'Checklist', () => list('check'))}
           {tool('bullet', 'Bullets', () => list('bullet'))}
           {tool('num', 'Numbers', () => list('num'))}
-          {tool('draw', 'Draw', () => { Keyboard.dismiss(); setTaskOpen(false); setInking(v => !v); }, inking)}
+          {tool('draw', 'Draw', () => { Keyboard.dismiss(); setTaskOpen(false); setScrollTop(scrollY.current); setInking(v => !v); }, inking)}
           {tool('task', 'Make task', () => setTaskOpen(v => !v), taskOpen)}
         </View>
 
@@ -418,6 +447,7 @@ export default function NoteEditor({ supabase, note, folders, pinned, onPin, onS
         </View>
       )}
       <DrawEditor visible={drawOpen} initial={drawing} onSave={v => { setDrawOpen(false); setDrawing(cur => (v ? JSON.stringify({ ...JSON.parse(v), ...(parseInk(cur) ? { ink: parseInk(cur) } : {}) }) : withInk(null, parseInk(cur)))); }} onCancel={() => setDrawOpen(false)} />
+      <EdgeBack onBack={close} enabled={!inking} />
     </SafeAreaView>
   );
 }

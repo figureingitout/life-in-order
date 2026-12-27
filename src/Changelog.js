@@ -3,6 +3,15 @@ import { View, Text, Pressable } from 'react-native';
 import { s } from './styles';
 
 export const CHANGELOG = [
+  { v: 'v1.0.17', d: 'Dec 27, 2026', items: [
+    'Appointments can be any length. Pick the end time directly, and "5am to 4pm" makes an 11-hour item.',
+    'Swipe from the left edge to go back from a note, a recording, a Team job or a Matrix box.',
+    'Family: link with family members in Settings > Family. Their plans show on your Day in their own color, with Me / Everyone / each person to choose whose day you see. Each of you picks what the other can see.',
+    'Spots things you added twice and asks: Merge, Keep both, or Delete one.',
+    'This week now works on any day you look at.',
+    'Photos: the menu and Delete work again, and the app no longer freezes after it.',
+    'Notes feel smoother: no redraws while typing or scrolling, and closing is instant.',
+  ] },
   { v: 'v1.0.16', d: 'Dec 22, 2026', items: [
     'New app icon: three blue arrows pointing up.',
   ] },

@@ -18,6 +18,7 @@ import LostRecordings from './LostRecordings';
 import { deleteLater, notGone } from './later';
 import { softDelete } from './RecentlyDeleted';
 import { track } from './track';
+import { useEdgeBack } from './EdgeBack';
 import ImportTranscript from './ImportTranscript';
 import { WhoRow, saveNames, namesFor, namesFromEvent, callNow } from './CallNames';
 
@@ -152,6 +153,8 @@ export default function Recorder({ events, reloadTick, visible, supabase, userId
   const [failed, setFailed] = useState(null);
   const [editT, setEditT] = useState(null);
   const [editTr, setEditTr] = useState(null);
+  // Swipe from the left edge goes back to the list of recordings.
+  useEdgeBack(!!visible && !!trPage && !editTr, () => closeTranscript(trPage));
   const [renSp, setRenSp] = useState(null);
   const [spkOpen, setSpkOpen] = useState({});
   const [selMode, setSelMode] = useState(null);

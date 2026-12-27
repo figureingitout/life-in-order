@@ -14,6 +14,7 @@ import Markup from './Markup';
 import { holdMenu, openMenu } from './HoldMenu';
 import { DotsBtn } from './MenuList';
 import { shrinkPhoto } from './shrink';
+import { useEdgeBack } from './EdgeBack';
 
 // The Team page is a punch list: jobs (a site or project), each with punch items.
 // Walk a site, snap each thing that needs fixing, mark it up, then share a PDF report.
@@ -179,6 +180,8 @@ export default function TeamList({ visible, onClose, supabase, userId, geminiKey
     setEd(null);
     load();
   };
+  // Swipe from the left edge goes back one step: item, then job, then the list of jobs.
+  useEdgeBack(!!visible && !!inline && !!(ed || jobEd || jobKey), () => (ed ? back() : jobEd ? setJobEd(null) : setJobKey('')));
   const close = async () => {
     if (ed) await save();
     setEd(null);

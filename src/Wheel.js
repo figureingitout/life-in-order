@@ -82,10 +82,12 @@ export function TimeWheels({ h, m, onChange }) {
 }
 
 export function LengthWheel({ dur, onChange }) {
-  const near = DURS.reduce((a, b) => (Math.abs(b - dur) < Math.abs(a - dur) ? b : a), DURS[0]);
+  // A length set from the end time (like 10h 50m) shows on the wheel as itself.
+  const items = DURS.includes(dur) || !(dur > 0) ? LENS : LENS.concat([{ label: durLabel(dur), value: dur }]).sort((a, b) => a.value - b.value);
+  const near = dur > 0 ? dur : 60;
   return (
     <View style={{ alignItems: 'center' }}>
-      <Wheel width={96} items={LENS} value={near} onChange={onChange} />
+      <Wheel width={110} items={items} value={near} onChange={onChange} />
     </View>
   );
 }

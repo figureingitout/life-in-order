@@ -5,7 +5,7 @@ import { SafeAreaView, View, Text, Pressable, ScrollView, StatusBar, ActivityInd
 import Svg, { Path } from 'react-native-svg';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient } from '@supabase/supabase-js';
-import { Q, qOf, WEEKDAYS, toStr, fromStr, addDays, niceDate, shortDate, clamp, hhmm, rangeStr, fmtTime, endOf, durLabel } from './src/util';
+import { Q, qOf, WEEKDAYS, toStr, fromStr, addDays, niceDate, shortDate, clamp, hhmm, rangeStr, fmtTime, durLabel, spanFromText } from './src/util';
 import { s } from './src/styles';
 import { Input, Btn, Segmented } from './src/ui';
 import Report from './src/Report';
@@ -32,6 +32,9 @@ import { loadSetup, saveSetup, Setup, Tour, TourBanner, Empty, PROFILES, HIDEABL
 import Pager, { Hold } from './src/Pager';
 import NotesHub from './src/NotesHub';
 import PhotosHost from './src/PhotosHost';
+import { loadFamily, loadFamilyItems, FamilySettings } from './src/family';
+import { findDupe, mergePlan, pairKey, dupeLabel, DupeCard } from './src/dupes';
+import EdgeBack, { useEdgeBack, useTopBack } from './src/EdgeBack';
 import CameraButton from './src/CameraButton';
 import ArrangeTabs, { loadTabOrder, saveTabOrder, DEFAULT_TABS } from './src/ArrangeTabs';
 import { useUndo, UndoBar } from './src/undo';
@@ -174,6 +177,14 @@ function AppMain() {
   const [events, setEvents] = useState([]);
   const [notes, setNotes] = useState([]);
   const [pins, setPins] = useState([]);
+  // Family: linked people, their shared items, and whose plans the Day page shows ('all', 'me' or a person).
+  const [famPeople, setFamPeople] = useState([]);
+  const [famItems, setFamItems] = useState({ tasks: [], events: [] });
+  const [famPick, setFamPick] = useState('all');
+  // Pairs you said to keep, so the "These look the same" card does not ask again.
+  const [dupeOk, setDupeOk] = useState(null);
+  const meRef = useRef(null);
+  meRef.current = session ? session.user.id : null;
   const [noteReq, setNoteReq] = useState(null);
   const [noteTick, setNoteTick] = useState(0);
   const [noteEditing, setNoteEditing] = useState(false);
@@ -337,10 +348,34 @@ function AppMain() {
   const toppingUp = useRef(false);
   const [waiting, setWaiting] = useState(0);
 
+  // Family members' items, shown on the Day page in their colors. Never mixed into your own lists.
+  const loadFam = async () => {
+    const me = meRef.current;
+    if (!me) {
+      setFamPeople([]);
+      setFamItems({ tasks: [], events: [] });
+      return;
+    }
+    const f = await loadFamily(supabase, me);
+    if (f.error) return;
+    setFamPeople(f.people);
+    setFamItems(f.people.length ? await loadFamilyItems(supabase, f.people, toStr(new Date())) : { tasks: [], events: [] });
+  };
+  const loadFamRef = useRef(loadFam);
+  loadFamRef.current = loadFam;
+
   const load = useCallback(async () => {
     const seq = seqRef.current;
+    // Only your own tasks and appointments. Family members can now read some of each other's,
+    // so every list here must ask for yours alone.
+    if (!meRef.current) {
+      const ss = await supabase.auth.getSession();
+      meRef.current = ss && ss.data && ss.data.session ? ss.data.session.user.id : null;
+    }
+    const me = meRef.current;
+    loadFamRef.current();
     const [t, n, r, c, f, sr, pn, lg, ev] = await Promise.all([
-      fetchAll(() => supabase.from('life_tasks').select('*').is('deleted_at', null).order('created_at').order('id')),
+      fetchAll(() => supabase.from('life_tasks').select('*').eq('user_id', me).is('deleted_at', null).order('created_at').order('id')),
       supabase.from('life_inbox').select('*').order('created_at'),
       supabase.from('life_routines').select('*, life_routine_steps(*)').order('created_at'),
       supabase.from('life_corrections').select('*').order('created_at', { ascending: false }).limit(30),
@@ -348,7 +383,7 @@ function AppMain() {
       supabase.from('life_siri_tokens').select('token').maybeSingle(),
       fetchAll(() => supabase.from('life_notes').select('*').is('deleted_at', null).order('created_at').order('id')),
       supabase.from('life_routine_log').select('*').order('completed_at', { ascending: false }).limit(1000),
-      fetchAll(() => supabase.from('life_events').select('*').is('deleted_at', null).order('event_date').order('id')),
+      fetchAll(() => supabase.from('life_events').select('*').eq('user_id', me).is('deleted_at', null).order('event_date').order('id')),
     ]);
     if (pendRef.current > 0 || seq !== seqRef.current) {
       // Something was changed while this was loading, so these lists are already out of date.
@@ -755,6 +790,32 @@ function AppMain() {
     seqRef.current += 1;
     setPins(c => (c.some(x => x.id === row.id) ? c.map(x => (x.id === row.id ? row : x)) : c.concat(row)));
   };
+  useEffect(() => {
+    AsyncStorage.getItem('life_dupes_ok').then(v => setDupeOk(v ? JSON.parse(v) : [])).catch(() => setDupeOk([]));
+  }, []);
+  const dupe = React.useMemo(() => (dupeOk ? findDupe(tasks, events, dupeOk) : null), [tasks, events, dupeOk]);
+  const keepBoth = p => {
+    const next = (dupeOk || []).concat(pairKey(p.a, p.b)).slice(-300);
+    setDupeOk(next);
+    AsyncStorage.setItem('life_dupes_ok', JSON.stringify(next));
+    track('dupe', { act: 'keep' });
+  };
+  const mergeDupe = p => {
+    const m = mergePlan(p.a, p.b);
+    track('dupe', { act: 'merge', kind: p.kind });
+    if (Object.keys(m.fields).length) (p.kind === 'task' ? patchTask : patchEvent)(m.keep.id, m.fields);
+    if (p.kind === 'task') remove(m.drop.id);
+    else removeOne(m.drop);
+  };
+  const deleteDupe = p => openMenu('Delete which one?', [p.a, p.b].map(x => ({
+    label: 'Delete ' + dupeLabel(p.kind, x),
+    danger: true,
+    onPress: () => {
+      track('dupe', { act: 'delete', kind: p.kind });
+      if (p.kind === 'task') remove(x.id);
+      else removeOne(x);
+    },
+  })), 'It goes to Recently deleted, and Undo brings it back.');
   const removeNote = id => {
     undo.stash('note', pins.find(p => p.id === id));
     return dropRow('life_notes', setPins, pins, id, true);
@@ -900,6 +961,9 @@ function AppMain() {
       return false;
     }
     const due = forcedDate || data.due_date || dayHint || null;
+    // "5am to 4pm" in the words wins over the AI's guess at the length.
+    const span = data.kind === 'appointment' ? spanFromText(body) : null;
+    if (span) Object.assign(data, { start_time: span.start, duration_min: span.dur });
     if (data.kind === 'appointment' && due) {
       const imp = data.importance === 'critical' || data.importance === 'important' ? data.importance : null;
       const evIns = await supabase.from('life_events').insert({
@@ -1161,6 +1225,8 @@ function AppMain() {
     const { data } = await callAI(supabase, 'ai-sort', opts);
     if (!data || data.error || !data.quadrant) return { err: aiMessage(data, 'The AI could not sort that right now.') };
     const due = data.due_date || null;
+    const span = data.kind === 'appointment' ? spanFromText(text) : null;
+    if (span) Object.assign(data, { start_time: span.start, duration_min: span.dur });
     if (data.kind === 'appointment' && due) {
       const r = await supabase.from('life_events').insert({ title: data.title || text, event_date: due, start_time: data.start_time || null, duration_min: data.duration_min || 60 }).select().single();
       if (r.error) return { err: 'Could not save it: ' + r.error.message };
@@ -1362,6 +1428,11 @@ function AppMain() {
   };
 
   const barStyle = 'light-content';
+
+  // Swipe from the left edge to go back. An open Matrix box goes back to the four boxes.
+  const boxShown = !!sel && (tab === 'Matrix' || (tab === 'Today' && page === 'notes' && notesView === 'matrix'));
+  useEdgeBack(boxShown, () => setSel(null));
+  const topBack = useTopBack();
 
   if (session === undefined || (session && (aiOk === null || setupS === null))) {
     return (
@@ -1789,12 +1860,20 @@ function AppMain() {
           {!te.allDay && te.open === 'time' && <View style={{ paddingBottom: 10 }}><TimeWheels h={te.h} m={te.m} onChange={p => upd(p)} /></View>}
           {!te.allDay && pickRow('len', 'Length', durLabel(te.dur), true)}
           {!te.allDay && te.open === 'len' && <View style={{ paddingBottom: 10 }}><LengthWheel dur={te.dur} onChange={d => upd({ dur: d })} /></View>}
-          {!te.allDay && (
-            <View style={[line, rule]}>
-              <Text style={label}>Ends</Text>
-              <Text style={{ color: '#b4bac3', fontSize: 17 }}>{fmtTime(endOf(hhmm(te.h, te.m), te.dur))}</Text>
-            </View>
-          )}
+          {!te.allDay && pickRow('end', 'Ends', fmtTime(hhmm(Math.floor(((te.h * 60 + te.m + te.dur) % 1440) / 60), (te.h * 60 + te.m + te.dur) % 60)) + (te.h * 60 + te.m + te.dur >= 1440 ? ' (next day)' : ''), true)}
+          {!te.allDay && te.open === 'end' && (() => {
+            // Picking the end sets the length, any length. An end before the start means the next day.
+            const endM = (te.h * 60 + te.m + te.dur) % 1440;
+            return (
+              <View style={{ paddingBottom: 10 }}>
+                <TimeWheels h={Math.floor(endM / 60)} m={endM % 60} onChange={p => {
+                  let d = p.h * 60 + p.m - (te.h * 60 + te.m);
+                  if (d <= 0) d += 1440;
+                  upd({ dur: d });
+                }} />
+              </View>
+            );
+          })()}
         </View>
 
         {te.kind === 'task' && (
@@ -2052,6 +2131,9 @@ function AppMain() {
             {aiOk === 'yes' && <Fold label='Gemini key' value={geminiKey ? 'Saved' : ''}><KeyCard {...keyProps} /></Fold>}
             {aiOk === 'yes' && <AiUsage supabase={supabase} />}
           </Group>
+          <Group title='Family' note='Link with family members to see each other on the Day planner. Each of you chooses what the other sees.'>
+            <FamilySettings supabase={supabase} me={session.user.id} people={famPeople} reload={() => loadFamRef.current()} />
+          </Group>
           <Group title='Connections'>
             <Fold label='Phone calendar' value={feedToken ? 'On' : 'Off'}><PhoneCalendarCard feedToken={feedToken} feedUrl={feedUrl} createFeed={createFeed} resetFeed={resetFeed} /></Fold>
             <Row label='Siri' value={'\u203a'} onPress={() => openSheet('siri')} />
@@ -2199,6 +2281,7 @@ function AppMain() {
           <Hold {...hold(0)}>
             <View style={{ flex: 1 }}>
               <View style={[s.inner, { flex: 1 }]}>
+                {tab === 'Today' && viewOff === 0 && !!dupe && <DupeCard pair={dupe} onMerge={() => mergeDupe(dupe)} onKeep={() => keepBoth(dupe)} onDelete={() => deleteDupe(dupe)} />}
                 {!!setupS && setupS.done && !setupS.tourOffered && <TourBanner onTour={() => { tourSeen(); setTourOpen(true); }} onClose={tourSeen} />}
                 {tab === 'Today' && ready(0) && viewOff === 0 && tasks.length === 0 && events.length === 0 && <Empty pic='bar' title='Your day' text='Type anything in the bar below, like "dentist Friday at 3" or "call Sam". Or tap + next to a time to plan it.' />}
                 {tab === 'Today' && ready(0) && (
@@ -2207,6 +2290,7 @@ function AppMain() {
                     work={work} onWorkTap={workMenu}
                     tasks={tasks} events={events} hrs={hrs} cap={cap} today={today} winH={winH} winW={winW}
                     page='plan' viewOff={viewOff}
+                    famPeople={famPeople} famItems={famItems} famPick={famPick} onFamPick={setFamPick}
                     overdueOpen={overdueOpen} setOverdueOpen={setOverdueOpen}
                     moveTasks={moveTasks} toggle={toggle} toggleTop={toggleTop}
                     openTaskTime={openTaskTime} openNewEvent={openNewEvent} openEditEvent={openEditEvent}
@@ -2321,8 +2405,10 @@ function AppMain() {
           <ScrollView style={{ flex: 1 }} contentContainerStyle={[s.inner, { paddingBottom: 40 }]} keyboardShouldPersistTaps='handled'>
             {galleryOpen && !!session && <PhotosHost visible supabase={supabase} userId={session.user.id} geminiKey={geminiKey} onChanged={load} reloadTick={reloadTick} />}
           </ScrollView>
+          {galleryOpen && <MenuHost />}
         </View>
       </Modal>
+      <EdgeBack onBack={topBack} enabled={!!topBack && !timeEdit} />
       <Tour visible={tourOpen} onClose={() => setTourOpen(false)} />
       <ArrangeTabs visible={arrangeOpen} order={tabOrder} onChange={changeTabs} onClose={() => setArrangeOpen(false)} />
       <MenuHost />
